@@ -1,0 +1,209 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="An interactive diagram of the shared decoder layers and cross-pass messages in Inkling 2 Mini.">
+<title>Inside Inkling 2 Mini · Looped decoder</title>
+<style>
+  :root {
+    color-scheme: light;
+    --ink: #192b2a; --muted: #4e6260; --paper: #f6f5ed; --line: #c8d5cb;
+    --teal: #075c50; --mint: #e1f1e8; --amber: #784819; --sand: #faf0de;
+    --mono: ui-monospace, SFMono-Regular, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--paper); color: var(--ink); font: 1rem/1.55 system-ui, sans-serif; }
+  main, footer { width: min(71rem, calc(100% - 2rem)); margin-inline: auto; }
+  header { padding-block: clamp(1.5rem, 5vw, 3.7rem) 1.6rem; }
+  h1, h2, p { margin: 0; }
+  h1 { font: 700 clamp(2.5rem, 7vw, 5rem)/1 Georgia, serif; letter-spacing: -.055em; margin-block: .55rem .8rem; }
+  h2 { font-size: 1.13rem; line-height: 1.3; }
+  p + p { margin-top: .5rem; }
+  a { color: var(--teal); text-underline-offset: .16em; }
+  code { font-family: var(--mono); overflow-wrap: anywhere; }
+  .label { color: var(--teal); font: 700 .74rem/1.45 var(--mono); letter-spacing: .09em; text-transform: uppercase; }
+  .intro { max-width: 47rem; color: var(--muted); }
+  .panel, .note { border: 1px solid var(--line); border-radius: 1rem; background: #fffefa; }
+  .panel { padding: clamp(.85rem, 2.8vw, 1.65rem); }
+  .toolbar { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .75rem 1.25rem; }
+  fieldset { margin: 0; padding: 0; border: 0; }
+  legend { margin-bottom: .3rem; }
+  .choices { display: flex; flex-wrap: wrap; gap: .35rem; }
+  .choices label { position: relative; cursor: pointer; }
+  .choices input { position: absolute; opacity: 0; inset: 0; margin: 0; cursor: pointer; }
+  .choices span { display: block; padding: .37rem .66rem; border: 1px solid var(--line); border-radius: .4rem; font-weight: 650; }
+  .choices input:checked + span { background: var(--teal); color: white; border-color: var(--teal); }
+  :focus-visible, .choices input:focus-visible + span { outline: 3px solid #9a581a; outline-offset: 3px; }
+  #count { margin: 0; font-family: var(--mono); font-size: .85rem; font-weight: 700; }
+  #mode { min-height: 2.6em; margin-top: .65rem; color: var(--muted); font-size: .88rem; }
+  .diagram { margin-top: .45rem; }
+  .flow-node { padding: .58rem .8rem; border: 1px solid var(--line); border-radius: .5rem; text-align: center; font-size: .9rem; }
+  .connector { width: 1px; height: .7rem; margin-inline: auto; background: var(--teal); }
+  .core {
+    background: #f3f8f2; border: 1px solid #9abbb0; border-radius: .65rem;
+    padding: .8rem; text-align: center;
+  }
+  .core .label { display: block; }
+  .seed { font-size: .84rem; color: var(--muted); }
+  #passes { display: flex; align-items: stretch; gap: .35rem; margin-top: .78rem; }
+  button { font: inherit; color: inherit; }
+  .pass {
+    display: grid; flex: 1 1 0; min-width: 0; gap: .2rem; text-align: left;
+    padding: .62rem .65rem; background: #fffefa; border: 1px solid #9abbb0;
+    border-radius: .5rem; cursor: pointer;
+  }
+  .pass:hover { border-color: var(--teal); }
+  .pass[aria-pressed="true"] { background: var(--mint); box-shadow: inset 0 0 0 1px var(--teal); border-color: var(--teal); }
+  .pass strong { font-size: .94rem; }
+  .pass small { color: var(--muted); font-size: .78rem; }
+  .message { align-self: center; color: var(--amber); font-size: 1.25rem; line-height: 1; }
+  .arrow-down { display: none; }
+  .core-foot { margin-top: .55rem; color: var(--amber); font-size: .79rem; }
+  .detail { margin-top: .8rem; padding: .8rem .9rem; background: var(--sand); border-left: 3px solid #ad702f; border-radius: .3rem; }
+  .detail p { font-size: .88rem; }
+  .detail h2 { margin-bottom: .2rem; }
+  .notes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .75rem; margin-top: .8rem; }
+  .note { padding: 1rem; }
+  .note h2 { margin-bottom: .35rem; }
+  .note p, footer { color: var(--muted); font-size: .87rem; }
+  footer { padding-block: .9rem 1.6rem; }
+  noscript p { margin-top: .6rem; }
+  @media (max-width: 38rem) {
+    .notes { grid-template-columns: 1fr; }
+    #passes { flex-direction: column; }
+    .pass { width: 100%; }
+    .arrow-right { display: none; }
+    .arrow-down { display: inline; }
+  }
+  @media print {
+    body, .panel, .note { background: white; }
+    .panel, .notes { break-inside: avoid; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <p class="label">Model architecture / text decoder</p>
+    <h1>Inside Inkling 2 Mini</h1>
+    <p class="intro"><code>Inkling2LoopForCausalLM</code> runs the same middle 12 layers multiple times before scoring the next token. Later passes restart from the same input and use messages from the preceding pass.</p>
+  </header>
+  <section class="panel" aria-label="Interactive decoder diagram">
+    <div class="toolbar">
+      <fieldset id="depth">
+        <legend class="label">Loop passes</legend>
+        <div class="choices">
+          <label><input type="radio" name="depth" value="1"><span>1</span></label>
+          <label><input type="radio" name="depth" value="2"><span>2</span></label>
+          <label><input type="radio" name="depth" value="3" checked><span>3 · default</span></label>
+          <label><input type="radio" name="depth" value="4"><span>4 · override</span></label>
+        </div>
+      </fieldset>
+      <p id="count" role="status">24 stored layers · 48 layer visits</p>
+    </div>
+    <p id="mode">Shipped configuration for Inkling 2 Mini and the Inkblot-2-mini checkpoint.</p>
+    <div class="diagram">
+      <div class="flow-node">Token IDs → embeddings → <strong>L0–L5</strong> (once)</div>
+      <div class="connector" aria-hidden="true"></div>
+      <div class="core">
+        <span class="label">Shared weights · L6–L17</span>
+        <div class="seed">Every pass starts from the saved output of L0–L5.</div>
+        <div id="passes" role="group" aria-label="Select a pass to inspect"></div>
+        <p id="handoff" class="core-foot">Arrows show cross-pass messages, not a new starting state.</p>
+        <noscript><p>Passes 1 → 2 → 3. Pass 1 has no incoming message; passes 2 and 3 receive one from their predecessor.</p></noscript>
+      </div>
+      <div class="connector" aria-hidden="true"></div>
+      <div class="flow-node">Final pass output → <strong>L18–L23</strong> (once) → final norm → LM head + softcap → logits</div>
+    </div>
+    <div id="detail" class="detail" aria-live="polite" aria-atomic="true">
+      <h2 id="pass-title">Pass 1 · initialize the loop</h2>
+      <p id="pass-detail">The first pass has no cross-pass input. Its states are available to pass 2.</p>
+    </div>
+  </section>
+  <aside class="notes" aria-label="Architecture notes">
+    <section class="note">
+      <h2>What the messages do</h2>
+      <p>Each loop layer reads prior-pass states with learned queries. Four gates mix those messages into the Q, K, V and mixture-of-experts inputs.</p>
+    </section>
+    <section class="note">
+      <h2>What gets reused</h2>
+      <p>Each pass reuses the same 12 layer weights. When caching is enabled, each visit keeps separate key/value and short-convolution state.</p>
+    </section>
+    <section class="note">
+      <h2>Two different loops</h2>
+      <p>These passes happen inside one decoder forward call. Autoregressive generation then uses the logits to pick a token and calls the decoder again.</p>
+    </section>
+  </aside>
+</main>
+<footer>
+  Architecture diagram only — no inference or activation measurements. Sources:
+  <a href="https://github.com/huggingface/transformers/blob/v5.24.1/src/transformers/models/inkling2_loop/modeling_inkling2_loop.py#L1334-L1412">Transformers forward pass</a> ·
+  <a href="https://huggingface.co/blog/inkling2mini#what-is-new-with-inkling-2-mini">Inkling architecture</a> ·
+  <a href="https://github.com/eelbaz/Recursive-Self-Improving-Loopers#1-what-breaks-when-you-override-loop-depth-to-4-passes">Four-pass experiment</a>.
+</footer>
+<script>
+  const byId = id => document.getElementById(id);
+  const depth = byId('depth');
+  const passes = byId('passes');
+  const descriptions = {
+    1: 'Single-pass illustration: the middle block runs once, with no cross-pass messages.',
+    2: 'Two-pass illustration: the middle block sends one set of cross-pass messages.',
+    3: 'Shipped configuration for Inkling 2 Mini and the Inkblot-2-mini checkpoint.',
+    4: 'Experimental override, not the shipped default. The project reports repetition and accuracy drops on the unedited base at this depth.'
+  };
+
+  function inspect(number, total) {
+    for (const button of passes.querySelectorAll('button')) {
+      button.setAttribute('aria-pressed', Number(button.dataset.pass) === number);
+    }
+    const first = number === 1;
+    const last = number === total;
+    byId('pass-title').textContent = `Pass ${number} · ${last ? 'exit to L18–L23' : first ? 'initialize the loop' : 'refine with messages'}`;
+    const input = first
+      ? 'Starts from L0–L5 without cross-pass messages.'
+      : `Restarts from L0–L5 and reads messages derived from the states of pass ${number - 1}.`;
+    const output = last
+      ? ' Its output feeds the last six decoder layers.'
+      : ` Its states supply the messages for pass ${number + 1}.`;
+    byId('pass-detail').textContent = input + output;
+  }
+
+  function draw() {
+    const total = Number(depth.querySelector('input:checked').value);
+    byId('count').textContent = `24 stored layers · ${12 + 12 * total} layer visits`;
+    byId('mode').textContent = descriptions[total];
+    byId('handoff').textContent = total > 1
+      ? 'Arrows show cross-pass messages, not a new starting state.'
+      : 'No cross-pass messages in this configuration.';
+    const nodes = [];
+    for (let number = 1; number <= total; number++) {
+      if (number > 1) {
+        const arrow = document.createElement('span');
+        arrow.className = 'message';
+        arrow.setAttribute('aria-hidden', 'true');
+        arrow.innerHTML = '<span class="arrow-right">⇢</span><span class="arrow-down">⇣</span>';
+        nodes.push(arrow);
+      }
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'pass';
+      button.dataset.pass = number;
+      button.setAttribute('aria-controls', 'detail');
+      const title = document.createElement('strong');
+      title.textContent = `Pass ${number} · L6–L17`;
+      const incoming = document.createElement('small');
+      incoming.textContent = number === 1 ? 'No incoming messages' : `Messages from pass ${number - 1}`;
+      button.append(title, incoming);
+      button.addEventListener('click', () => inspect(number, total));
+      nodes.push(button);
+    }
+    passes.replaceChildren(...nodes);
+    inspect(1, total);
+  }
+
+  depth.addEventListener('change', draw);
+  draw();
+</script>
+</body>
+</html>
