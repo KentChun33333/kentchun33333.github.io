@@ -1,0 +1,264 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Knowledge Graph Landscape v4</title>
+<style>
+:root{
+  --bg:#f5f6f5;--paper:#fff;--ink:#152636;--muted:#687780;--line:#dce2e5;
+  --navy:#142434;--red:#c52c2c;--green:#449675;--blue:#3f6d95;--amber:#a56c13;
+  --soft:#f8f9fa;--soft-red:#fff2f2;--soft-green:#eef8f3;--soft-blue:#eef5fb;--soft-amber:#fff7e8;
+}
+*{box-sizing:border-box} html,body{height:100%;margin:0} body{font-family:Inter,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;background:var(--bg);color:var(--ink);overflow:hidden} button{font:inherit}
+.app{height:100%;display:grid;grid-template-rows:68px 1fr}
+header{display:grid;grid-template-columns:auto 1fr auto;gap:18px;align-items:center;padding:0 24px;background:#fff;border-bottom:1px solid var(--line)}
+.brand{display:flex;align-items:center;gap:10px}.mark{width:34px;height:34px;border-radius:9px;background:var(--navy);color:#fff;display:grid;place-items:center;font-weight:800;font-size:12px}.brand b{display:block;font-size:14px}.brand small{display:block;color:var(--muted);font-size:8px;letter-spacing:.12em;text-transform:uppercase}
+.tabs{display:flex;justify-content:center;gap:7px;flex-wrap:wrap}.tab{border:1px solid var(--line);background:#fff;border-radius:999px;padding:8px 12px;font-size:9px;font-weight:800;color:#5f6d77;cursor:pointer}.tab.active{background:var(--navy);border-color:var(--navy);color:#fff}.mode{color:var(--muted);font-size:8px;letter-spacing:.1em;text-transform:uppercase;white-space:nowrap}
+main{padding:20px;overflow:auto}.shell{max-width:1380px;margin:auto}.page{display:none}.page.active{display:block}
+.hgroup{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:18px;align-items:end;margin-bottom:14px}.eyebrow{color:var(--red);font-size:8px;font-weight:800;letter-spacing:.14em;text-transform:uppercase}h1{margin:6px 0;font-size:30px;line-height:1.05;letter-spacing:-.02em}.intro{margin:0;max-width:860px;color:var(--muted);font-size:12px;line-height:1.55}.question{background:var(--navy);color:#fff;border-radius:12px;padding:14px}.question small{display:block;color:#b8c4cd;font-size:8px;letter-spacing:.1em;text-transform:uppercase}.question b{display:block;margin-top:4px;font-size:13px;line-height:1.45}
+.workspace{display:grid;grid-template-columns:280px minmax(0,1fr);gap:14px;transition:grid-template-columns .28s ease}.workspace.folded{grid-template-columns:56px minmax(0,1fr)}
+.sidebar,.stage{background:var(--paper);border:1px solid var(--line);border-radius:16px}.sidebar{padding:12px;min-width:0;overflow:hidden}.workspace.folded .sidebar{padding:8px}.fold-toggle{width:100%;display:flex;align-items:center;justify-content:space-between;gap:10px;border:0;background:#f1f4f6;border-radius:10px;padding:10px 12px;font-size:11px;font-weight:800;color:var(--ink);cursor:pointer}.workspace.folded .fold-toggle{justify-content:center;padding:10px}.workspace.folded .fold-label{display:none}.walk-body{margin-top:12px}.workspace.folded .walk-body{display:none}
+.panel-title{display:flex;justify-content:space-between;align-items:center;margin:0 0 10px}.panel-title b{font-size:12px}.mini-btns{display:flex;gap:6px;flex-wrap:wrap}.mini-btn{border:1px solid var(--line);background:#fff;border-radius:8px;padding:6px 8px;font-size:9px;font-weight:800;cursor:pointer}.mini-btn.primary{background:var(--navy);border-color:var(--navy);color:#fff}.mini-btn:disabled{opacity:.45;cursor:not-allowed}
+.steps{display:grid;gap:8px}.step{width:100%;border:1px solid var(--line);background:#fff;border-radius:12px;padding:10px;display:grid;grid-template-columns:36px 1fr;gap:8px;text-align:left;cursor:pointer}.step-num{width:36px;height:36px;border-radius:10px;background:#f3f5f6;color:#5d6c76;display:grid;place-items:center;font:700 11px/1 ui-monospace,SFMono-Regular,Menlo,monospace}.step-body b{display:block;font-size:11px}.step-body span{display:block;margin-top:2px;color:var(--muted);font-size:9px;line-height:1.4}.step.active{border-color:#e8b2b2;background:#fff8f8}.step.active .step-num{background:#b72828;color:#fff}.step.done{background:#f7fbf8}.step.done .step-num{background:#dff1e8;color:#17684d}
+.detail,.cards{margin-top:12px}.detail{border:1px solid var(--line);background:#fafbfb;border-radius:12px;padding:12px}.detail small{display:block;color:var(--muted);font-size:7px;letter-spacing:.1em;text-transform:uppercase}.detail b{display:block;margin-top:5px;font-size:12px}.detail p{margin:6px 0 0;color:#5a6570;font-size:9px;line-height:1.55}.cards{display:grid;gap:8px}.card{border:1px solid var(--line);border-radius:12px;padding:10px;background:#fff}.card small{display:block;color:var(--muted);font-size:8px;text-transform:uppercase;letter-spacing:.08em}.card strong{display:block;margin-top:4px;font-size:11px}.card p{margin:4px 0 0;color:var(--muted);font-size:9px;line-height:1.45}
+.stage{padding:14px;min-width:0}.stage-head{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:10px}.stage-head b{font-size:12px}.zoom-bar{display:flex;align-items:center;gap:6px;flex-wrap:wrap}.readout{font:700 10px ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--muted);min-width:44px;text-align:center}
+.canvas{border-radius:12px;background:linear-gradient(#f6f7f7 1px,transparent 1px),linear-gradient(90deg,#f6f7f7 1px,transparent 1px),#fff;background-size:26px 26px;overflow:auto;padding:8px}.diagram{display:block;width:100%;min-width:930px;max-height:none}
+svg{overflow:visible}.lane{fill:#fbfcfc;stroke:var(--line);stroke-width:1.2}.sub-lane{fill:#fff;stroke:#e6eaed;stroke-width:1.1}.box{fill:#fff;stroke:var(--line);stroke-width:1.2}.blue{fill:var(--soft-blue);stroke:#c6d8ea}.amber{fill:var(--soft-amber);stroke:#e3c88f}.focus .box,.focus .blue,.focus .amber{fill:var(--soft-red);stroke:var(--red);stroke-width:1.8}.past .box,.past .blue,.past .amber{fill:var(--soft-green);stroke:var(--green);stroke-width:1.4}.muted{opacity:.32}.wire{stroke:#c1c9cf;stroke-width:2.2;fill:none}.focus.wire{stroke:var(--red);stroke-width:3}.past.wire{stroke:var(--green)}.label{font-size:15px;font-weight:700;fill:var(--ink)}.sublabel{font-size:11px;fill:var(--muted)}.lane-title{font-size:11px;letter-spacing:.12em;text-transform:uppercase;fill:#6f7c86;font-weight:800}.mini{font-size:10px;fill:#6f7c86}.icon{stroke:#4f5d66;fill:none;stroke-width:1.4;stroke-linecap:round;stroke-linejoin:round}
+@media (max-width:980px){body{overflow:auto}.app{height:auto;min-height:100vh}.hgroup,.workspace{grid-template-columns:1fr}.diagram{min-width:980px}.mode{display:none}}
+</style>
+</head>
+<body>
+<div class="app">
+<header>
+  <div class="brand"><div class="mark">KG</div><div><b>Knowledge Graph Landscape</b><small>Traditional vs agentic vs maintenance</small></div></div>
+  <nav class="tabs">
+    <button class="tab active" data-page="0">01 · Traditional Graph DB</button>
+    <button class="tab" data-page="1">02 · Agentic KG</button>
+    <button class="tab" data-page="2">03 · KG Maintenance</button>
+  </nav>
+  <div class="mode">clean 2D architecture diagrams</div>
+</header>
+<main>
+<div class="shell">
+  <section class="page active" id="page0">
+    <div class="hgroup">
+      <div><div class="eyebrow">page 1 · traditional graph database</div><h1>Traditional graph database solution.</h1><p class="intro">A common bank pattern: materialize a governed enterprise graph first, then serve deterministic graph queries, dashboards and case applications. This page uses the same design language as the cache walkthrough: vertical architectural layers with horizontal flow inside each layer.</p></div>
+      <aside class="question"><small>question</small><b>What does a classic graph-database architecture usually look like in a bank?</b></aside>
+    </div>
+    <section class="workspace" id="workspace0">
+      <aside class="sidebar">
+        <button class="fold-toggle" data-fold="0" aria-expanded="true"><span class="fold-label">Walkthrough controls</span><span id="foldGlyph0">«</span></button>
+        <div class="walk-body" id="walkBody0">
+          <div class="panel-title"><b>Step navigator</b><span id="count0" class="readout">1 / 5</span></div>
+          <div class="steps" id="steps0"></div>
+          <div class="detail"><small>current step</small><b id="detailTitle0"></b><p id="detailText0"></p></div>
+          <div class="cards" id="summary0"></div>
+        </div>
+      </aside>
+      <section class="stage" id="view0">
+        <div class="stage-head"><b>Traditional graph-database architecture</b><div class="zoom-bar"><button class="mini-btn" data-prev="0">← Prev</button><button class="mini-btn primary" data-play="0">Play</button><button class="mini-btn" data-next="0">Next →</button><button class="mini-btn" data-focus="0" aria-pressed="false">Focus step</button><button class="mini-btn" data-zoomout="0">−</button><span class="readout" id="zoomReadout0">100%</span><button class="mini-btn" data-zoomin="0">＋</button><button class="mini-btn" data-fit="0">Fit</button></div></div>
+        <div class="canvas">
+          <svg class="diagram" viewBox="0 0 960 560" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Traditional graph database architecture">
+            <defs><marker id="p0a0" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0L8 4L0 8Z" fill="#c1c9cf"/></marker><marker id="p0a1" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0L8 4L0 8Z" fill="#c52c2c"/></marker><marker id="p0a2" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0L8 4L0 8Z" fill="#449675"/></marker></defs>
+            <style>#view0 .wire{marker-end:url(#p0a0)} #view0 .focus.wire{marker-end:url(#p0a1)} #view0 .past.wire{marker-end:url(#p0a2)}</style>
+            <rect class="lane" x="12" y="12" width="936" height="124" rx="14"/><text class="lane-title" x="30" y="37">01 / source systems</text><rect class="sub-lane" x="30" y="52" width="900" height="66" rx="12"/>
+            <rect class="lane" x="12" y="154" width="936" height="164" rx="14"/><text class="lane-title" x="30" y="179">02 / curation and graph build</text><rect class="sub-lane" x="30" y="194" width="900" height="106" rx="12"/>
+            <rect class="lane" x="12" y="336" width="936" height="212" rx="14"/><text class="lane-title" x="30" y="361">03 / serving and application layer</text><rect class="sub-lane" x="30" y="376" width="900" height="154" rx="12"/>
+
+            <g id="t_sources" class="part"><rect class="box" x="48" y="72" width="864" height="34" rx="10"/><text class="label" x="480" y="94" text-anchor="middle">CRM · Core Banking · KYC / Screening · Documents</text></g>
+
+            <g id="t_etl" class="part"><rect class="box" x="60" y="222" width="220" height="52" rx="10"/><text class="label" x="170" y="246" text-anchor="middle">Entity resolution</text><text class="sublabel" x="170" y="264" text-anchor="middle">Normalize · match · deduplicate</text></g>
+            <g id="t_schema" class="part"><rect class="box" x="370" y="222" width="220" height="52" rx="10"/><text class="label" x="480" y="246" text-anchor="middle">Ontology / mapping</text><text class="sublabel" x="480" y="264" text-anchor="middle">Node labels · edge types</text></g>
+            <g id="t_load" class="part"><rect class="box" x="680" y="222" width="220" height="52" rx="10"/><text class="label" x="790" y="246" text-anchor="middle">Validated upsert</text><text class="sublabel" x="790" y="264" text-anchor="middle">Constraints · lineage · load</text></g>
+            <path id="tw1" class="wire part" d="M480 106 V164 H170 V222"/>
+            <path id="tw2" class="wire part" d="M280 248 H370"/>
+            <path id="tw3" class="wire part" d="M590 248 H680"/>
+
+            <g id="t_graph" class="part"><rect class="blue" x="150" y="404" width="660" height="64" rx="12"/><text class="label" x="480" y="430" text-anchor="middle">Enterprise graph database</text><text class="sublabel" x="480" y="449" text-anchor="middle">Canonical entities · relationships · indexed properties · versioned facts</text></g>
+            <g id="t_query" class="part"><rect class="box" x="70" y="482" width="240" height="34" rx="9"/><text class="label" x="190" y="504" text-anchor="middle">Cypher / SPARQL / API query</text></g>
+            <g id="t_dash" class="part"><rect class="box" x="360" y="482" width="180" height="34" rx="9"/><text class="label" x="450" y="504" text-anchor="middle">Dashboards</text></g>
+            <g id="t_use" class="part"><rect class="box" x="590" y="482" width="300" height="34" rx="9"/><text class="label" x="740" y="504" text-anchor="middle">Case applications / repeatable analytics</text></g>
+            <path id="tw4" class="wire part" d="M790 274 V350 H480 V404"/>
+            <path id="tw5" class="wire part" d="M480 468 V482 H190"/>
+            <path id="tw6" class="wire part" d="M480 468 V482 H450"/>
+            <path id="tw7" class="wire part" d="M480 468 V482 H740"/>
+          </svg>
+        </div>
+      </section>
+    </section>
+  </section>
+
+  <section class="page" id="page1">
+    <div class="hgroup">
+      <div><div class="eyebrow">page 2 · agentic knowledge graph</div><h1>Agentic knowledge-graph solution.</h1><p class="intro">A modern question-driven approach: an orchestration layer chooses graph, document and structured-data tools, builds a case-specific working subgraph, then evaluates whether more retrieval is required.</p></div>
+      <aside class="question"><small>question</small><b>How does an agentic knowledge-graph solution differ from the traditional database-centric graph stack?</b></aside>
+    </div>
+    <section class="workspace" id="workspace1">
+      <aside class="sidebar">
+        <button class="fold-toggle" data-fold="1" aria-expanded="true"><span class="fold-label">Walkthrough controls</span><span id="foldGlyph1">«</span></button>
+        <div class="walk-body" id="walkBody1"><div class="panel-title"><b>Step navigator</b><span id="count1" class="readout">1 / 5</span></div><div class="steps" id="steps1"></div><div class="detail"><small>current step</small><b id="detailTitle1"></b><p id="detailText1"></p></div><div class="cards" id="summary1"></div></div>
+      </aside>
+      <section class="stage" id="view1">
+        <div class="stage-head"><b>Agentic KG architecture</b><div class="zoom-bar"><button class="mini-btn" data-prev="1">← Prev</button><button class="mini-btn primary" data-play="1">Play</button><button class="mini-btn" data-next="1">Next →</button><button class="mini-btn" data-focus="1" aria-pressed="false">Focus step</button><button class="mini-btn" data-zoomout="1">−</button><span class="readout" id="zoomReadout1">100%</span><button class="mini-btn" data-zoomin="1">＋</button><button class="mini-btn" data-fit="1">Fit</button></div></div>
+        <div class="canvas">
+          <svg class="diagram" viewBox="0 0 960 580" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Agentic knowledge graph architecture">
+            <defs><marker id="p1a0" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0L8 4L0 8Z" fill="#c1c9cf"/></marker><marker id="p1a1" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0L8 4L0 8Z" fill="#c52c2c"/></marker><marker id="p1a2" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0L8 4L0 8Z" fill="#449675"/></marker></defs>
+            <style>#view1 .wire{marker-end:url(#p1a0)} #view1 .focus.wire{marker-end:url(#p1a1)} #view1 .past.wire{marker-end:url(#p1a2)}</style>
+            <rect class="lane" x="12" y="12" width="936" height="122" rx="14"/><text class="lane-title" x="30" y="37">01 / control plane</text><rect class="sub-lane" x="30" y="52" width="900" height="64" rx="12"/>
+            <rect class="lane" x="12" y="152" width="936" height="160" rx="14"/><text class="lane-title" x="30" y="177">02 / retrieval tools</text><rect class="sub-lane" x="30" y="192" width="900" height="102" rx="12"/>
+            <rect class="lane" x="12" y="330" width="936" height="238" rx="14"/><text class="lane-title" x="30" y="355">03 / working graph and outcome</text><rect class="sub-lane" x="30" y="370" width="900" height="180" rx="12"/>
+
+            <g id="a_question" class="part"><rect class="box" x="72" y="68" width="260" height="34" rx="9"/><text class="label" x="202" y="90" text-anchor="middle">Analyst / RM question</text></g>
+            <g id="a_plan" class="part"><rect class="box" x="420" y="58" width="468" height="54" rx="10"/><text class="label" x="654" y="82" text-anchor="middle">Planner / bounded controller</text><text class="sublabel" x="654" y="100" text-anchor="middle">Evidence requirements · tool choice · budget · exit criteria</text></g>
+            <path id="aw1" class="wire part" d="M332 85 H420"/>
+
+            <g id="a_tools" class="part"><rect class="box" x="60" y="220" width="220" height="50" rx="10"/><text class="label" x="170" y="243" text-anchor="middle">Graph traversal tools</text><text class="sublabel" x="170" y="261" text-anchor="middle">Neighbors · paths · subgraphs</text></g>
+            <g id="a_docs" class="part"><rect class="box" x="320" y="220" width="220" height="50" rx="10"/><text class="label" x="430" y="243" text-anchor="middle">Document retrieval</text><text class="sublabel" x="430" y="261" text-anchor="middle">Source spans · ACL · search</text></g>
+            <g id="a_sql" class="part"><rect class="box" x="580" y="220" width="300" height="50" rx="10"/><text class="label" x="730" y="243" text-anchor="middle">Structured data / APIs</text><text class="sublabel" x="730" y="261" text-anchor="middle">CRM · T24 · exposure records · alerts</text></g>
+            <path id="aw2" class="wire part" d="M654 112 V168 H170 V220"/>
+            <path id="aw3" class="wire part" d="M654 112 V220 H430"/>
+            <path id="aw4" class="wire part" d="M654 112 V220 H730"/>
+
+            <g id="a_context" class="part"><rect class="blue" x="112" y="408" width="736" height="64" rx="12"/><text class="label" x="480" y="434" text-anchor="middle">Case-specific working subgraph</text><text class="sublabel" x="480" y="453" text-anchor="middle">Canonical IDs + new evidence + provenance + uncertainty labels</text></g>
+            <g id="a_eval" class="part"><rect class="box" x="112" y="486" width="350" height="40" rx="10"/><text class="label" x="287" y="512" text-anchor="middle">Reason + evaluate completeness</text></g>
+            <g id="a_out" class="part"><rect class="box" x="510" y="486" width="338" height="40" rx="10"/><text class="label" x="679" y="512" text-anchor="middle">Grounded answer / proposed action</text></g>
+            <g id="a_loop" class="part"><rect class="amber" x="112" y="378" width="736" height="18" rx="8"/></g>
+            <text class="mini" x="480" y="391" text-anchor="middle">Optional targeted retry if evidence gap remains</text>
+            <path id="aw5" class="wire part" d="M170 270 V332 H480 V408"/>
+            <path id="aw6" class="wire part" d="M430 270 V408"/>
+            <path id="aw7" class="wire part" d="M730 270 V332 H480 V408"/>
+            <path id="aw8" class="wire part" d="M480 472 V486 H287"/>
+            <path id="aw9" class="wire part" d="M462 506 H510"/>
+          </svg>
+        </div>
+      </section>
+    </section>
+  </section>
+
+  <section class="page" id="page2">
+    <div class="hgroup">
+      <div><div class="eyebrow">page 3 · knowledge maintenance</div><h1>Real-time hot layers + weekly cold-fact reconciliation.</h1><p class="intro">A hybrid maintenance model: new documents and events feed hot case overlays quickly, while a slower reconciliation lane de-conflicts and publishes durable enterprise facts.</p></div>
+      <aside class="question"><small>question</small><b>How do we maintain a knowledge graph with both dynamic case updates and slower enterprise truth management?</b></aside>
+    </div>
+    <section class="workspace" id="workspace2">
+      <aside class="sidebar">
+        <button class="fold-toggle" data-fold="2" aria-expanded="true"><span class="fold-label">Walkthrough controls</span><span id="foldGlyph2">«</span></button>
+        <div class="walk-body" id="walkBody2"><div class="panel-title"><b>Step navigator</b><span id="count2" class="readout">1 / 6</span></div><div class="steps" id="steps2"></div><div class="detail"><small>current step</small><b id="detailTitle2"></b><p id="detailText2"></p></div><div class="cards" id="summary2"></div></div>
+      </aside>
+      <section class="stage" id="view2">
+        <div class="stage-head"><b>KG maintenance architecture</b><div class="zoom-bar"><button class="mini-btn" data-prev="2">← Prev</button><button class="mini-btn primary" data-play="2">Play</button><button class="mini-btn" data-next="2">Next →</button><button class="mini-btn" data-focus="2" aria-pressed="false">Focus step</button><button class="mini-btn" data-zoomout="2">−</button><span class="readout" id="zoomReadout2">100%</span><button class="mini-btn" data-zoomin="2">＋</button><button class="mini-btn" data-fit="2">Fit</button></div></div>
+        <div class="canvas">
+          <svg class="diagram" viewBox="0 0 960 610" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Knowledge graph maintenance architecture">
+            <defs><marker id="p2a0" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0L8 4L0 8Z" fill="#c1c9cf"/></marker><marker id="p2a1" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0L8 4L0 8Z" fill="#c52c2c"/></marker><marker id="p2a2" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0L8 4L0 8Z" fill="#449675"/></marker></defs>
+            <style>#view2 .wire{marker-end:url(#p2a0)} #view2 .focus.wire{marker-end:url(#p2a1)} #view2 .past.wire{marker-end:url(#p2a2)}</style>
+            <rect class="lane" x="12" y="12" width="936" height="100" rx="14"/><text class="lane-title" x="30" y="37">01 / source events</text><rect class="sub-lane" x="30" y="52" width="900" height="42" rx="12"/>
+            <rect class="lane" x="12" y="130" width="454" height="326" rx="14"/><text class="lane-title" x="30" y="155">02 / hot path · real-time</text><rect class="sub-lane" x="30" y="170" width="418" height="268" rx="12"/>
+            <rect class="lane" x="494" y="130" width="454" height="326" rx="14"/><text class="lane-title" x="512" y="155">03 / cold path · weekly reconciliation</text><rect class="sub-lane" x="512" y="170" width="418" height="268" rx="12"/>
+            <rect class="lane" x="12" y="474" width="936" height="124" rx="14"/><text class="lane-title" x="30" y="499">04 / read path · composed view</text><rect class="sub-lane" x="30" y="514" width="900" height="66" rx="12"/>
+
+            <g id="m_source" class="part"><rect class="box" x="90" y="62" width="780" height="24" rx="8"/><text class="label" x="480" y="79" text-anchor="middle">Documents + structured change events + alerts</text></g>
+
+            <g id="m_index" class="part"><rect class="box" x="52" y="198" width="392" height="56" rx="10"/><text class="label" x="248" y="222" text-anchor="middle">Realtime parse · chunk · index</text><text class="sublabel" x="248" y="241" text-anchor="middle">BM25 + embeddings + entity candidates</text></g>
+            <g id="m_claim" class="part"><rect class="box" x="52" y="274" width="392" height="56" rx="10"/><text class="label" x="248" y="298" text-anchor="middle">Append provisional assertions</text><text class="sublabel" x="248" y="317" text-anchor="middle">Source span · observed time · confidence</text></g>
+            <g id="m_hot" class="part"><rect class="amber" x="52" y="350" width="392" height="56" rx="10"/><text class="label" x="248" y="374" text-anchor="middle">Hot case overlays</text><text class="sublabel" x="248" y="393" text-anchor="middle">Case A · Case B · Case C · ACL · TTL</text></g>
+            <path id="mw1" class="wire part" d="M250 86 V198"/>
+            <path id="mw2" class="wire part" d="M248 254 V274"/>
+            <path id="mw3" class="wire part" d="M248 330 V350"/>
+
+            <g id="m_queue" class="part"><rect class="box" x="516" y="198" width="408" height="56" rx="10"/><text class="label" x="720" y="222" text-anchor="middle">Durable candidate queue</text><text class="sublabel" x="720" y="241" text-anchor="middle">Idempotency key · source lineage</text></g>
+            <g id="m_resolve" class="part"><rect class="box" x="516" y="274" width="408" height="56" rx="10"/><text class="label" x="720" y="298" text-anchor="middle">Resolve identity + deduplicate</text><text class="sublabel" x="720" y="317" text-anchor="middle">Canonical ID · normalized predicate</text></g>
+            <g id="m_conflict" class="part"><rect class="box" x="516" y="350" width="408" height="56" rx="10"/><text class="label" x="720" y="374" text-anchor="middle">De-conflict overlapping facts</text><text class="sublabel" x="720" y="393" text-anchor="middle">Authority · recency · corroboration · steward review</text></g>
+            <path id="mw4" class="wire part" d="M720 86 V198"/>
+            <path id="mw5" class="wire part" d="M720 254 V274"/>
+            <path id="mw6" class="wire part" d="M720 330 V350"/>
+            <path id="mw7" class="wire part" d="M444 302 H516"/>
+
+            <g id="m_cold" class="part"><rect class="blue" x="516" y="426" width="408" height="20" rx="8"/></g><text class="mini" x="720" y="440" text-anchor="middle">Publish versioned cold graph snapshot</text>
+            <path id="mw8" class="wire part" d="M720 406 V426"/>
+
+            <g id="m_read" class="part"><rect class="blue" x="140" y="530" width="680" height="34" rx="10"/><text class="label" x="480" y="552" text-anchor="middle">Case-scoped graph view = cold snapshot + authorized hot overlay</text></g>
+            <path id="mw9" class="wire part" d="M248 406 V498 H300 V530"/>
+            <path id="mw10" class="wire part" d="M720 446 V498 H660 V530"/>
+          </svg>
+        </div>
+      </section>
+    </section>
+  </section>
+</div>
+</main>
+</div>
+<script>
+const pages=[
+  {
+    title:'Traditional graph database solution.',
+    frames:[
+      ['Ingest governed sources','Source-first architecture','The stack starts with enterprise systems and source identity rather than a user question.',['t_sources']],
+      ['Normalize and resolve entities','Data curation','Clean, match and deduplicate records before broad graph consumption.',['tw1','t_etl']],
+      ['Map into ontology and validate writes','Typed graph build','Apply node/edge semantics, constraints, lineage and controlled upserts.',['tw2','tw3','t_schema','t_load']],
+      ['Serve through the persistent graph','Governed data product','The graph database becomes the canonical serving layer for graph traversal and repeatable analysis.',['tw4','t_graph']],
+      ['Consume through queries and applications','Pros and cons','Strong for governed, repeatable use cases; slower to adapt to ambiguous document-centric investigations.',['tw5','tw6','tw7','t_query','t_dash','t_use']]
+    ],
+    summary:[['Pros','Governed and repeatable','Strong lineage, stable query contracts, efficient graph traversal and predictable outputs.'],['Cons','More up-front modeling','New relationship types and unstructured evidence require extraction, mapping and validation work.'],['Best fit','Known enterprise questions','Recurring workflows, audit-oriented analysis and applications that benefit from a durable canonical graph.']]
+  },
+  {
+    title:'Agentic knowledge-graph solution.',
+    frames:[
+      ['Start from the business question','Question-first control plane','The analyst or RM question becomes the entry point for orchestration.',['a_question','aw1','a_plan']],
+      ['Fan out to approved tools','Retrieval breadth','The controller chooses graph, document and structured-data tools according to evidence needs and budget.',['aw2','aw3','aw4','a_tools','a_docs','a_sql']],
+      ['Assemble a working subgraph','Case-specific context','The system builds a temporary case context with provenance and uncertainty, not just a raw result set.',['aw5','aw6','aw7','a_context']],
+      ['Evaluate completeness and retry if needed','Bounded loop','If evidence gaps remain, the system may trigger a targeted retrieval retry rather than claiming false completeness.',['a_loop','a_eval']],
+      ['Return a grounded answer or action','Pros and cons','More adaptive and investigative, but requires stronger guardrails, evaluation and cost control.',['aw8','aw9','a_out']]
+    ],
+    summary:[['Pros','Adaptive investigation','Combines governed graph structure with documents and structured facts for novel questions.'],['Cons','Variable execution','Higher latency and token cost, with more planning variability and operational guardrail needs.'],['Best fit','Exploratory or mixed-evidence tasks','Useful when the question needs both graph structure and fresh unstructured evidence.']]
+  },
+  {
+    title:'Real-time hot layers + weekly cold-fact reconciliation.',
+    frames:[
+      ['Capture source changes','Versioned intake','Persist source versions and events with permissions and lineage.',['m_source']],
+      ['Index and extract immediately','Hot-path indexing','Make documents and events searchable quickly without waiting for full enterprise reconciliation.',['mw1','mw2','m_index','m_claim']],
+      ['Maintain isolated case overlays','Case agility','Store case-specific working knowledge separately so hot hypotheses do not silently overwrite durable truth.',['mw3','m_hot']],
+      ['Queue durable candidates','Eligibility boundary','Only eligible sourced assertions move from the hot path into the reconciliation path.',['mw7','mw4','m_queue']],
+      ['Resolve identities and conflicts weekly','Cold-fact governance','Normalize identities, deduplicate, compare conflicting facts and escalate unresolved cases for review.',['mw5','mw6','m_resolve','m_conflict']],
+      ['Publish and compose','Hybrid model','Expose a case view that combines the cold graph snapshot with authorized hot overlays while retaining provenance.',['mw8','mw9','mw10','m_cold','m_read']]
+    ],
+    summary:[['Hot path','Fast but provisional','Supports case speed and fresh evidence, but must remain isolated and clearly labeled.'],['Cold path','Durable and governed','Produces enterprise-quality facts with auditability, but operates at a slower reconciliation cadence.'],['Best fit','Hybrid truth management','Balances agility for live investigations with stable canonical facts for bank-wide usage.']]
+  }
+];
+const states=pages.map(()=>({s:0,timer:null,zoom:1,focus:false}));
+const q=id=>document.getElementById(id);
+const svgs=[...document.querySelectorAll('svg.diagram')]; const baseViews=svgs.map(svg=>svg.getAttribute('viewBox').split(/\s+/).map(Number));
+function stop(p){if(states[p].timer){clearInterval(states[p].timer); states[p].timer=null}}
+function activePage(){return [...document.querySelectorAll('.page')].findIndex(p=>p.classList.contains('active'))}
+function render(pageIndex){
+  const st=states[pageIndex], page=pages[pageIndex], frame=page.frames[st.s];
+  q('steps'+pageIndex).replaceChildren(...page.frames.map((v,i)=>{const b=document.createElement('button');b.className='step'+(i===st.s?' active':i<st.s?' done':'');const n=document.createElement('span');n.className='step-num';n.textContent=String(i+1).padStart(2,'0');const body=document.createElement('span');body.className='step-body';const strong=document.createElement('b');strong.textContent=v[0];const sub=document.createElement('span');sub.textContent=v[1];body.append(strong,sub);b.append(n,body);b.onclick=()=>{stop(pageIndex);states[pageIndex].s=i;render(pageIndex)};return b}));
+  const past=new Set(page.frames.slice(0,st.s).flatMap(v=>v[3]));
+  q('view'+pageIndex).querySelectorAll('.part').forEach(el=>{el.classList.remove('muted','past','focus');el.classList.add(frame[3].includes(el.id)?'focus':past.has(el.id)?'past':'muted')});
+  q('count'+pageIndex).textContent=(st.s+1)+' / '+page.frames.length; q('detailTitle'+pageIndex).textContent=frame[0]; q('detailText'+pageIndex).textContent=frame[2];
+  q('summary'+pageIndex).replaceChildren(...page.summary.map(v=>{const e=document.createElement('article');e.className='card';['small','strong','p'].forEach((tag,i)=>{const el=document.createElement(tag);el.textContent=v[i];e.append(el)});return e}));
+  q('zoomReadout'+pageIndex).textContent=Math.round(st.zoom*100)+'%';
+  document.querySelector('[data-play="'+pageIndex+'"]').textContent=st.timer?'Pause':'Play';
+  applyZoom(pageIndex);
+}
+function go(pageIndex,delta){stop(pageIndex); const st=states[pageIndex]; st.s=Math.max(0,Math.min(pages[pageIndex].frames.length-1,st.s+delta)); render(pageIndex)}
+function applyZoom(pageIndex){
+  const st=states[pageIndex], svg=svgs[pageIndex], base=baseViews[pageIndex], ids=pages[pageIndex].frames[st.s][3];
+  let view=base.slice();
+  if(st.focus){const boxes=ids.map(id=>q(id)).filter(el=>el&&el.tagName.toLowerCase()==='g').map(el=>el.getBBox()); if(boxes.length){const left=Math.min(...boxes.map(v=>v.x)), top=Math.min(...boxes.map(v=>v.y)), right=Math.max(...boxes.map(v=>v.x+v.width)), bottom=Math.max(...boxes.map(v=>v.y+v.height)); const w=Math.min(base[2],Math.max(base[2]*.45,(right-left)+120)), h=Math.min(base[3],Math.max(base[3]*.45,(bottom-top)+120)); const x=Math.max(base[0],Math.min(base[0]+base[2]-w,(left+right-w)/2)), y=Math.max(base[1],Math.min(base[1]+base[3]-h,(top+bottom-h)/2)); view=[x,y,w,h];}}
+  const w=view[2]/st.zoom,h=view[3]/st.zoom,x=view[0]+(view[2]-w)/2,y=view[1]+(view[3]-h)/2; svg.setAttribute('viewBox',[x,y,w,h].join(' '));
+}
+document.querySelectorAll('.tab').forEach(tab=>tab.onclick=()=>{const idx=Number(tab.dataset.page); document.querySelectorAll('.tab').forEach((t,i)=>t.classList.toggle('active',i===idx)); document.querySelectorAll('.page').forEach((p,i)=>p.classList.toggle('active',i===idx)); render(idx)});
+document.querySelectorAll('[data-fold]').forEach(btn=>btn.onclick=()=>{const i=Number(btn.dataset.fold); const ws=q('workspace'+i).classList.toggle('folded'); btn.setAttribute('aria-expanded',String(!ws)); q('foldGlyph'+i).textContent=ws?'»':'«'});
+document.querySelectorAll('[data-prev]').forEach(btn=>btn.onclick=()=>go(Number(btn.dataset.prev),-1));
+document.querySelectorAll('[data-next]').forEach(btn=>btn.onclick=()=>go(Number(btn.dataset.next),1));
+document.querySelectorAll('[data-play]').forEach(btn=>btn.onclick=()=>{const i=Number(btn.dataset.play), st=states[i]; if(st.timer){stop(i); render(i); return;} if(st.s===pages[i].frames.length-1) st.s=0; st.timer=setInterval(()=>{st.s++; if(st.s===pages[i].frames.length-1) stop(i); render(i);},4200); render(i)});
+document.querySelectorAll('[data-zoomin]').forEach(btn=>btn.onclick=()=>{const i=Number(btn.dataset.zoomin); states[i].zoom=Math.min(1.8, +(states[i].zoom+.2).toFixed(1)); render(i)});
+document.querySelectorAll('[data-zoomout]').forEach(btn=>btn.onclick=()=>{const i=Number(btn.dataset.zoomout); states[i].zoom=Math.max(.8, +(states[i].zoom-.2).toFixed(1)); render(i)});
+document.querySelectorAll('[data-fit]').forEach(btn=>btn.onclick=()=>{const i=Number(btn.dataset.fit); states[i].zoom=1; states[i].focus=false; render(i)});
+document.querySelectorAll('[data-focus]').forEach(btn=>btn.onclick=()=>{const i=Number(btn.dataset.focus); states[i].focus=!states[i].focus; states[i].zoom=1; btn.setAttribute('aria-pressed',String(states[i].focus)); render(i)});
+document.addEventListener('keydown',e=>{const i=activePage(); if(i<0) return; if(['ArrowRight','ArrowDown'].includes(e.key)){e.preventDefault(); go(i,1)} if(['ArrowLeft','ArrowUp'].includes(e.key)){e.preventDefault(); go(i,-1)} if(e.key===' '){e.preventDefault(); document.querySelector('[data-play="'+i+'"]').click(); }});
+render(0); render(1); render(2); document.querySelectorAll('.page').forEach((p,i)=>p.classList.toggle('active',i===0));
+</script>
+</body>
+</html>
