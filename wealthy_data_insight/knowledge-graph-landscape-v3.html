@@ -1,0 +1,336 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Knowledge Graph Landscape</title><style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: #f5f6f5;
+      color: #152636;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+    header {
+      border-bottom: 1px solid #dce2e5;
+      background: #ffffff;
+      padding: 15px 4%;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 16px;
+      flex-wrap: wrap;
+      font-size: 13px;
+      font-weight: 700;
+    }
+    header .left { display: flex; align-items: center; gap: 10px; }
+    header .left span { color: #687780; font-weight: 500; }
+    nav { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    nav a {
+      text-decoration: none;
+      color: #536675;
+      font-weight: 600;
+      font-size: 12.5px;
+      padding: 6px 11px;
+      border-radius: 7px;
+      border: 1px solid transparent;
+      transition: all .15s;
+    }
+    nav a:hover { background: #f1f4f6; color: #152636; }
+    nav a.active {
+      background: #fff1f1;
+      color: #b72828;
+      border-color: #ebc2c2;
+    }
+
+    main {
+      max-width: 1280px;
+      margin: 0 auto;
+      padding: 14px 24px 32px;
+    }
+
+    /* Two-column layout: Left control/vertical stepper + Right 2D diagram stage */
+    .workspace {
+      display: grid;
+      grid-template-columns: 310px 1fr;
+      gap: 16px;
+      align-items: start;
+    }
+
+    /* Left Panel: Controls + Vertical Step 1..7 */
+    .sidebar {
+      background: #ffffff;
+      border: 1px solid #dce2e5;
+      border-radius: 16px;
+      padding: 16px;
+      position: sticky;
+      top: 16px;
+    }
+    .ctrl-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 10px;
+    }
+    .ctrl-head small {
+      font-size: 11px;
+      font-weight: 800;
+      letter-spacing: .09em;
+      color: #627381;
+      text-transform: uppercase;
+    }
+    .count {
+      font-size: 12px;
+      font-weight: 700;
+      color: #b72828;
+      font-variant-numeric: tabular-nums;
+    }
+    .progress {
+      width: 100%;
+      height: 5px;
+      background: #e1e5e7;
+      border-radius: 10px;
+      overflow: hidden;
+      margin-bottom: 12px;
+    }
+    .progress i {
+      display: block;
+      background: #c52c2c;
+      height: 100%;
+      transition: width .3s ease;
+    }
+    .controls {
+      display: grid;
+      grid-template-columns: 1fr auto auto auto;
+      gap: 6px;
+      margin-bottom: 14px;
+      padding-bottom: 14px;
+      border-bottom: 1px solid #e6ebee;
+    }
+    button {
+      background: #ffffff;
+      color: #152636;
+      border: 1px solid #cfd7de;
+      border-radius: 8px;
+      padding: 8px 10px;
+      cursor: pointer;
+      font: 600 12.5px system-ui, sans-serif;
+      min-height: 36px;
+      transition: all .15s;
+    }
+    button:hover:not(:disabled) { border-color: #152636; }
+    button.primary {
+      background: #152636;
+      color: #ffffff;
+      border-color: #152636;
+    }
+    button.primary:hover { background: #233849; }
+    button:disabled { opacity: .38; cursor: default; }
+
+    /* Vertical Step 1 -> Step 7 list */
+    .step-list {
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      position: relative;
+    }
+    .step-item {
+      width: 100%;
+      text-align: left;
+      display: grid;
+      grid-template-columns: 30px 1fr;
+      gap: 10px;
+      align-items: center;
+      padding: 9px 10px;
+      border-radius: 10px;
+      border: 1px solid #e2e7ea;
+      background: #f9fbfb;
+      min-height: 0;
+    }
+    .step-item:hover {
+      background: #f1f5f7;
+      border-color: #b7c5d0;
+    }
+    .step-num {
+      width: 28px;
+      height: 28px;
+      border-radius: 8px;
+      display: grid;
+      place-items: center;
+      font: 700 11.5px ui-monospace, SFMono-Regular, Menlo, monospace;
+      background: #eef2f5;
+      color: #536675;
+      border: 1px solid #d4dde3;
+      transition: all .2s;
+    }
+    .step-body b {
+      display: block;
+      font-size: 13px;
+      color: #152636;
+      line-height: 1.25;
+    }
+    .step-body span {
+      display: block;
+      font-size: 11.5px;
+      font-weight: 500;
+      color: #627381;
+      margin-top: 2px;
+      line-height: 1.25;
+    }
+
+    /* Active (red) & Completed (green) vertical step states */
+    .step-item.active {
+      background: #fff1f1;
+      border-color: #c52c2c;
+      box-shadow: 0 2px 10px rgba(197, 44, 44, .08);
+    }
+    .step-item.active .step-num {
+      background: #c52c2c;
+      color: #ffffff;
+      border-color: #c52c2c;
+    }
+    .step-item.active .step-body b { color: #9c1f1f; }
+
+    .step-item.done {
+      background: #edf8f2;
+      border-color: #88c7ad;
+    }
+    .step-item.done .step-num {
+      background: #449675;
+      color: #ffffff;
+      border-color: #449675;
+    }
+
+    .kbd-hint {
+      margin-top: 12px;
+      font-size: 11.5px;
+      color: #72828e;
+      text-align: center;
+    }
+
+    /* Right Panel: 2D SVG Stage + Caption */
+    .stage {
+      background: #ffffff;
+      border: 1px solid #dce2e5;
+      border-radius: 16px;
+      padding: 14px 16px 12px;
+    }
+    .diagram {
+      display: block;
+      width: 100%;
+      height: auto;
+      max-height: 72vh;
+      margin: 0 auto;
+    }
+
+    svg text { font-family: system-ui, -apple-system, sans-serif; fill: #233849; }
+    svg .label { font-size: 15px; font-weight: 700; }
+    svg .sublabel { font-size: 12px; fill: #627381; }
+    svg .lane-title { font-size: 11.5px; font-weight: 700; fill: #627381; letter-spacing: .06em; }
+    svg .lane { fill: #f7f9fa; stroke: #dce2e5; stroke-width: 1.2; }
+    svg .box { fill: #ffffff; stroke: #aab9c5; stroke-width: 1.5; transition: fill .25s, stroke .25s; }
+    svg .wire { fill: none; stroke: #b9c3cb; stroke-width: 2; marker-end: url(#arrow); transition: stroke .25s, stroke-width .25s; }
+
+    svg .part { transition: opacity .3s ease; cursor: pointer; }
+    svg .muted { opacity: .34; }
+    svg .focus .box { fill: #fff1f1; stroke: #c52c2c; stroke-width: 2.5; }
+    svg .past .box { fill: #edf8f2; stroke: #449675; stroke-width: 1.8; }
+    svg .focus.wire { stroke: #c52c2c; stroke-width: 3; marker-end: url(#redArrow); }
+    svg .past.wire { stroke: #449675; stroke-width: 2.2; marker-end: url(#greenArrow); }
+
+    svg .chip rect { fill: #f1f4f6; stroke: #b7c5d0; stroke-width: 1.2; transition: all .25s; }
+    svg .chip text { font: 600 11.5px ui-monospace, SFMono-Regular, Menlo, monospace; fill: #516270; }
+    svg .chip.keep rect { fill: #e1f3e9; stroke: #449675; }
+    svg .chip.keep text { fill: #176947; }
+    svg .chip.active rect { fill: #eaf2fc; stroke: #5283b0; }
+    svg .chip.active text { fill: #285b88; }
+    svg .chip.drop rect { fill: #f5f6f7; stroke: #d4dce2; stroke-dasharray: 3 2; }
+    svg .chip.drop text { fill: #9aa7b2; }
+
+    .caption {
+      display: grid;
+      grid-template-columns: 92px 1fr;
+      gap: 12px;
+      align-items: center;
+      border-top: 1px solid #e2e7e9;
+      padding: 14px 8px 4px;
+      margin-top: 10px;
+      min-height: 76px;
+    }
+    .caption small {
+      font-size: 11px;
+      color: #b72828;
+      font-weight: 800;
+      letter-spacing: .1em;
+      text-transform: uppercase;
+    }
+    .caption strong {
+      font-size: clamp(16px, 1.7vw, 20px);
+      display: block;
+      color: #152636;
+    }
+    .caption p {
+      margin: 4px 0 0;
+      font-size: 13.5px;
+      color: #61717d;
+      line-height: 1.45;
+    }
+
+    .takeaway {
+      text-align: center;
+      font-size: 14px;
+      margin: 20px 0 18px;
+      color: #536675;
+    }
+    .takeaway b { color: #152636; }
+
+    .summary-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+      gap: 12px;
+    }
+    .mini-card {
+      background: #ffffff;
+      border: 1px solid #dce2e5;
+      border-radius: 12px;
+      padding: 14px 16px;
+    }
+    .mini-card small {
+      display: block;
+      font-size: 11px;
+      font-weight: 700;
+      color: #627381;
+      letter-spacing: .06em;
+      text-transform: uppercase;
+      margin-bottom: 4px;
+    }
+    .mini-card strong {
+      display: block;
+      font-size: 14.5px;
+      color: #152636;
+      margin-bottom: 4px;
+    }
+    .mini-card p {
+      margin: 0;
+      font-size: 13px;
+      color: #60717e;
+      line-height: 1.45;
+    }
+    code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 12px;
+      background: #f1f4f6;
+      color: #152636;
+      padding: 1px 5px;
+      border-radius: 4px;
+    }
+
+    @media (max-width: 920px) {
+      .workspace { grid-template-columns: 1fr; }
+      .sidebar { position: static; }
+      .diagram { max-height: none; }
+    }
+    @media (max-width: 600px) {
+      main { padding: 14px 10px 28px; }
+      .caption { grid-template-columns: 1fr; gap: 4px; }
+      .takeaway { text-align: left; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      * { transition: none !important; }
+    }
+  .workspace{grid-template-columns:280px minmax(0,1fr)}.stage{min-width:0}.diagram{max-height:none}.section-title{margin:12px 0 5px;font-size:26px;letter-spacing:-.025em}.intro{margin:0 0 16px;color:#627381;font-size:14px}.summary-grid{margin-top:16px}.step-item:focus-visible,button:focus-visible{outline:2px solid #5283b0;outline-offset:2px}.diagram-wrap{overflow-x:auto}.diagram{min-width:620px}.part{cursor:default!important}.tab{font-size:12px}.tab.active{background:#fff1f1;color:#b72828;border-color:#ebc2c2}.legend{display:flex;gap:16px;flex-wrap:wrap;font-size:12px;color:#627381;padding:8px}.legend i{display:inline-block;width:9px;height:9px;border-radius:3px;margin-right:5px}.caption{min-height:92px}.sidebar{top:12px}@media(max-width:920px){.workspace{grid-template-columns:1fr}.diagram{min-width:640px}.step-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr))}.sidebar{position:static}}.workspace{transition:grid-template-columns .28s ease;grid-template-columns:280px minmax(0,1fr)}.workspace.folded{grid-template-columns:52px minmax(0,1fr)}.sidebar{min-width:0;overflow:hidden;padding:12px;transition:padding .28s}.folded .sidebar{padding:7px}.folded #walkBody{display:none}.fold-toggle{width:100%;display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:12px;border:0;background:#f1f4f6;text-align:left}.folded .fold-toggle{justify-content:center;margin:0;padding:7px}.folded .fold-label{display:none}.diagram-tools{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:0 0 10px;border-bottom:1px solid #e2e7e9;margin-bottom:10px}.zoom-buttons{display:flex;gap:5px;align-items:center;flex-wrap:wrap}.zoom-buttons button{min-width:34px}.zoom-buttons button[aria-pressed=true]{background:#eef5fb;border-color:#5283b0;color:#285b88}.zoom-readout{font-size:12px;color:#627381;min-width:45px;text-align:center}.diagram-wrap{overflow:auto}.diagram{min-width:0;width:100%;max-height:none;aspect-ratio:auto}.step-detail{font-size:12px;color:#536675;line-height:1.5;margin:12px 2px 0;padding:10px 0 0;border-top:1px solid #e2e7e9}.node-icon{fill:none;stroke:#627381;stroke-width:1.6;stroke-linecap:round;stroke-linejoin:round;pointer-events:none}.focus .node-icon{stroke:#b72828}.past .node-icon{stroke:#328364}.legend{padding:8px 0 0}.summary-grid{margin-top:14px}@media(max-width:920px){.workspace,.workspace.folded{grid-template-columns:minmax(0,1fr)}.folded .sidebar{padding:7px 12px}.folded .fold-label{display:inline}.folded .fold-toggle{justify-content:space-between}.diagram{min-width:560px}.sidebar{position:static}.step-list{grid-template-columns:repeat(auto-fit,minmax(180px,1fr))}}@media(prefers-reduced-motion:reduce){.workspace,.sidebar{transition:none!important}}</style></head><body><header><div class="left"><b>Knowledge Graph Landscape</b><span>Bank architecture · walkthrough</span></div><nav><button class="tab" data-tab="0">Traditional Graph DB</button><button class="tab" data-tab="1">Agentic KG</button><button class="tab" data-tab="2">Knowledge maintenance</button></nav></header><main><h1 class="section-title" id="heading"></h1><p class="intro" id="intro"></p><div class="workspace" id="workspace"><aside class="sidebar" aria-label="Walkthrough controls"><button id="fold" class="fold-toggle" aria-expanded="true" aria-controls="walkBody" title="Collapse or expand walkthrough"><span class="fold-label">Walkthrough</span><span id="foldGlyph">«</span></button><div id="walkBody"><div class="ctrl-head"><small>Walkthrough controls</small><span class="count" id="count"></span></div><div class="progress"><i id="bar"></i></div><div class="controls"><button id="play" class="primary">Play</button><button id="prev" aria-label="Previous">←</button><button id="next" aria-label="Next">→</button><button id="restart" aria-label="Restart">↻</button></div><div class="step-list" id="steps"></div><div class="kbd-hint">Use arrow keys or select a step</div><p id="stepDetail" class="step-detail" aria-live="polite"></p></div></aside><section class="stage"><div class="diagram-tools"><span class="count">Architecture view</span><div class="zoom-buttons"><button id="zoomOut" aria-label="Zoom out">−</button><span id="zoomReadout" class="zoom-readout">100%</span><button id="zoomIn" aria-label="Zoom in">+</button><button id="fit">Fit</button><button id="focusMode" aria-pressed="false">Focus step</button></div></div><div class="diagram-wrap"><div class="view" id="view0"><svg class="diagram" viewBox="0 0 960 610" role="img" aria-label="Architecture diagram"><defs><marker id="v0arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0L8 4L0 8Z" fill="#b9c3cb"/></marker><marker id="v0redArrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0L8 4L0 8Z" fill="#c52c2c"/></marker><marker id="v0greenArrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0L8 4L0 8Z" fill="#449675"/></marker></defs><style>#view0 .wire{marker-end:url(#v0arrow)}#view0 .focus.wire{marker-end:url(#v0redArrow)}#view0 .past.wire{marker-end:url(#v0greenArrow)}</style><rect class="lane" x="12" y="8" width="936" height="100" rx="12"/><text class="lane-title" x="28" y="28">01 / SOURCE SYSTEMS</text><rect class="lane" x="12" y="132" width="936" height="111" rx="12"/><text class="lane-title" x="28" y="152">02 / CURATION &amp; MAPPING</text><rect class="lane" x="12" y="267" width="936" height="170" rx="12"/><text class="lane-title" x="28" y="287">03 / PERSISTENT GRAPH</text><rect class="lane" x="12" y="461" width="936" height="137" rx="12"/><text class="lane-title" x="28" y="481">04 / QUERY &amp; APPLICATION</text><path id="tw1" class="wire part" d="M480 94 V117 H178 V165"/><path id="tw2" class="wire part" d="M308 195 H350"/><path id="tw3" class="wire part" d="M610 195 H652"/><path id="tw4" class="wire part" d="M782 225 V255 H480 V303"/><path id="tw5" class="wire part" d="M480 415 V448 H253 V497"/><path id="tw6" class="wire part" d="M458 534 H502"/><g id="t_src" class="part"><rect class="box" x="48" y="40" width="864" height="54" rx="9"/><g class="node-icon" aria-hidden="true" transform="translate(60 59)"><ellipse cx="8" cy="4" rx="6" ry="3"/><path d="M2 4v8c0 4 12 4 12 0V4M2 8c0 4 12 4 12 0"/></g><text class="label" x="480" y="63" text-anchor="middle">CRM · core banking · KYC · documents</text><text class="sublabel" x="480" y="82" text-anchor="middle">batch or CDC ingestion · source IDs</text></g><g id="t_etl" class="part"><rect class="box" x="48" y="165" width="260" height="60" rx="9"/><g class="node-icon" aria-hidden="true" transform="translate(60 187)"><circle cx="6.5" cy="6.5" r="4.5"/><path d="M10 10l4 4"/></g><text class="label" x="178" y="188" text-anchor="middle">Entity resolution</text><text class="sublabel" x="178" y="207" text-anchor="middle">normalize · match · deduplicate</text></g><g id="t_schema" class="part"><rect class="box" x="350" y="165" width="260" height="60" rx="9"/><g class="node-icon" aria-hidden="true" transform="translate(362 187)"><circle cx="3" cy="8" r="2"/><circle cx="12" cy="3" r="2"/><circle cx="12" cy="13" r="2"/><path d="M5 7l5-3M5 9l5 3"/></g><text class="label" x="480" y="188" text-anchor="middle">Ontology / mapping</text><text class="sublabel" x="480" y="207" text-anchor="middle">node labels · edge types</text></g><g id="t_load" class="part"><rect class="box" x="652" y="165" width="260" height="60" rx="9"/><g class="node-icon" aria-hidden="true" transform="translate(664 187)"><path d="M8 1l6 3v4c0 4-6 7-6 7S2 12 2 8V4zM5 8l2 2 4-4"/></g><text class="label" x="782" y="188" text-anchor="middle">Validated upsert</text><text class="sublabel" x="782" y="207" text-anchor="middle">constraints · lineage</text></g><g id="t_graph" class="part"><rect class="box" x="90" y="303" width="780" height="112" rx="9"/><g class="node-icon" aria-hidden="true" transform="translate(102 351)"><circle cx="3" cy="8" r="2"/><circle cx="12" cy="3" r="2"/><circle cx="12" cy="13" r="2"/><path d="M5 7l5-3M5 9l5 3"/></g><text class="label" x="480" y="326" text-anchor="middle">Graph database</text><text class="sublabel" x="480" y="345" text-anchor="middle">Client C01 — OWNS → Company X — HAS_ACCOUNT → A01</text><text class="sublabel" x="480" y="362" text-anchor="middle">indexed properties · graph traversal · versioned facts</text></g><g id="t_query" class="part"><rect class="box" x="48" y="497" width="410" height="74" rx="9"/><g class="node-icon" aria-hidden="true" transform="translate(60 526)"><circle cx="6.5" cy="6.5" r="4.5"/><path d="M10 10l4 4"/></g><text class="label" x="253" y="520" text-anchor="middle">Parameterized Cypher / SPARQL</text><text class="sublabel" x="253" y="539" text-anchor="middle">known patterns · bounded traversal</text><text class="sublabel" x="253" y="556" text-anchor="middle">query-level permissions</text></g><g id="t_result" class="part"><rect class="box" x="502" y="497" width="410" height="74" rx="9"/><g class="node-icon" aria-hidden="true" transform="translate(514 526)"><path d="M3 1h7l4 4v10H3zM10 1v4h4M6 8h5M6 11h5"/></g><text class="label" x="707" y="520" text-anchor="middle">Result / dashboard / case application</text><text class="sublabel" x="707" y="539" text-anchor="middle">reproducible results against a snapshot</text><text class="sublabel" x="707" y="556" text-anchor="middle">source-linked records</text></g></svg></div><div class="view" id="view1"><svg class="diagram" viewBox="0 0 960 670" role="img" aria-label="Architecture diagram"><defs><marker id="v1arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0L8 4L0 8Z" fill="#b9c3cb"/></marker><marker id="v1redArrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0L8 4L0 8Z" fill="#c52c2c"/></marker><marker id="v1greenArrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0L8 4L0 8Z" fill="#449675"/></marker></defs><style>#view1 .wire{marker-end:url(#v1arrow)}#view1 .focus.wire{marker-end:url(#v1redArrow)}#view1 .past.wire{marker-end:url(#v1greenArrow)}</style><rect class="lane" x="12" y="78" width="936" height="110" rx="12"/><text class="lane-title" x="28" y="98">01 / CONTROL PLANE</text><rect class="lane" x="12" y="217" width="936" height="125" rx="12"/><text class="lane-title" x="28" y="237">02 / RETRIEVAL TOOLS · POLICY ENFORCED</text><rect class="lane" x="12" y="371" width="936" height="285" rx="12"/><text class="lane-title" x="28" y="391">03 / WORKING GRAPH &amp; EVIDENCE EVALUATION</text><path id="aw1" class="wire part" d="M480 60 V108"/><path id="aw2" class="wire part" d="M380 170 V201 H175 V252"/><path id="aw3" class="wire part" d="M480 170 V252"/><path id="aw4" class="wire part" d="M580 170 V201 H785 V252"/><path id="aw5" class="wire part" d="M175 322 V356 H350 V404"/><path id="aw6" class="wire part" d="M480 322 V404"/><path id="aw7" class="wire part" d="M785 322 V356 H610 V404"/><path id="aw8" class="wire part" d="M480 474 V502"/><path id="aw9" class="wire part" d="M480 567 V596"/><text class="sublabel" x="510" y="587" text-anchor="middle">PASS</text><path id="aw10" class="wire part" d="M760 535 H936 V139 H675"/><text class="sublabel" x="864" y="521" text-anchor="middle">GAP / RETRY</text><g id="a_question" class="part"><rect class="box" x="290" y="8" width="380" height="52" rx="9"/><g class="node-icon" aria-hidden="true" transform="translate(302 26)"><path d="M3 1h7l4 4v10H3zM10 1v4h4M6 8h5M6 11h5"/></g><text class="label" x="480" y="31" text-anchor="middle">Which clients share exposure to Company X?</text><text class="sublabel" x="480" y="50" text-anchor="middle">illustrative business question</text></g><g id="a_plan" class="part"><rect class="box" x="285" y="108" width="390" height="62" rx="9"/><g class="node-icon" aria-hidden="true" transform="translate(297 131)"><rect x="3" y="3" width="10" height="10" rx="2"/><path d="M6 1v2M10 1v2M6 13v2M10 13v2M1 6h2M1 10h2M13 6h2M13 10h2"/><rect x="6" y="6" width="4" height="4" rx="1"/></g><text class="label" x="480" y="131" text-anchor="middle">Planner / bounded controller</text><text class="sublabel" x="480" y="150" text-anchor="middle">evidence requirements · budget · exit criteria</text></g><g id="a_graph" class="part"><rect class="box" x="40" y="252" width="270" height="70" rx="9"/><g class="node-icon" aria-hidden="true" transform="translate(52 279)"><circle cx="3" cy="8" r="2"/><circle cx="12" cy="3" r="2"/><circle cx="12" cy="13" r="2"/><path d="M5 7l5-3M5 9l5 3"/></g><text class="label" x="175" y="275" text-anchor="middle">Graph traversal</text><text class="sublabel" x="175" y="294" text-anchor="middle">canonical entities · paths</text><text class="sublabel" x="175" y="311" text-anchor="middle">governed graph DB</text></g><g id="a_docs" class="part"><rect class="box" x="345" y="252" width="270" height="70" rx="9"/><g class="node-icon" aria-hidden="true" transform="translate(357 279)"><circle cx="6.5" cy="6.5" r="4.5"/><path d="M10 10l4 4"/></g><text class="label" x="480" y="275" text-anchor="middle">Document retrieval</text><text class="sublabel" x="480" y="294" text-anchor="middle">BM25 / vector index</text><text class="sublabel" x="480" y="311" text-anchor="middle">source spans · ACL</text></g><g id="a_sql" class="part"><rect class="box" x="650" y="252" width="270" height="70" rx="9"/><g class="node-icon" aria-hidden="true" transform="translate(662 279)"><ellipse cx="8" cy="4" rx="6" ry="3"/><path d="M2 4v8c0 4 12 4 12 0V4M2 8c0 4 12 4 12 0"/></g><text class="label" x="785" y="275" text-anchor="middle">Structured query</text><text class="sublabel" x="785" y="294" text-anchor="middle">approved SQL / APIs</text><text class="sublabel" x="785" y="311" text-anchor="middle">fresh exposure records</text></g><g id="a_context" class="part"><rect class="box" x="200" y="404" width="560" height="70" rx="9"/><g class="node-icon" aria-hidden="true" transform="translate(212 431)"><circle cx="3" cy="8" r="2"/><circle cx="12" cy="3" r="2"/><circle cx="12" cy="13" r="2"/><path d="M5 7l5-3M5 9l5 3"/></g><text class="label" x="480" y="427" text-anchor="middle">Case-specific working subgraph</text><text class="sublabel" x="480" y="446" text-anchor="middle">typed assertions · provenance · uncertainty</text><text class="sublabel" x="480" y="463" text-anchor="middle">canonical IDs + new evidence</text></g><g id="a_eval" class="part"><rect class="box" x="200" y="502" width="560" height="65" rx="9"/><g class="node-icon" aria-hidden="true" transform="translate(212 526.5)"><path d="M8 1l6 3v4c0 4-6 7-6 7S2 12 2 8V4zM5 8l2 2 4-4"/></g><text class="label" x="480" y="525" text-anchor="middle">Reason + evaluate</text><text class="sublabel" x="480" y="544" text-anchor="middle">check completeness · contradictions · policy</text></g><g id="a_out" class="part"><rect class="box" x="200" y="596" width="560" height="45" rx="9"/><g class="node-icon" aria-hidden="true" transform="translate(212 610.5)"><path d="M3 1h7l4 4v10H3zM10 1v4h4M6 8h5M6 11h5"/></g><text class="label" x="480" y="619" text-anchor="middle">Grounded answer / proposed action</text></g></svg></div><div class="view" id="view2"><svg class="diagram" viewBox="0 0 960 720" role="img" aria-label="Architecture diagram"><defs><marker id="v2arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0L8 4L0 8Z" fill="#b9c3cb"/></marker><marker id="v2redArrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0L8 4L0 8Z" fill="#c52c2c"/></marker><marker id="v2greenArrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0L8 4L0 8Z" fill="#449675"/></marker></defs><style>#view2 .wire{marker-end:url(#v2arrow)}#view2 .focus.wire{marker-end:url(#v2redArrow)}#view2 .past.wire{marker-end:url(#v2greenArrow)}</style><rect class="lane" x="12" y="8" width="936" height="96" rx="12"/><text class="lane-title" x="28" y="28">01 / SOURCE EVENTS</text><rect class="lane" x="12" y="130" width="450" height="453" rx="12"/><text class="lane-title" x="28" y="150">02 / HOT PATH · REAL-TIME</text><rect class="lane" x="498" y="130" width="450" height="453" rx="12"/><text class="lane-title" x="514" y="150">03 / COLD PATH · WEEKLY</text><rect class="lane" x="12" y="610" width="936" height="98" rx="12"/><text class="lane-title" x="28" y="630">04 / READ PATH · GOVERNED COMPOSITION</text><path id="mw1" class="wire part" d="M340 91 V117 H236 V164"/><path id="mw2" class="wire part" d="M620 91 V117 H722 V164"/><path id="mw3" class="wire part" d="M236 230 V263"/><path id="mw4" class="wire part" d="M236 329 V362"/><path id="mw5" class="wire part" d="M437 296 H480 V197 H521"/><text class="sublabel" x="480" y="282" text-anchor="middle">eligible</text><path id="mw6" class="wire part" d="M722 230 V263"/><path id="mw7" class="wire part" d="M722 329 V362"/><path id="mw8" class="wire part" d="M722 462 V500"/><path id="mw9" class="wire part" d="M236 462 V595 H330 V643"/><path id="mw10" class="wire part" d="M722 565 V595 H630 V643"/><g id="m_source" class="part"><rect class="box" x="180" y="39" width="600" height="52" rx="9"/><g class="node-icon" aria-hidden="true" transform="translate(192 57)"><path d="M3 1h7l4 4v10H3zM10 1v4h4M6 8h5M6 11h5"/></g><text class="label" x="480" y="62" text-anchor="middle">Documents + structured change events</text><text class="sublabel" x="480" y="81" text-anchor="middle">immutable source version · event ID · ACL</text></g><g id="m_idx" class="part"><rect class="box" x="35" y="164" width="402" height="66" rx="9"/><g class="node-icon" aria-hidden="true" transform="translate(47 189)"><circle cx="6.5" cy="6.5" r="4.5"/><path d="M10 10l4 4"/></g><text class="label" x="236" y="187" text-anchor="middle">Parse · chunk · index</text><text class="sublabel" x="236" y="206" text-anchor="middle">BM25 + embeddings · entity candidates</text></g><g id="m_claim" class="part"><rect class="box" x="35" y="263" width="402" height="66" rx="9"/><g class="node-icon" aria-hidden="true" transform="translate(47 288)"><path d="M1 5l7-4 7 4-7 4zM1 8l7 4 7-4M1 11l7 4 7-4"/></g><text class="label" x="236" y="286" text-anchor="middle">Append provisional assertions</text><text class="sublabel" x="236" y="305" text-anchor="middle">source span · observed time · confidence</text></g><g id="m_hot" class="part"><rect class="box" x="35" y="362" width="402" height="100" rx="9"/><g class="node-icon" aria-hidden="true" transform="translate(47 404)"><path d="M1 5l7-4 7 4-7 4zM1 8l7 4 7-4M1 11l7 4 7-4"/></g><text class="label" x="236" y="385" text-anchor="middle">Isolated hot case overlays</text><text class="sublabel" x="236" y="404" text-anchor="middle">Case A  |  Case B  |  Case C</text><text class="sublabel" x="236" y="421" text-anchor="middle">ACL · TTL · version · local hypotheses</text></g><g id="m_queue" class="part"><rect class="box" x="521" y="164" width="402" height="66" rx="9"/><g class="node-icon" aria-hidden="true" transform="translate(533 189)"><circle cx="8" cy="8" r="6.5"/><path d="M8 4v4l3 2"/></g><text class="label" x="722" y="187" text-anchor="middle">Durable candidate queue</text><text class="sublabel" x="722" y="206" text-anchor="middle">idempotency key · source lineage</text></g><g id="m_resolve" class="part"><rect class="box" x="521" y="263" width="402" height="66" rx="9"/><g class="node-icon" aria-hidden="true" transform="translate(533 288)"><circle cx="3" cy="8" r="2"/><circle cx="12" cy="3" r="2"/><circle cx="12" cy="13" r="2"/><path d="M5 7l5-3M5 9l5 3"/></g><text class="label" x="722" y="286" text-anchor="middle">Resolve identity + deduplicate</text><text class="sublabel" x="722" y="305" text-anchor="middle">canonical ID · normalized predicate</text></g><g id="m_conflict" class="part"><rect class="box" x="521" y="362" width="402" height="100" rx="9"/><g class="node-icon" aria-hidden="true" transform="translate(533 404)"><path d="M8 1l6 3v4c0 4-6 7-6 7S2 12 2 8V4zM5 8l2 2 4-4"/></g><text class="label" x="722" y="385" text-anchor="middle">De-conflict overlapping facts</text><text class="sublabel" x="722" y="404" text-anchor="middle">effective time · authority · corroboration</text><text class="sublabel" x="722" y="421" text-anchor="middle">unresolved → steward review</text></g><g id="m_cold" class="part"><rect class="box" x="521" y="500" width="402" height="65" rx="9"/><g class="node-icon" aria-hidden="true" transform="translate(533 524.5)"><ellipse cx="8" cy="4" rx="6" ry="3"/><path d="M2 4v8c0 4 12 4 12 0V4M2 8c0 4 12 4 12 0"/></g><text class="label" x="722" y="523" text-anchor="middle">Publish versioned cold graph</text><text class="sublabel" x="722" y="542" text-anchor="middle">validated facts · atomic snapshot</text></g><g id="m_read" class="part"><rect class="box" x="180" y="643" width="600" height="52" rx="9"/><g class="node-icon" aria-hidden="true" transform="translate(192 661)"><circle cx="3" cy="8" r="2"/><circle cx="12" cy="3" r="2"/><circle cx="12" cy="13" r="2"/><path d="M5 7l5-3M5 9l5 3"/></g><text class="label" x="480" y="666" text-anchor="middle">Case-scoped graph view</text><text class="sublabel" x="480" y="685" text-anchor="middle">authorized cold snapshot + hot overlay · retain provenance</text></g></svg></div></div><div class="legend"><span><i style="background:#c52c2c"></i>Current focus</span><span><i style="background:#449675"></i>Established</span><span><i style="background:#5283b0"></i>Data / state</span></div></section></div><div id="summary" class="summary-grid"></div><p class="takeaway" id="takeaway"></p></main><script>const pages=[{"title":"Traditional graph database","intro":"A common bank architecture pattern: materialize a governed graph before serving repeatable queries. Illustrative, not a claim about any specific vendor.","frames":[["Ingest governed sources","Batch or CDC","Bring source records into staging with source identity and event time.",["t_src","tw1"]],["Resolve entities and schema","Up-front modeling","Map source IDs to canonical entities and typed relationships; apply explicit matching rules.",["t_etl","tw2","t_schema"]],["Materialize the persistent graph","Validated writes","Use constraints, lineage and versioned upserts. A graph database can also support streaming updates.",["tw3","t_load","tw4","t_graph"]],["Execute bounded queries","Deterministic retrieval","Use explicit query patterns and enforce access policy; query results are deterministic for a fixed snapshot and query semantics.",["tw5","t_query","tw6","t_result"]]],"summary":[["Pros","Governed and repeatable","Efficient for indexed graph traversals and recurring questions; stable query contracts and lineage."],["Cons","Modeling and maintenance","New relationship types or unstructured evidence require extraction, mapping and validation work."],["Best fit","Known graph patterns","Repeatable KYC, relationship lookups and reporting; latency depends on traversal and indexing."]]},{"title":"Agentic knowledge graph","intro":"A question-driven orchestration layer can use the same governed graph database alongside document and structured-data tools.","frames":[["Frame the question","Define required evidence","Identify the target company, candidate clients, exposure definition and evidence freshness.",["a_question","aw1","a_plan"]],["Retrieve from multiple tools","Graph + documents + SQL","Use authorized graph paths, document spans and structured data; enforce source-level access controls before evidence enters context.",["aw2","aw3","aw4","a_graph","a_docs","a_sql"]],["Assemble working subgraph","Case-specific context","Resolve canonical IDs, preserve source and validity metadata, and label new assertions as provisional rather than committed facts.",["aw5","aw6","aw7","a_context"]],["Evaluate and loop if necessary","Bounded retrieval feedback","If an evidence gap remains, request a targeted retrieval step; stop at the defined budget and disclose missing evidence.",["aw8","a_eval","aw10"]],["Return grounded output","Pass or qualified result","Cite evidence and distinguish verified facts from inference. Proposed actions require the applicable authorization.",["aw9","a_out"]]],"summary":[["Pros","Adaptive investigation","Handles novel questions and combines structured relationships with fresh unstructured evidence."],["Cons","Variable execution","Additional latency, token cost, extraction errors and nondeterministic planning; requires evaluation and guardrails."],["Best fit","Hybrid architecture","The agent complements rather than replaces the graph database; use deterministic queries where possible."]]},{"title":"Knowledge maintenance · real-time and weekly lanes","intro":"Separate near-real-time indexing and case overlays from governed consolidation. Weekly is the proposed reconciliation cadence, not a freshness guarantee.","frames":[["Capture source changes","Versioned events","Persist new source versions and event IDs with permissions. Process replay idempotently.",["m_source","mw1","mw2"]],["Index documents immediately","Near-real-time retrieval","Parse and chunk documents; update lexical and vector indexes and extract candidate entities. Index availability does not imply fact validation.",["m_idx","mw3","m_claim"]],["Maintain isolated hot overlays","Per-case working knowledge","Store case-specific assertions, hypotheses and citations under case ACL and lifecycle rules. Do not silently overwrite cold facts.",["mw4","m_hot"]],["Queue eligible claims","Independent reconciliation lane","Send eligible sourced assertions to a durable queue, not private case notes by default. Normalize identities and deduplicate.",["mw5","m_queue","mw6","m_resolve"]],["Weekly conflict resolution","Evidence policy + review","Compare overlapping effective periods, source authority and corroboration. Retain contradictory claims and escalate unresolved cases; urgent corrections may need a faster governed lane.",["mw7","m_conflict"]],["Publish and compose","Versioned cold + hot","Atomically publish validated cold facts. Compose a permission-filtered case view with the hot overlay, exposing conflicts and provenance rather than hiding them.",["mw8","m_cold","mw9","mw10","m_read"]]],"summary":[["Hot path","Fresh, provisional, case scoped","Fast updates and investigation agility; needs isolation, retention and clear uncertainty labeling."],["Cold path","Curated, durable, versioned","Stable canonical facts with auditability; reconciliation delays and review effort."],["Read path","Explicit overlay semantics","Cold facts and hot assertions remain distinguishable; authorization and conflict visibility are mandatory."]]}];let p=0,s=0,timer=null;const q=id=>document.getElementById(id);function stop(){clearInterval(timer);timer=null}function render(){const d=pages[p],f=d.frames[s];document.querySelectorAll('.tab').forEach((e,i)=>{e.classList.toggle('active',i===p);e.setAttribute('aria-pressed',i===p)});document.querySelectorAll('.view').forEach((e,i)=>e.hidden=i!==p);q('heading').textContent=d.title;q('intro').textContent=d.intro;q('steps').replaceChildren(...d.frames.map((v,i)=>{const b=document.createElement('button');b.className='step-item'+(i===s?' active':i<s?' done':'');b.setAttribute('aria-current',i===s?'step':'false');const n=document.createElement('span');n.className='step-num';n.textContent=String(i+1).padStart(2,'0');const body=document.createElement('span');body.className='step-body';const strong=document.createElement('b');strong.textContent=v[0];const sub=document.createElement('span');sub.textContent=v[1];body.append(strong,sub);b.append(n,body);b.onclick=()=>go(i);return b}));const past=new Set(d.frames.slice(0,s).flatMap(v=>v[3]));q('view'+p).querySelectorAll('.part').forEach(e=>{e.classList.remove('muted','past','focus');e.classList.add(f[3].includes(e.id)?'focus':past.has(e.id)?'past':'muted')});q('count').textContent='Step '+(s+1)+' / '+d.frames.length;q('bar').style.width=(100*(s+1)/d.frames.length)+'%';q('stepDetail').textContent=f[2];q('prev').disabled=s===0;q('next').disabled=s===d.frames.length-1;q('play').textContent=timer?'Pause':'Play';q('summary').replaceChildren(...d.summary.map(v=>{const e=document.createElement('article');e.className='mini-card';['small','strong','p'].forEach((tag,i)=>{const el=document.createElement(tag);el.textContent=v[i];e.append(el)});return e}));q('takeaway').textContent=d.takeaway||'';applyZoom()}function go(i){stop();s=Math.max(0,Math.min(pages[p].frames.length-1,i));render()}document.querySelectorAll('.tab').forEach(e=>e.onclick=()=>{stop();p=Number(e.dataset.tab);s=0;zoom=1;render()});q('prev').onclick=()=>go(s-1);q('next').onclick=()=>go(s+1);q('restart').onclick=()=>go(0);q('play').onclick=()=>{if(timer){stop();render();return}if(s===pages[p].frames.length-1)s=0;timer=setInterval(()=>{s++;if(s===pages[p].frames.length-1)stop();render()},4200);render()};document.addEventListener('keydown',e=>{if(['ArrowRight','ArrowDown','ArrowLeft','ArrowUp'].includes(e.key)){e.preventDefault();go(s+(['ArrowRight','ArrowDown'].includes(e.key)?1:-1))}});let zoom=1,focusMode=false;const baseViews=new Map();document.querySelectorAll('svg.diagram').forEach(svg=>baseViews.set(svg,svg.getAttribute('viewBox').split(/\s+/).map(Number)));function applyZoom(){const svg=q('view'+p).querySelector('svg.diagram');const b=baseViews.get(svg);let target=b.slice();if(focusMode){const boxes=pages[p].frames[s][3].map(id=>q(id)).filter(el=>el&&el.tagName.toLowerCase()==='g').map(el=>el.getBBox());if(boxes.length){const left=Math.min(...boxes.map(v=>v.x)),top=Math.min(...boxes.map(v=>v.y)),right=Math.max(...boxes.map(v=>v.x+v.width)),bottom=Math.max(...boxes.map(v=>v.y+v.height));const w=Math.min(b[2],Math.max(b[2]*.62,(right-left)+100)),h=Math.min(b[3],Math.max(b[3]*.55,(bottom-top)+100));const x=Math.max(b[0],Math.min(b[0]+b[2]-w,(left+right-w)/2)),y=Math.max(b[1],Math.min(b[1]+b[3]-h,(top+bottom-h)/2));target=[x,y,w,h]}}const w=target[2]/zoom,h=target[3]/zoom;const x=target[0]+(target[2]-w)/2,y=target[1]+(target[3]-h)/2;svg.setAttribute('viewBox',[x,y,w,h].join(' '));svg.style.aspectRatio=b[2]+' / '+b[3];svg.setAttribute('preserveAspectRatio','xMidYMid meet');q('zoomReadout').textContent=Math.round(zoom*100)+'%';q('focusMode').setAttribute('aria-pressed',String(focusMode));q('zoomIn').disabled=zoom>=1.8;q('zoomOut').disabled=zoom<=.8}q('fold').onclick=()=>{const folded=q('workspace').classList.toggle('folded');q('fold').setAttribute('aria-expanded',String(!folded));q('foldGlyph').textContent=folded?'»':'«';q('walkBody').inert=folded};q('zoomIn').onclick=()=>{zoom=Math.min(1.8,+(zoom+.2).toFixed(1));applyZoom()};q('zoomOut').onclick=()=>{zoom=Math.max(.8,+(zoom-.2).toFixed(1));applyZoom()};q('fit').onclick=()=>{zoom=1;focusMode=false;applyZoom()};q('focusMode').onclick=()=>{focusMode=!focusMode;zoom=1;applyZoom()};render();</script></body></html>
