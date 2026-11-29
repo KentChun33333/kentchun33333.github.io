@@ -19,7 +19,7 @@ ENV_PREFIX = "KENTC_AGENT_"
 @dataclass(frozen=True)
 class Settings:
     """Connection and agent policy; capabilities are inspected or explicitly verified for Qwen."""
-    provider: str = "openai"       # openai | qwen38 | openrouter; Qwen fails over only between its two backends
+    provider: str = "openai"       # openai | qwen38 | openrouter | chatgpt
     qwen_backend: str = "coordinator"  # preferred backend per request: coordinator | litellm
     qwen_context_window: int = 60_000  # user's reported deployment limit; override for different deployments
     qwen_vision: bool = False      # enable only when both Qwen deployments support image input
@@ -27,7 +27,7 @@ class Settings:
     trust_env: bool = True         # honor HTTP(S)_PROXY and NO_PROXY; TLS uses standard CA settings
     base_url: str = "http://127.0.0.1:8081/v1"   # default: local Strata; explicit override for either provider
     api_key: str = ""               # sent as "Authorization: Bearer ..." (e.g. a LiteLLM proxy key)
-    model: str = ""                 # "" -> server discovery (OpenAI) or backend default (Qwen)
+    model: str = ""                 # "" -> provider discovery or default
     max_output_tokens: int = 8192   # requested per-reply budget, thinking included; clamped to available room
     reserve_tokens: int = 16384     # compact when context > window - reserve
     keep_recent_tokens: int = 20000 # recent history retained verbatim during compaction

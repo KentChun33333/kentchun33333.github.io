@@ -65,14 +65,18 @@ def test_openrouter_streams_reasoning_tool_calls_and_usage():
         return Response(events)
 
     client._open = open_request
-    result = client.chat([{"role": "user", "content": "Read a.txt"}], max_tokens=512, effort="low",
-                         on_delta=lambda kind, text: deltas.append((kind, text)))
+    previous = {"role": "assistant", "content": "I can read a file.", "_codex": ["opaque provider replay data"]}
+    result = client.chat([{"role": "user", "content": "Can you read files?"}, previous,
+                          {"role": "user", "content": "Read a.txt"}],
+                         max_tokens=512, effort="low", on_delta=lambda kind, text: deltas.append((kind, text)))
     assert result.tool_calls[0]["function"] == {"name": "read", "arguments": '{"path":"a.txt"}'}
     assert result.usage.total == 120
     assert ("reasoning", "think") in deltas
     assert captured[0]["reasoning"] == {"effort": "low"}
     assert "reasoning_effort" not in captured[0]
     assert captured[0]["stream_options"] == {"include_usage": True}
+    assert captured[0]["messages"][1] == {"role": "assistant", "content": "I can read a file."}
+    assert previous["_codex"] == ["opaque provider replay data"]
 
 
 def test_openrouter_selectable_from_cli(tmp_path, monkeypatch):

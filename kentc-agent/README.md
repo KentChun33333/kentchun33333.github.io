@@ -99,6 +99,50 @@ Chat commands: `/attach <file> [question]`, `/compact [focus]`, `/tokens`, `/new
 the current run and keeps the conversation consistent. `-c` continues the latest session, `--tools read,bash`
 limits the tools (`web_search` is one of them in chat), `-s @rules.md` adds instructions.
 
+### Use kentc-agent in Paseo
+
+Merge this entry into `agents.providers` in `~/.paseo/config.json` on the daemon host. Use the absolute path
+to the installed `kentc-agent` executable (for a development checkout, `.venv/bin/kentc-agent` after `uv sync`).
+
+```json
+{
+  "agents": {
+    "providers": {
+      "kentc-agent": {
+        "extends": "acp",
+        "label": "Kentc Agent",
+        "command": ["/absolute/path/to/kentc-agent", "--acp"]
+      }
+    }
+  }
+}
+```
+
+Run `paseo reload`, then start a **Kentc Agent** in the desired workspace. **Workspace default** follows the
+workspace's model settings and keeps the local Strata default. **ChatGPT / …** selects a subscription model
+(sign in below). Both choices use the same kentc-agent tools, sessions and compaction. ACP chat confines file
+reads to the workspace and asks Paseo for one-shot approval before `bash`, `write` or `edit`; approved shell
+commands run with the daemon user's privileges. Run YAML workflows via the CLI, including from a Paseo terminal.
+
+### Use a ChatGPT subscription
+
+On the agent host, put Node.js >=22.19 and the Pi SDK's CLI (`@earendil-works/pi-coding-agent`, tested with
+0.85.1) on `PATH`. On macOS or Linux, run:
+
+```sh
+uv run kentc-agent --login-chatgpt
+uv run kentc-agent --provider chatgpt --model gpt-6.1-sol "Your task"
+```
+
+An existing Pi `/login` → `openai-codex` sign-in also works: skip the login command. In Paseo, select
+**ChatGPT / gpt-6.1-sol** under **Kentc Agent**. Models come from Pi's catalog; if a model is missing, run
+`pi update --models` and refresh the provider. Catalog entries do not guarantee access for every account.
+
+Pi provides OAuth and the model transport only; it does not run the agent. This uses the signed-in account's
+Codex allowance, not an OpenAI API key, and does not fall back to a paid API or a different backend. Selecting
+ChatGPT can send the current conversation, attachments and tool results to OpenAI. The subscription transport
+checks reported output tokens before accepting a reply; `max_output_tokens` is not a server-side quota cap.
+
 ## Workspace
 
 `--workspace DIR` (default `.`) is the agent's root: relative paths resolve there, `bash` runs there, `write`/`edit`
@@ -1033,7 +1077,7 @@ and command lines. For the default `provider: openai`, the server reports the de
 reserve/retention/chunk settings remain agent policy, bounded by available room.
 
 ```yaml
-provider: openai              # openai | qwen38 | openrouter; default keeps the local Strata path
+provider: openai              # openai | qwen38 | openrouter | chatgpt (CLI/ACP); default is local Strata
 qwen_backend: coordinator     # coordinator | litellm; only used by qwen38
 qwen_context_window: 60000    # reported deployment limit; override when using a different deployment
 qwen_vision: false            # enable only after verifying Qwen image support
@@ -1085,7 +1129,7 @@ is not a resumable per-chunk job, and these guards do not retrospectively cleans
 
 ### LLM servers
 
-`LLMClient(Settings)` selects one transport explicitly. With the default `provider: openai`, it speaks the
+The default `provider: openai` uses `LLMClient` and speaks the
 OpenAI chat API (streaming, tool calls, `usage`) and context discovery is mandatory: `/models` must report a
 positive deployed `meta.n_ctx` or `max_model_len` for the selected model. The agent refreshes the deployment
 at each run, during document budget planning, and after a context overflow; the Studio health endpoint also

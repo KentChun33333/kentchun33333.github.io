@@ -17,11 +17,14 @@ import urllib.error
 import urllib.request
 from collections.abc import Callable
 from dataclasses import dataclass, field, replace
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from ..config import Settings
 from .qwen38 import connection, fallback_settings, normalise_messages
 from .rate_limit import RateLimitExceeded, RateWait, RollingTokenBudget, retry_after
+
+if TYPE_CHECKING:
+    from .codex import CodexClient
 
 OPENROUTER_URL = "https://openrouter.ai/api/v1"
 OPENROUTER_MODEL = "qwen/qwen3.8-flash"     # default when `model` is unset; any OpenRouter model id works
@@ -259,6 +262,10 @@ class LLMClient:
               on_chunk: Callable[[], None] | None = None, attempts: int = 3,
               waiting: RateWait | None = None) -> Reply:
         s = self.settings
+        # Replay metadata belongs to the subscription transport, not the Chat Completions wire format.
+        if any("_codex" in message for message in messages):
+            messages = [{k: v for k, v in message.items() if k != "_codex"} if "_codex" in message else message
+                        for message in messages]
         body: dict[str, Any] = {
             "model": self.info().id,
             "messages": messages,
@@ -421,3 +428,10 @@ class LLMClient:
             call["id"] = call["id"] or f"call_{int(time.time() * 1000)}_{n}"
             reply.tool_calls.append(call)
         return reply
+
+
+def create_llm(settings: Settings) -> LLMClient | CodexClient:
+    if settings.provider == "chatgpt":
+        from .codex import CodexClient
+        return CodexClient(settings)
+    return LLMClient(settings)

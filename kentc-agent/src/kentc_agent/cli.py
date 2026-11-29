@@ -18,13 +18,14 @@ from pathlib import Path
 from typing import Any
 
 from .adapters.documents import attach_document
-from .adapters.llm import LLMClient, LLMError
+from .adapters.llm import LLMError, create_llm
 from .adapters.session import Session
 from .adapters.tools import CORE_TOOLS, ToolContext, ToolError, resolve
 from .adapters.web_research import web_search_tool
 from .agent import Aborted, Agent, build_tools, new_session_path
 from .config import STATE_DIR, load_settings
 from .context.compaction import CompactionError
+from .ports import Events
 from .ui import ConsoleUI, fmt_tokens
 from .fsm_workflow import Runner, WorkflowError, find_workflow, load, resolve_inputs, workflow_dirs
 
@@ -48,9 +49,13 @@ def parser() -> argparse.ArgumentParser:
     ap.add_argument("prompt", nargs="*", help="run this one prompt and print the answer ('-' reads stdin); "
                                               "without it: interactive chat")
     ap.add_argument("-w", "--workspace", default=".", help="workspace folder (default: current directory)")
+    mode = ap.add_mutually_exclusive_group()
+    mode.add_argument("--acp", action="store_true", help="serve Agent Client Protocol over stdio")
+    mode.add_argument("--login-chatgpt", action="store_true", help="sign in for ChatGPT subscription access")
 
     g = ap.add_argument_group("model")
-    g.add_argument("--provider", choices=["openai", "qwen38", "openrouter"], help="LLM transport (default: openai)")
+    g.add_argument("--provider", choices=["openai", "qwen38", "openrouter", "chatgpt"],
+                   help="LLM transport (default: openai)")
     g.add_argument("--qwen-backend", choices=["coordinator", "litellm"],
                    help="preferred Qwen backend (default: coordinator; automatic fallback before streamed output)")
     g.add_argument("--qwen-context-window", type=int, help="verified context limit safe for both Qwen backends")
@@ -116,8 +121,10 @@ def workspace(args: argparse.Namespace) -> Path:
     return ws
 
 
-def make_context(args: argparse.Namespace, ui: ConsoleUI) -> ToolContext:
+def make_context(args: argparse.Namespace, ui: Events) -> ToolContext:
     ws = workspace(args)
+    if args.provider == "chatgpt" and getattr(args, "prompt_api_key", False):
+        raise ValueError("ChatGPT uses OAuth, not an API key; run kentc-agent --login-chatgpt")
     settings = load_settings(ws, {"base_url": args.base_url, "model": args.model,
                                   "provider": args.provider, "qwen_backend": args.qwen_backend,
                                   "qwen_context_window": args.qwen_context_window, "qwen_vision": args.qwen_vision,
@@ -127,8 +134,9 @@ def make_context(args: argparse.Namespace, ui: ConsoleUI) -> ToolContext:
                                   "rate_limit_max_wait": args.rate_limit_max_wait,
                                   "max_turns": args.max_turns, "show_reasoning": False if args.quiet else None,
                                   "persona_path": args.persona})
-    ui.show_reasoning = settings.show_reasoning
-    return ToolContext(ws, settings, LLMClient(settings), ui)
+    if isinstance(ui, ConsoleUI):
+        ui.show_reasoning = settings.show_reasoning
+    return ToolContext(ws, settings, create_llm(settings), ui)
 
 
 def open_session(args: argparse.Namespace, ws: Path) -> Session:
@@ -145,15 +153,16 @@ def open_session(args: argparse.Namespace, ws: Path) -> Session:
     return Session(new_session_path(ws))
 
 
-def make_agent(args: argparse.Namespace, ctx: ToolContext, session: Session) -> Agent:
+def make_agent(args: argparse.Namespace, ctx: ToolContext, session: Session, *,
+               agent_class: type[Agent] = Agent) -> Agent:
     """The chat / one-shot agent: the core tools plus screened web_search, since a human is in the loop here.
     Workflow steps and studio agents get only the core tools (web through `web:` steps)."""
     instructions = args.instructions
     if instructions and instructions.startswith("@"):
         instructions = resolve(ctx, instructions[1:]).read_text(encoding="utf-8")
     tools = [t.strip() for t in args.tools.split(",") if t.strip()] if args.tools else None
-    return Agent(ctx, tools=build_tools(tools, {**CORE_TOOLS, "web_search": web_search_tool()}), session=session,
-                 instructions=instructions)
+    return agent_class(ctx, tools=build_tools(tools, {**CORE_TOOLS, "web_search": web_search_tool()}), session=session,
+                       instructions=instructions)
 
 
 def attachment(ctx: ToolContext, path: str, question: str | None = None) -> str:
@@ -372,6 +381,15 @@ def show_info(args: argparse.Namespace) -> int:
 def main(argv: list[str] | None = None) -> int:
     args = parser().parse_args(argv)
     try:
+        if args.login_chatgpt:
+            from .adapters.codex import login_chatgpt
+            login_chatgpt()
+            return 0
+        if args.acp:
+            if args.prompt or args.info or args.list_workflows or args.validate or args.workflow is not None or args.resume:
+                raise ValueError("--acp serves chat sessions and cannot be combined with other command modes")
+            from .acp import serve
+            return serve(args)
         if args.info:
             return show_info(args)
         if args.list_workflows:

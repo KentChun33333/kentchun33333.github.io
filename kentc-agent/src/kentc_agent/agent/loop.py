@@ -35,7 +35,7 @@ FILE_RETRY = ("If the deliverable is a file, keep the sections already saved. Cr
               "then send one smaller, complete write or edit call for the next section. Wait for the tool result "
               "before continuing in another turn.")
 
-BASE_PROMPT = """You are kentc-agent, a capable general-purpose agent running on a local model. You complete the \
+BASE_PROMPT = """You are kentc-agent, a capable general-purpose agent. You complete the \
 user's task by thinking briefly, calling tools, checking results, and answering.
 
 Workspace: {workspace} (relative paths resolve here; writes must stay inside it)

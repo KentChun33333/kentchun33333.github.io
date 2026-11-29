@@ -13,8 +13,8 @@ import re
 from dataclasses import dataclass
 from typing import Any
 
-from ..adapters.llm import LLMClient
 from ..adapters.session import CHARS_PER_TOKEN, estimate_tokens, validate_slug
+from ..ports import LLM
 from .token_budget import compute_token_budget
 
 TOOL_RESULT_CHARS = 2000
@@ -195,7 +195,7 @@ def _parse(text: str, max_words: int) -> CompactionResult:
         raise CompactionError(f"invalid compression response: {error}; context left unchanged") from error
 
 
-def summarize(llm: LLMClient, messages: list[dict[str, Any]], previous: str | None, *, window: int,
+def summarize(llm: LLM, messages: list[dict[str, Any]], previous: str | None, *, window: int,
               reserve_tokens: int, max_output_tokens: int, effort: str, focus: str | None = None,
               max_words: int | None = None, density: float = 1.0,
               existing_topics: dict[str, str] | None = None) -> CompactionResult:
