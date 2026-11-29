@@ -13,14 +13,16 @@ Build visual technical documentation, not a decorative dashboard. Optimize for t
 
 ## Reference design
 
-Read the canonical reference before building:
+Read the original architectural design reference for context:
 - Repository: KentChun33333/kentchun33333.github.io
 - Branch: kentc-agent-unified
 - Path: kentc-agent/your-finanical-plan/doc/index.html
 
-Published examples on hugo:
-- wealthy_data_insight/technology-qna-v6.html
-- wealthy_data_insight/knowledge-graph-landscape-v2.html
+Primary style references (read these exact files on hugo before building):
+- wealthy_data_insight/technology-qna-v7.html — simple layered stack, token-level technical detail.
+- wealthy_data_insight/knowledge-graph-landscape-v3.html — multi-topic flow, branching, feedback and hot/cold lanes.
+
+These two published HTML files define the current interaction and visual style; they supersede earlier examples.
 
 Use the reference design language, not its domain-specific content or metrics.
 
@@ -43,9 +45,11 @@ Use the reference design language, not its domain-specific content or metrics.
 - Use fixed-coordinate SVG viewBox geometry, with responsive scaling or horizontal scrolling when labels would otherwise become unreadable.
 - Use stable geometry across frames. Highlight one meaningful technical transition at a time.
 - Use realistic technical labels and short sublabels rather than generic process boxes.
-- Left panel: numbered, clickable step navigator, progress, playback controls.
-- Right panel: large SVG architecture stage and a single synchronized caption.
-- Below diagram: compact technical notes or trade-off cards.
+- Left panel: sliding, collapsible walkthrough controls, numbered clickable steps, progress and playback. Preserve a visible reopen affordance. On mobile, collapse vertically.
+- Right panel: large, balanced SVG architecture stage with restrained, semantically meaningful outline icons. Icons must not compete with labels or obstruct connectors.
+- Provide zoom in/out, Fit, and optional Focus step controls. Use the full diagram by default; focus on the active node group when useful, preserving the underlying geometry. Keep the zoom state visible and reversible.
+- Remove the redundant bottom step caption. Keep concise step details in the collapsible walkthrough panel, not below the diagram.
+- Below diagram: retain only useful technical notes or trade-off cards, not duplicated step narration.
 - Default design: white panels, light neutral background, navy typography, red active, green established, blue data/state. No gratuitous decoration.
 - Prioritize legibility over fitting everything on one screen.
 
@@ -64,6 +68,7 @@ Use the reference design language, not its domain-specific content or metrics.
 - Check HTML and JavaScript syntax; check unique IDs, referenced elements and frame targets.
 - Inspect every connector endpoint, lane boundary, label, and potential overlap.
 - Check branch semantics, step transitions, restart and topic navigation.
+- Validate collapse/reopen, zoom limits, Fit, focus-step framing, icon/label spacing, and mobile overflow. Ensure controls stay usable when the sidebar is collapsed.
 - If browser tools are available, render desktop and mobile layouts and exercise controls before publishing.
 - Record which checks were actually performed; never claim browser or deployment verification without evidence.
 
