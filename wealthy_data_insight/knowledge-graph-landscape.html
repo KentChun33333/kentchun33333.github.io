@@ -1,0 +1,307 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Knowledge Graph Landscape — Traditional vs Agentic</title>
+<style>
+  :root{
+    --bg:#f5f6f5;--paper:#fff;--ink:#152636;--muted:#687780;--line:#dce2e5;
+    --navy:#142434;--red:#c52c2c;--green:#449675;--blue:#3f6d95;--amber:#a56c13;
+    --soft-red:#fff2f2;--soft-green:#eef8f3;--soft-blue:#eef5fb;--soft-amber:#fff7e8;--soft:#f7f8f8;
+  }
+  *{box-sizing:border-box} html,body{margin:0;height:100%}
+  body{background:var(--bg);color:var(--ink);font-family:Inter,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;overflow:hidden}
+  .app{height:100%;display:grid;grid-template-rows:70px 1fr 58px}
+  .topbar{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:18px;padding:0 24px;background:#fff;border-bottom:1px solid var(--line)}
+  .brand{display:flex;align-items:center;gap:10px}.mark{width:34px;height:34px;border-radius:9px;background:var(--navy);color:#fff;display:grid;place-items:center;font-weight:800;font-size:12px}
+  .brand b{display:block;font-size:14px}.brand small{display:block;color:var(--muted);font-size:8px;letter-spacing:.12em;text-transform:uppercase}
+  .tabs{display:flex;justify-content:center;gap:7px;flex-wrap:wrap}.tab{border:1px solid var(--line);background:#fff;border-radius:999px;padding:8px 12px;font-size:9px;font-weight:800;color:#5f6d77;cursor:pointer}.tab.active{background:var(--navy);border-color:var(--navy);color:#fff}
+  .mode{color:var(--muted);font-size:8px;letter-spacing:.1em;text-transform:uppercase;white-space:nowrap}
+  .main{padding:20px 24px;overflow:auto}.deck{max-width:1180px;margin:auto}
+  .slide{display:none}.slide.active{display:block}
+  .head{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:18px;align-items:end;margin-bottom:14px}
+  .eyebrow{font-size:8px;font-weight:800;letter-spacing:.14em;text-transform:uppercase;color:var(--red)}
+  h1{margin:6px 0 6px;font-size:30px;line-height:1.05;letter-spacing:-.02em}.head p{margin:0;max-width:820px;color:var(--muted);font-size:12px;line-height:1.55}
+  .question{background:var(--navy);color:#fff;border-radius:12px;padding:14px}.question small{display:block;color:#b8c4cd;font-size:8px;letter-spacing:.1em;text-transform:uppercase}.question b{display:block;margin-top:4px;font-size:13px;line-height:1.45}
+  .layout{display:grid;grid-template-columns:minmax(0,1fr) 300px;gap:14px}
+  .panel{background:var(--paper);border:1px solid var(--line);border-radius:16px}.diagram-panel{padding:14px}.side{padding:14px}
+  .panel-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}.panel-head b{font-size:12px}.chip{padding:5px 8px;border-radius:999px;background:#eef1f3;color:#59656f;font-size:7px;font-weight:800;letter-spacing:.08em;text-transform:uppercase}
+  .diagram{width:100%;height:520px;border-radius:12px;background:linear-gradient(#f6f7f7 1px,transparent 1px),linear-gradient(90deg,#f6f7f7 1px,transparent 1px),#fff;background-size:26px 26px;overflow:hidden}
+  .caption{margin-top:10px;display:grid;grid-template-columns:auto 1fr;gap:9px;background:#fafafa;border-left:3px solid var(--red);border-radius:7px;padding:10px}.caption small{color:var(--red);font:8px ui-monospace,SFMono-Regular,Menlo,monospace;white-space:nowrap}.caption strong{display:block;font-size:10px}.caption p{margin:3px 0 0;color:var(--muted);font-size:8px;line-height:1.45}
+  .now,.takeaway{border-radius:11px;padding:12px}.now{border:1px solid var(--line);background:#fafbfb;min-height:110px}.now small{display:block;color:var(--muted);font-size:7px;letter-spacing:.1em;text-transform:uppercase}.now b{display:block;margin-top:5px;font-size:12px}.now p{margin:5px 0 0;color:#5a6570;font-size:9px;line-height:1.5}
+  .takeaway{margin-top:10px;background:var(--navy);color:#fff}.takeaway small{color:#bac6cf;font-size:7px;letter-spacing:.1em;text-transform:uppercase}.takeaway b{display:block;margin-top:5px;font-size:11px;line-height:1.42}
+  .mini-legend{display:grid;gap:6px;margin-top:10px}.mini-legend div{display:flex;align-items:center;gap:7px;color:var(--muted);font-size:8px}.dot{width:8px;height:8px;border-radius:50%;background:#c8cfd5}.dot.red{background:var(--red)}.dot.green{background:var(--green)}.dot.blue{background:var(--blue)}.dot.amber{background:var(--amber)}
+  .footer{display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:14px;padding:0 24px;background:#fff;border-top:1px solid var(--line)}
+  .controls{display:flex;gap:7px}.btn{border:1px solid var(--line);background:#fff;border-radius:8px;padding:7px 10px;font-size:9px;font-weight:800;color:var(--ink);cursor:pointer}.btn.primary{background:var(--navy);border-color:var(--navy);color:#fff}.progress{height:5px;background:#eef1f3;border-radius:999px;overflow:hidden}.progress i{display:block;height:100%;width:0;background:var(--red);transition:width .25s ease}.status{color:var(--muted);font:8px ui-monospace,SFMono-Regular,Menlo,monospace;white-space:nowrap}
+
+  /* SVG classes */
+  svg{width:100%;height:100%}
+  .lane{fill:#fbfcfc;stroke:var(--line);stroke-width:1.2}.wire{stroke:#c1c9cf;stroke-width:2.2;fill:none;marker-end:url(#arrow)}.wire.active{stroke:var(--red);stroke-width:3;marker-end:url(#redArrow)}.wire.past{stroke:var(--green);marker-end:url(#greenArrow)}.wire.muted{opacity:.2}
+  .part.focus .box,.part.focus .altbox{fill:var(--soft-red);stroke:var(--red);stroke-width:1.8}.part.past .box,.part.past .altbox{fill:var(--soft-green);stroke:var(--green);stroke-width:1.4}.part.muted{opacity:.35}
+  .part.focus .tagRect{fill:#ffe6e6}.part.past .tagRect{fill:#dff1e8}
+  .box{fill:#fff;stroke:var(--line);stroke-width:1.2}.altbox{fill:var(--soft-blue);stroke:#c8dbea;stroke-width:1.2}.warnbox{fill:var(--soft-amber);stroke:#e4c98d;stroke-width:1.2}
+  .label{font-size:15px;font-weight:700;fill:var(--ink)}.small{font-size:11px;fill:var(--muted)}.tiny{font-size:10px;fill:var(--muted)}
+  .token rect{fill:#f7f8f8;stroke:var(--line);stroke-width:1}.token text{font-size:11px;fill:#54616a;font-weight:700}.reuse rect{fill:#e4f5ed;stroke:#bfded0}.fresh rect{fill:#eef5fb;stroke:#c7d9ea}.tagRect{fill:#eff2f4;stroke:none}.tagText{font-size:10px;fill:#5a6570;font-weight:700}
+  .pros .cell,.cons .cell{fill:#fff;stroke:var(--line);stroke-width:1.1}.pros.active .cell{fill:#eef8f3;stroke:var(--green)}.cons.active .cell{fill:#fff3f3;stroke:var(--red)}
+  @media(max-width:980px){body{overflow:auto}.app{height:auto;min-height:100vh;grid-template-rows:auto auto auto}.topbar{grid-template-columns:1fr;padding:12px 16px}.tabs{justify-content:flex-start}.mode{display:none}.main{padding:16px}.head,.layout{grid-template-columns:1fr}.diagram{height:700px}.footer{position:sticky;bottom:0;z-index:10}}
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="topbar">
+    <div class="brand"><div class="mark">KG</div><div><b>Knowledge Graph Landscape</b><small>Traditional vs agentic vs maintenance</small></div></div>
+    <nav class="tabs">
+      <button class="tab active" data-slide="0">01 · Traditional Graph DB</button>
+      <button class="tab" data-slide="1">02 · Agentic KG</button>
+      <button class="tab" data-slide="2">03 · KG Maintenance</button>
+    </nav>
+    <div class="mode">separate html · 3 pages</div>
+  </header>
+
+  <main class="main"><div class="deck">
+
+    <section class="slide active" id="slide0">
+      <div class="head">
+        <div>
+          <div class="eyebrow">PAGE 1 · KNOWLEDGE GRAPH DATABASE</div>
+          <h1>Traditional graph database solution.</h1>
+          <p>A common vendor pattern in banks: curated data pipelines, ontology mapping, a governed graph database, and deterministic query / dashboard use cases.</p>
+        </div>
+        <aside class="question"><small>question</small><b>What does the classic bank knowledge-graph stack usually look like?</b></aside>
+      </div>
+      <div class="layout">
+        <div class="panel diagram-panel">
+          <div class="panel-head"><b>Traditional vendor architecture</b><span class="chip" id="chip0">FRAME 1</span></div>
+          <div class="diagram">
+            <svg viewBox="0 0 900 520" aria-labelledby="t0">
+              <title id="t0">Traditional graph database architecture</title>
+              <defs><marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8Z" fill="#c1c9cf"/></marker><marker id="redArrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8Z" fill="#c52c2c"/></marker><marker id="greenArrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8Z" fill="#449675"/></marker></defs>
+              <rect class="lane" x="14" y="22" width="872" height="108" rx="12"/><text class="small" x="34" y="48" font-weight="700">SOURCE SYSTEMS</text>
+              <g id="t_sources" class="part"><rect class="box" x="54" y="60" width="140" height="42" rx="9"/><text class="label" x="124" y="86" text-anchor="middle">CRM</text><rect class="box" x="222" y="60" width="140" height="42" rx="9"/><text class="label" x="292" y="86" text-anchor="middle">Core Banking</text><rect class="box" x="390" y="60" width="140" height="42" rx="9"/><text class="label" x="460" y="86" text-anchor="middle">Screening / KYC</text><rect class="box" x="558" y="60" width="140" height="42" rx="9"/><text class="label" x="628" y="86" text-anchor="middle">Documents</text></g>
+              <path id="t_w1" class="wire" d="M460 102 V156"/>
+              <rect class="lane" x="14" y="150" width="872" height="126" rx="12"/><text class="small" x="34" y="176" font-weight="700">CURATION LAYER</text>
+              <g id="t_etl" class="part"><rect class="box" x="88" y="194" width="220" height="54" rx="10"/><text class="label" x="198" y="217" text-anchor="middle">ETL / Entity Resolution</text><text class="small" x="198" y="236" text-anchor="middle">Clean, standardize, join</text></g>
+              <g id="t_ontology" class="part"><rect class="box" x="352" y="194" width="220" height="54" rx="10"/><text class="label" x="462" y="217" text-anchor="middle">Ontology / Data Model</text><text class="small" x="462" y="236" text-anchor="middle">Predefined node-edge schema</text></g>
+              <g id="t_load" class="part"><rect class="box" x="616" y="194" width="190" height="54" rx="10"/><text class="label" x="711" y="217" text-anchor="middle">Batch Load</text><text class="small" x="711" y="236" text-anchor="middle">Periodic refresh / governance</text></g>
+              <path id="t_w2" class="wire" d="M308 221 H352"/><path id="t_w3" class="wire" d="M572 221 H616"/>
+              <path id="t_w4" class="wire" d="M462 248 V306"/>
+              <rect class="lane" x="14" y="298" width="872" height="116" rx="12"/><text class="small" x="34" y="324" font-weight="700">SERVING LAYER</text>
+              <g id="t_graph" class="part"><rect class="altbox" x="286" y="332" width="352" height="58" rx="12"/><text class="label" x="462" y="356" text-anchor="middle">Graph Database</text><text class="small" x="462" y="375" text-anchor="middle">Governed enterprise knowledge graph</text></g>
+              <path id="t_w5" class="wire" d="M462 390 V440"/>
+              <rect class="lane" x="14" y="430" width="872" height="74" rx="12"/><text class="small" x="34" y="455" font-weight="700">CONSUMPTION</text>
+              <g id="t_query" class="part"><rect class="box" x="160" y="453" width="180" height="34" rx="8"/><text class="label" x="250" y="475" text-anchor="middle">Cypher / Graph Query</text></g>
+              <g id="t_dash" class="part"><rect class="box" x="382" y="453" width="160" height="34" rx="8"/><text class="label" x="462" y="475" text-anchor="middle">Dashboards</text></g>
+              <g id="t_use" class="part"><rect class="box" x="584" y="453" width="160" height="34" rx="8"/><text class="label" x="664" y="475" text-anchor="middle">Case Apps</text></g>
+            </svg>
+          </div>
+          <div class="caption"><small id="frame0">FRAME 1</small><div><strong id="title0">Start with governed source systems.</strong><p id="msg0">The traditional approach begins from trusted enterprise systems and curated batch pipelines.</p></div></div>
+        </div>
+        <aside class="panel side">
+          <div class="now"><small id="nowLabel0">STEP 1</small><b id="nowTitle0">Deterministic structure first</b><p id="nowCopy0">The graph exists as an enterprise data asset before specific analyst questions arrive.</p></div>
+          <div class="takeaway"><small>high-level takeaway</small><b>Pros: stable, governed, auditable, performant. Cons: schema-heavy, slower to adapt, weaker for ambiguous document reasoning.</b></div>
+          <div class="mini-legend"><div><span class="dot red"></span>current focus</div><div><span class="dot green"></span>already established</div><div><span class="dot blue"></span>core platform / graph layer</div></div>
+        </aside>
+      </div>
+    </section>
+
+    <section class="slide" id="slide1">
+      <div class="head">
+        <div>
+          <div class="eyebrow">PAGE 2 · KNOWLEDGE GRAPH AGENTIC SOLUTION</div>
+          <h1>Agentic knowledge-graph solution.</h1>
+          <p>A modern approach: the user question drives retrieval, graph-aware tools, dynamic subgraph assembly, and an LLM / agent layer that reasons over evidence and recommends actions.</p>
+        </div>
+        <aside class="question"><small>question</small><b>How does an agentic solution differ from a traditional database-centric graph stack?</b></aside>
+      </div>
+      <div class="layout">
+        <div class="panel diagram-panel">
+          <div class="panel-head"><b>Agentic retrieval + reasoning architecture</b><span class="chip" id="chip1">FRAME 1</span></div>
+          <div class="diagram">
+            <svg viewBox="0 0 900 520" aria-labelledby="t1">
+              <title id="t1">Agentic knowledge graph architecture</title>
+              <defs><marker id="arrow1" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8Z" fill="#c1c9cf"/></marker><marker id="redArrow1" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8Z" fill="#c52c2c"/></marker><marker id="greenArrow1" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8Z" fill="#449675"/></marker></defs>
+              <rect class="lane" x="14" y="22" width="872" height="96" rx="12"/><text class="small" x="34" y="48" font-weight="700">QUESTION-DRIVEN ENTRY</text>
+              <g id="a_question" class="part"><rect class="box" x="294" y="58" width="312" height="42" rx="10"/><text class="label" x="450" y="84" text-anchor="middle">Analyst / RM question</text></g>
+              <path id="a_w1" class="wire" d="M450 100 V152"/>
+              <rect class="lane" x="14" y="142" width="872" height="118" rx="12"/><text class="small" x="34" y="168" font-weight="700">ORCHESTRATION</text>
+              <g id="a_router" class="part"><rect class="box" x="334" y="180" width="232" height="52" rx="10"/><text class="label" x="450" y="203" text-anchor="middle">Planner / Router Agent</text><text class="small" x="450" y="222" text-anchor="middle">Decides retrieval plan + tools</text></g>
+              <path id="a_w2" class="wire" d="M450 232 V278"/>
+              <rect class="lane" x="14" y="268" width="872" height="120" rx="12"/><text class="small" x="34" y="294" font-weight="700">TOOLING + RETRIEVAL</text>
+              <g id="a_tools" class="part"><rect class="box" x="48" y="306" width="154" height="52" rx="10"/><text class="label" x="125" y="329" text-anchor="middle">Graph Tools</text><text class="small" x="125" y="348" text-anchor="middle">neighbors, paths, subgraphs</text></g>
+              <g id="a_docs" class="part"><rect class="box" x="228" y="306" width="154" height="52" rx="10"/><text class="label" x="305" y="329" text-anchor="middle">Document Retrieval</text><text class="small" x="305" y="348" text-anchor="middle">policies, memos, reports</text></g>
+              <g id="a_data" class="part"><rect class="box" x="408" y="306" width="154" height="52" rx="10"/><text class="label" x="485" y="329" text-anchor="middle">Structured Data</text><text class="small" x="485" y="348" text-anchor="middle">CRM, T24, transactions</text></g>
+              <g id="a_web" class="part"><rect class="box" x="588" y="306" width="154" height="52" rx="10"/><text class="label" x="665" y="329" text-anchor="middle">External Signals</text><text class="small" x="665" y="348" text-anchor="middle">news / web / screening</text></g>
+              <path id="a_w3" class="wire" d="M450 278 V306"/>
+              <path id="a_w4" class="wire" d="M450 358 V412"/>
+              <rect class="lane" x="14" y="398" width="872" height="108" rx="12"/><text class="small" x="34" y="424" font-weight="700">WORKING CONTEXT + OUTCOME</text>
+              <g id="a_subgraph" class="part"><rect class="altbox" x="154" y="436" width="270" height="44" rx="10"/><text class="label" x="289" y="462" text-anchor="middle">Case-specific working subgraph</text></g>
+              <g id="a_reason" class="part"><rect class="box" x="448" y="436" width="164" height="44" rx="10"/><text class="label" x="530" y="462" text-anchor="middle">LLM reasoning</text></g>
+              <g id="a_action" class="part"><rect class="box" x="634" y="436" width="164" height="44" rx="10"/><text class="label" x="716" y="462" text-anchor="middle">Answer / actions</text></g>
+            </svg>
+          </div>
+          <div class="caption"><small id="frame1">FRAME 1</small><div><strong id="title1">The question drives the workflow.</strong><p id="msg1">Unlike the traditional stack, the entry point is a user task, not a prebuilt reporting flow.</p></div></div>
+        </div>
+        <aside class="panel side">
+          <div class="now"><small id="nowLabel1">STEP 1</small><b id="nowTitle1">Question-first architecture</b><p id="nowCopy1">The agent decides which tools and evidence sources are needed for this specific question.</p></div>
+          <div class="takeaway"><small>high-level takeaway</small><b>Pros: flexible, investigative, multi-modal, adaptive. Cons: more governance work, variable behavior, higher cost, needs evaluation and guardrails.</b></div>
+          <div class="mini-legend"><div><span class="dot red"></span>current focus</div><div><span class="dot green"></span>already established</div><div><span class="dot blue"></span>graph / context layer</div><div><span class="dot amber"></span>tooling spread</div></div>
+        </aside>
+      </div>
+    </section>
+
+    <section class="slide" id="slide2">
+      <div class="head">
+        <div>
+          <div class="eyebrow">PAGE 3 · KNOWLEDGE GRAPH MAINTENANCE</div>
+          <h1>Real-time hot layers + weekly cold-fact reconciliation.</h1>
+          <p>A maintainability pattern: document events and live changes feed hot, case-specific layers in real time, while a slower weekly lane de-conflicts and consolidates durable knowledge into the cold enterprise graph.</p>
+        </div>
+        <aside class="question"><small>question</small><b>How do we maintain a knowledge graph with both dynamic case updates and slower enterprise truth management?</b></aside>
+      </div>
+      <div class="layout">
+        <div class="panel diagram-panel">
+          <div class="panel-head"><b>Multi-lane maintenance architecture</b><span class="chip" id="chip2">FRAME 1</span></div>
+          <div class="diagram">
+            <svg viewBox="0 0 900 520" aria-labelledby="t2">
+              <title id="t2">Knowledge graph maintenance with hot and cold layers</title>
+              <defs><marker id="arrow2" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8Z" fill="#c1c9cf"/></marker><marker id="redArrow2" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8Z" fill="#c52c2c"/></marker><marker id="greenArrow2" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8Z" fill="#449675"/></marker></defs>
+              <rect class="lane" x="14" y="20" width="872" height="92" rx="12"/><text class="small" x="34" y="46" font-weight="700">LIVE EVENTS / DOCUMENT FEED</text>
+              <g id="m_ingest" class="part"><rect class="box" x="58" y="54" width="150" height="42" rx="9"/><text class="label" x="133" y="80" text-anchor="middle">New documents</text><rect class="box" x="234" y="54" width="150" height="42" rx="9"/><text class="label" x="309" y="80" text-anchor="middle">Transaction events</text><rect class="box" x="410" y="54" width="150" height="42" rx="9"/><text class="label" x="485" y="80" text-anchor="middle">Client updates</text><rect class="box" x="586" y="54" width="150" height="42" rx="9"/><text class="label" x="661" y="80" text-anchor="middle">Alerts / triggers</text></g>
+              <path id="m_w1" class="wire" d="M450 96 V144"/>
+              <rect class="lane" x="14" y="132" width="872" height="154" rx="12"/><text class="small" x="34" y="158" font-weight="700">REAL-TIME HOT LAYERS</text>
+              <g id="m_index" class="part"><rect class="box" x="336" y="166" width="228" height="50" rx="10"/><text class="label" x="450" y="189" text-anchor="middle">Realtime index / extraction</text><text class="small" x="450" y="208" text-anchor="middle">entities, embeddings, events</text></g>
+              <path id="m_w2" class="wire" d="M450 216 V246"/>
+              <g id="m_hot" class="part"><rect class="warnbox" x="74" y="238" width="220" height="34" rx="8"/><text class="label" x="184" y="260" text-anchor="middle">Hot Layer · Case A</text><rect class="warnbox" x="340" y="238" width="220" height="34" rx="8"/><text class="label" x="450" y="260" text-anchor="middle">Hot Layer · Case B</text><rect class="warnbox" x="606" y="238" width="220" height="34" rx="8"/><text class="label" x="716" y="260" text-anchor="middle">Hot Layer · Case C</text></g>
+              <path id="m_w3" class="wire" d="M450 272 V334"/>
+              <rect class="lane" x="14" y="310" width="872" height="196" rx="12"/><text class="small" x="34" y="336" font-weight="700">WEEKLY COLD-FACT CONSOLIDATION</text>
+              <g id="m_weekly" class="part"><rect class="box" x="80" y="354" width="228" height="52" rx="10"/><text class="label" x="194" y="377" text-anchor="middle">Weekly de-conflict</text><text class="small" x="194" y="396" text-anchor="middle">authority, recency, consistency</text></g>
+              <g id="m_version" class="part"><rect class="box" x="338" y="354" width="228" height="52" rx="10"/><text class="label" x="452" y="377" text-anchor="middle">Versioned cold facts</text><text class="small" x="452" y="396" text-anchor="middle">durable enterprise truth</text></g>
+              <g id="m_graph" class="part"><rect class="altbox" x="594" y="354" width="228" height="52" rx="10"/><text class="label" x="708" y="377" text-anchor="middle">Enterprise knowledge graph</text><text class="small" x="708" y="396" text-anchor="middle">published stable layer</text></g>
+              <path id="m_w4" class="wire" d="M308 380 H338"/><path id="m_w5" class="wire" d="M566 380 H594"/>
+              <g id="m_benefit" class="part"><rect class="box" x="190" y="438" width="520" height="40" rx="10"/><text class="label" x="450" y="463" text-anchor="middle">Fast case agility + slower enterprise-quality truth management</text></g>
+            </svg>
+          </div>
+          <div class="caption"><small id="frame2">FRAME 1</small><div><strong id="title2">Start with live ingestion.</strong><p id="msg2">New documents and events do not wait for the weekly enterprise refresh.</p></div></div>
+        </div>
+        <aside class="panel side">
+          <div class="now"><small id="nowLabel2">STEP 1</small><b id="nowTitle2">Separate hot and cold layers</b><p id="nowCopy2">Dynamic case work can move quickly while the durable graph remains controlled and versioned.</p></div>
+          <div class="takeaway"><small>high-level takeaway</small><b>Hot layers support case speed. Weekly de-conflict protects enterprise truth. This hybrid model balances agility and governance.</b></div>
+          <div class="mini-legend"><div><span class="dot red"></span>current focus</div><div><span class="dot green"></span>already established</div><div><span class="dot amber"></span>hot / case-specific layer</div><div><span class="dot blue"></span>published enterprise graph</div></div>
+        </aside>
+      </div>
+    </section>
+
+  </div></main>
+
+  <footer class="footer">
+    <div class="controls">
+      <button class="btn" id="prev">← Prev frame</button>
+      <button class="btn primary" id="play">Play</button>
+      <button class="btn" id="next">Next frame →</button>
+      <button class="btn" id="nextSlide">Next page</button>
+    </div>
+    <div class="progress"><i id="bar"></i></div>
+    <div class="status" id="status">PAGE 1 / 3 · FRAME 1 / 5</div>
+  </footer>
+</div>
+
+<script>
+(function(){
+  const slides = [
+    {
+      frames:[
+        {chip:'SOURCES', frame:'FRAME 1', title:'Start with governed source systems.', msg:'The traditional approach begins from trusted enterprise systems and curated batch pipelines.', nowLabel:'STEP 1', nowTitle:'Deterministic structure first', nowCopy:'The graph exists as an enterprise data asset before specific analyst questions arrive.', focus:['t_sources','t_w1'], past:[]},
+        {chip:'CURATION', frame:'FRAME 2', title:'Then normalize through ETL and a predefined ontology.', msg:'Entity resolution and schema design happen before the graph is served broadly.', nowLabel:'STEP 2', nowTitle:'Model the world up front', nowCopy:'The bank defines how entities and relationships should look before wide usage.', focus:['t_etl','t_ontology','t_w2'], past:['t_sources','t_w1']},
+        {chip:'LOAD', frame:'FRAME 3', title:'Load the curated graph in controlled refresh cycles.', msg:'Batch load and governance make this stack stable, auditable, and predictable.', nowLabel:'STEP 3', nowTitle:'Governed refresh', nowCopy:'Traditional solutions usually favor periodic controlled loads over dynamic case-time mutation.', focus:['t_load','t_w3','t_w4','t_graph'], past:['t_sources','t_w1','t_etl','t_ontology','t_w2']},
+        {chip:'SERVE', frame:'FRAME 4', title:'Consumers query the governed graph directly.', msg:'Typical outputs are graph queries, dashboards, or case-management applications.', nowLabel:'STEP 4', nowTitle:'Strong for known use cases', nowCopy:'Once modeled well, this approach is efficient for repeatable operational and reporting scenarios.', focus:['t_w5','t_query','t_dash','t_use'], past:['t_sources','t_w1','t_etl','t_ontology','t_w2','t_load','t_w3','t_w4','t_graph']},
+        {chip:'TRADE-OFF', frame:'FRAME 5', title:'The trade-off is agility.', msg:'Adapting to new document types, ambiguous relationships, or evolving investigation flows can be slower.', nowLabel:'STEP 5', nowTitle:'Pros and cons', nowCopy:'Pros: governed, performant, explainable. Cons: schema-heavy, slower adaptation, less dynamic investigation.', focus:['t_graph'], past:['t_sources','t_w1','t_etl','t_ontology','t_w2','t_load','t_w3','t_w4','t_query','t_dash','t_use','t_w5']}
+      ]
+    },
+    {
+      frames:[
+        {chip:'QUESTION', frame:'FRAME 1', title:'The question becomes the entry point.', msg:'The workflow starts from a user task rather than only from a prebuilt data-serving stack.', nowLabel:'STEP 1', nowTitle:'Question-first architecture', nowCopy:'The agent decides what evidence needs to be gathered for this specific question.', focus:['a_question','a_w1'], past:[]},
+        {chip:'PLANNER', frame:'FRAME 2', title:'A planner / router chooses the retrieval plan.', msg:'The agent decides which tools and knowledge sources are appropriate.', nowLabel:'STEP 2', nowTitle:'Adaptive orchestration', nowCopy:'Different questions can trigger different tool combinations and investigation paths.', focus:['a_router','a_w2'], past:['a_question','a_w1']},
+        {chip:'TOOLS', frame:'FRAME 3', title:'Tooling fans out across graph, documents, and structured data.', msg:'This is where the modern approach becomes more flexible than a single database access pattern.', nowLabel:'STEP 3', nowTitle:'Multi-source retrieval', nowCopy:'The system can combine graph traversal, document search, structured retrieval, and external signals.', focus:['a_w3','a_tools','a_docs','a_data','a_web'], past:['a_question','a_w1','a_router','a_w2']},
+        {chip:'WORKING GRAPH', frame:'FRAME 4', title:'The system assembles a case-specific working context.', msg:'Instead of querying only a fixed enterprise graph, the agent builds the context needed for this exact problem.', nowLabel:'STEP 4', nowTitle:'Dynamic subgraph / case context', nowCopy:'This working graph can be temporary, enriched, and specific to the current investigation.', focus:['a_w4','a_subgraph','a_reason'], past:['a_question','a_w1','a_router','a_w2','a_w3','a_tools','a_docs','a_data','a_web']},
+        {chip:'OUTCOME', frame:'FRAME 5', title:'Then it returns an answer or suggested action.', msg:'The power is flexibility; the trade-off is that governance, evaluation, and cost control become more important.', nowLabel:'STEP 5', nowTitle:'Pros and cons', nowCopy:'Pros: flexible and investigative. Cons: more guardrails, more variability, more operational complexity.', focus:['a_action'], past:['a_question','a_w1','a_router','a_w2','a_w3','a_tools','a_docs','a_data','a_web','a_w4','a_subgraph','a_reason']}
+      ]
+    },
+    {
+      frames:[
+        {chip:'LIVE FEED', frame:'FRAME 1', title:'Start with live ingestion.', msg:'New documents and events do not wait for the weekly enterprise refresh.', nowLabel:'STEP 1', nowTitle:'Separate hot and cold layers', nowCopy:'Dynamic case work can move quickly while the durable graph remains controlled and versioned.', focus:['m_ingest','m_w1'], past:[]},
+        {chip:'REALTIME INDEX', frame:'FRAME 2', title:'Realtime extraction builds searchable hot data quickly.', msg:'Entities, embeddings, and event-level updates are extracted immediately.', nowLabel:'STEP 2', nowTitle:'Immediate indexing', nowCopy:'The system creates near-real-time artifacts before deep enterprise reconciliation finishes.', focus:['m_index','m_w2'], past:['m_ingest','m_w1']},
+        {chip:'HOT LAYERS', frame:'FRAME 3', title:'Case-specific hot layers support ongoing investigations.', msg:'Different cases can maintain their own temporary relationship layer, notes, and working hypotheses.', nowLabel:'STEP 3', nowTitle:'Case agility', nowCopy:'This gives analysts a fast-changing view without polluting the durable enterprise graph too early.', focus:['m_hot','m_w3'], past:['m_ingest','m_w1','m_index','m_w2']},
+        {chip:'WEEKLY RECONCILIATION', frame:'FRAME 4', title:'A slower weekly lane de-conflicts and versions durable facts.', msg:'Authority, recency, consistency, and policy determine what becomes enterprise truth.', nowLabel:'STEP 4', nowTitle:'Cold-fact consolidation', nowCopy:'The stable graph is updated through a controlled, inspectable process.', focus:['m_weekly','m_version','m_graph','m_w4','m_w5'], past:['m_ingest','m_w1','m_index','m_w2','m_hot','m_w3']},
+        {chip:'HYBRID MODEL', frame:'FRAME 5', title:'The result is a hybrid model.', msg:'Hot layers maximize speed for cases; cold facts maximize stability for the bank-wide knowledge base.', nowLabel:'STEP 5', nowTitle:'Pros and cons', nowCopy:'Pros: balances agility and governance. Cons: more architecture complexity and lifecycle management.', focus:['m_benefit'], past:['m_ingest','m_w1','m_index','m_w2','m_hot','m_w3','m_weekly','m_version','m_graph','m_w4','m_w5']}
+      ]
+    }
+  ];
+
+  let slide = 0, frame = 0, timer = null;
+  const q = id => document.getElementById(id);
+  const tabs = Array.from(document.querySelectorAll('.tab'));
+  const slideEls = Array.from(document.querySelectorAll('.slide'));
+
+  function resetParts(root){
+    root.querySelectorAll('.part').forEach(el => el.setAttribute('class','part muted'));
+    root.querySelectorAll('.wire').forEach(el => { el.setAttribute('class', (el.getAttribute('class').includes('dashed') ? 'wire dashed' : 'wire') + ' muted'); });
+  }
+
+  function setState(root, id, state){
+    const el = root.querySelector('#'+id);
+    if(!el) return;
+    if(el.classList.contains('wire')){
+      const dashed = el.classList.contains('dashed');
+      el.setAttribute('class', (dashed ? 'wire dashed ' : 'wire ') + state);
+    }else{
+      el.setAttribute('class', 'part ' + state);
+    }
+  }
+
+  function render(){
+    slideEls.forEach((el,i)=>el.classList.toggle('active', i===slide));
+    tabs.forEach((el,i)=>el.classList.toggle('active', i===slide));
+    const root = slideEls[slide];
+    const cfg = slides[slide].frames[frame];
+    resetParts(root);
+    cfg.past.forEach(id => setState(root,id,'past'));
+    cfg.focus.forEach(id => setState(root,id,'focus'));
+
+    q('chip'+slide).textContent = cfg.chip;
+    q('frame'+slide).textContent = cfg.frame;
+    q('title'+slide).textContent = cfg.title;
+    q('msg'+slide).textContent = cfg.msg;
+    q('nowLabel'+slide).textContent = cfg.nowLabel;
+    q('nowTitle'+slide).textContent = cfg.nowTitle;
+    q('nowCopy'+slide).textContent = cfg.nowCopy;
+    q('bar').style.width = (((frame+1)/slides[slide].frames.length) * 100) + '%';
+    q('status').textContent = 'PAGE ' + (slide+1) + ' / 3 · FRAME ' + (frame+1) + ' / ' + slides[slide].frames.length;
+    q('play').textContent = timer ? 'Pause' : 'Play';
+  }
+
+  function stop(){ if(timer){ clearInterval(timer); timer = null; }}
+  function start(){ stop(); timer = setInterval(()=>{
+    if(frame < slides[slide].frames.length - 1){ frame++; }
+    else { frame = 0; slide = (slide + 1) % slides.length; }
+    render();
+  }, 3200); render(); }
+  function nextFrame(){ stop(); if(frame < slides[slide].frames.length - 1) frame++; else frame = 0; render(); }
+  function prevFrame(){ stop(); if(frame > 0) frame--; else frame = slides[slide].frames.length - 1; render(); }
+  function nextSlide(){ stop(); slide = (slide + 1) % slides.length; frame = 0; render(); }
+
+  q('prev').addEventListener('click', prevFrame);
+  q('next').addEventListener('click', nextFrame);
+  q('nextSlide').addEventListener('click', nextSlide);
+  q('play').addEventListener('click', ()=>{ if(timer) stop(); else start(); render(); });
+  tabs.forEach(tab => tab.addEventListener('click', ()=>{ stop(); slide = Number(tab.dataset.slide); frame = 0; render(); }));
+  document.addEventListener('keydown', e=>{
+    if(e.key==='ArrowRight') nextFrame();
+    if(e.key==='ArrowLeft') prevFrame();
+    if(e.key===' ') { e.preventDefault(); if(timer) stop(); else start(); render(); }
+  });
+  render();
+})();
+</script>
+</body>
+</html>
