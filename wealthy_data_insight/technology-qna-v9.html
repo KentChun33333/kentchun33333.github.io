@@ -1,0 +1,235 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Technology Q&A v9 — LLM Cache</title>
+<style>
+:root{
+  --bg:#f5f6f5;--paper:#fff;--ink:#152636;--muted:#687780;--line:#dce2e5;
+  --navy:#142434;--red:#c52c2c;--green:#449675;--blue:#3f6d95;--soft:#f8f9fa;
+  --soft-red:#fff2f2;--soft-green:#eef8f3;--soft-blue:#eef5fb;
+}
+*{box-sizing:border-box} html,body{height:100%;margin:0}
+body{font-family:Inter,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;background:var(--bg);color:var(--ink);overflow:hidden}
+button{font:inherit}
+.app{height:100%;display:grid;grid-template-rows:68px 1fr}
+header{display:grid;grid-template-columns:auto 1fr auto;gap:18px;align-items:center;padding:0 24px;background:#fff;border-bottom:1px solid var(--line)}
+.brand{display:flex;align-items:center;gap:10px}.mark{width:34px;height:34px;border-radius:9px;background:var(--navy);color:#fff;display:grid;place-items:center;font-weight:800;font-size:12px}.brand b{display:block;font-size:14px}.brand small{display:block;color:var(--muted);font-size:8px;letter-spacing:.12em;text-transform:uppercase}
+.pill{justify-self:center;border:1px solid var(--line);background:#fff;border-radius:999px;padding:8px 12px;font-size:10px;font-weight:800;color:#b72828}.mode{color:var(--muted);font-size:8px;letter-spacing:.1em;text-transform:uppercase;white-space:nowrap}
+main{padding:20px;overflow:auto}
+.shell{max-width:1360px;margin:auto}
+.hgroup{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:18px;align-items:end;margin-bottom:14px}.eyebrow{color:var(--red);font-size:8px;font-weight:800;letter-spacing:.14em;text-transform:uppercase}h1{margin:6px 0;font-size:30px;line-height:1.05;letter-spacing:-.02em}.intro{margin:0;max-width:860px;color:var(--muted);font-size:12px;line-height:1.55}.question{background:var(--navy);color:#fff;border-radius:12px;padding:14px}.question small{display:block;color:#b8c4cd;font-size:8px;letter-spacing:.1em;text-transform:uppercase}.question b{display:block;margin-top:4px;font-size:13px;line-height:1.45}
+.workspace{display:grid;grid-template-columns:280px minmax(0,1fr);gap:14px;transition:grid-template-columns .28s ease}.workspace.folded{grid-template-columns:56px minmax(0,1fr)}
+.sidebar,.stage{background:var(--paper);border:1px solid var(--line);border-radius:16px}.sidebar{padding:12px;min-width:0;overflow:hidden}.workspace.folded .sidebar{padding:8px}.fold-toggle{width:100%;display:flex;align-items:center;justify-content:space-between;gap:10px;border:0;background:#f1f4f6;border-radius:10px;padding:10px 12px;font-size:11px;font-weight:800;color:var(--ink);cursor:pointer}.workspace.folded .fold-toggle{justify-content:center;padding:10px}.workspace.folded .fold-label{display:none}.walk-body{margin-top:12px}.workspace.folded .walk-body{display:none}
+.panel-title{display:flex;justify-content:space-between;align-items:center;margin:0 0 10px}.panel-title b{font-size:12px}.mini-btns{display:flex;gap:6px;flex-wrap:wrap}.mini-btn{border:1px solid var(--line);background:#fff;border-radius:8px;padding:6px 8px;font-size:9px;font-weight:800;cursor:pointer}.mini-btn.primary{background:var(--navy);border-color:var(--navy);color:#fff}.mini-btn:disabled{opacity:.45;cursor:not-allowed}
+.steps{display:grid;gap:8px}.step{width:100%;border:1px solid var(--line);background:#fff;border-radius:12px;padding:10px;display:grid;grid-template-columns:36px 1fr;gap:8px;text-align:left;cursor:pointer}.step-num{width:36px;height:36px;border-radius:10px;background:#f3f5f6;color:#5d6c76;display:grid;place-items:center;font:700 11px/1 ui-monospace,SFMono-Regular,Menlo,monospace}.step-body b{display:block;font-size:11px}.step-body span{display:block;margin-top:2px;color:var(--muted);font-size:9px;line-height:1.4}.step.active{border-color:#e8b2b2;background:#fff8f8}.step.active .step-num{background:#b72828;color:#fff}.step.done{background:#f7fbf8}.step.done .step-num{background:#dff1e8;color:#17684d}
+.detail,.cards{margin-top:12px}.detail{border:1px solid var(--line);background:#fafbfb;border-radius:12px;padding:12px}.detail small{display:block;color:var(--muted);font-size:7px;letter-spacing:.1em;text-transform:uppercase}.detail b{display:block;margin-top:5px;font-size:12px}.detail p{margin:6px 0 0;color:#5a6570;font-size:9px;line-height:1.55}.cards{display:grid;gap:8px}.card{border:1px solid var(--line);border-radius:12px;padding:10px;background:#fff}.card small{display:block;color:var(--muted);font-size:8px;text-transform:uppercase;letter-spacing:.08em}.card strong{display:block;margin-top:4px;font-size:11px}.card p{margin:4px 0 0;color:var(--muted);font-size:9px;line-height:1.45}
+.stage{padding:14px;min-width:0}.stage-head{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:10px}.stage-head b{font-size:12px}.zoom-bar{display:flex;align-items:center;gap:6px;flex-wrap:wrap}.readout{font:700 10px ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--muted);min-width:44px;text-align:center}
+.canvas{border-radius:12px;background:linear-gradient(#f6f7f7 1px,transparent 1px),linear-gradient(90deg,#f6f7f7 1px,transparent 1px),#fff;background-size:26px 26px;overflow:auto;padding:8px}.diagram{display:block;width:100%;min-width:860px;max-height:none}
+svg{overflow:visible}.lane{fill:#fbfcfc;stroke:var(--line);stroke-width:1.2}.sub-lane{fill:#fff;stroke:#e6eaed;stroke-width:1.1}.box{fill:#fff;stroke:var(--line);stroke-width:1.2}.focus .box{fill:var(--soft-red);stroke:var(--red);stroke-width:1.8}.past .box{fill:var(--soft-green);stroke:var(--green);stroke-width:1.4}.muted{opacity:.32}.wire{stroke:#c1c9cf;stroke-width:2.2;fill:none}.focus.wire{stroke:var(--red);stroke-width:3}.past.wire{stroke:var(--green)}.label{font-size:15px;font-weight:700;fill:var(--ink)}.sublabel{font-size:11px;fill:var(--muted)}.lane-title{font-size:11px;letter-spacing:.12em;text-transform:uppercase;fill:#6f7c86;font-weight:800}.mini{font-size:10px;fill:#6f7c86}.token-reuse{fill:#e1f3e9;stroke:#449675}.token-new{fill:#eaf2fc;stroke:#5283b0}.legendText{font-size:10px;fill:#5d6972}.icon{stroke:#4f5d66;fill:none;stroke-width:1.4;stroke-linecap:round;stroke-linejoin:round}
+@media (max-width:980px){body{overflow:auto}.app{height:auto;min-height:100vh}.workspace,.hgroup{grid-template-columns:1fr}.canvas{padding:6px}.diagram{min-width:900px}.mode{display:none}}
+</style>
+</head>
+<body>
+<div class="app">
+<header>
+  <div class="brand"><div class="mark">TQ</div><div><b>Technology Q&amp;A</b><small>LLM cache · architecture walkthrough</small></div></div>
+  <div class="pill">v9 · horizontal flow inside stacked layers</div>
+  <div class="mode">collapsible controls · zoom · focus</div>
+</header>
+<main>
+  <div class="shell">
+    <section class="hgroup">
+      <div>
+        <div class="eyebrow">cache mechanics · technical architecture</div>
+        <h1>Two cache mechanisms, two different reuse boundaries.</h1>
+        <p class="intro">A response cache may reuse the final answer at the application boundary. Token-level KV caching instead reuses historical transformer states inside inference. The diagram uses stacked layers for architecture, with left-to-right flow inside each layer.</p>
+      </div>
+      <aside class="question"><small>question</small><b>When people say “LLM cache”, are they talking about answer reuse or token-level computation reuse?</b></aside>
+    </section>
+
+    <section class="workspace" id="workspace">
+      <aside class="sidebar">
+        <button class="fold-toggle" id="fold" aria-expanded="true" aria-controls="walkBody"><span class="fold-label">Walkthrough controls</span><span id="foldGlyph">«</span></button>
+        <div class="walk-body" id="walkBody">
+          <div class="panel-title"><b>Step navigator</b><span id="count" class="readout">1 / 6</span></div>
+          <div class="steps" id="steps"></div>
+          <div class="detail"><small id="detailType">current step</small><b id="detailTitle"></b><p id="detailText"></p></div>
+          <div class="cards" id="summary"></div>
+        </div>
+      </aside>
+
+      <section class="stage" id="view0">
+        <div class="stage-head">
+          <b>Layered architecture diagram</b>
+          <div class="zoom-bar">
+            <button class="mini-btn" id="prev">← Prev</button>
+            <button class="mini-btn primary" id="play">Play</button>
+            <button class="mini-btn" id="next">Next →</button>
+            <button class="mini-btn" id="focusMode" aria-pressed="false">Focus step</button>
+            <button class="mini-btn" id="zoomOut">−</button>
+            <span class="readout" id="zoomReadout">100%</span>
+            <button class="mini-btn" id="zoomIn">＋</button>
+            <button class="mini-btn" id="fit">Fit</button>
+          </div>
+        </div>
+        <div class="canvas">
+          <svg class="diagram" viewBox="0 0 960 520" preserveAspectRatio="xMidYMid meet" role="img" aria-label="Layered LLM cache diagram">
+            <defs>
+              <marker id="a0" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0L8 4L0 8Z" fill="#c1c9cf"/></marker>
+              <marker id="a1" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0L8 4L0 8Z" fill="#c52c2c"/></marker>
+              <marker id="a2" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0L8 4L0 8Z" fill="#449675"/></marker>
+            </defs>
+            <style>
+              #view0 .wire{marker-end:url(#a0)} #view0 .focus.wire{marker-end:url(#a1)} #view0 .past.wire{marker-end:url(#a2)}
+            </style>
+
+            <rect class="lane" x="12" y="12" width="936" height="188" rx="14"/>
+            <text class="lane-title" x="30" y="37">01 / application level · response reuse</text>
+            <rect class="sub-lane" x="30" y="52" width="900" height="128" rx="12"/>
+
+            <rect class="lane" x="12" y="220" width="936" height="288" rx="14"/>
+            <text class="lane-title" x="30" y="245">02 / model inference level · token-level kv reuse</text>
+            <rect class="sub-lane" x="30" y="260" width="900" height="228" rx="12"/>
+
+            <g id="c_input" class="part">
+              <rect class="box" x="48" y="80" width="180" height="72" rx="10"/>
+              <g class="icon" transform="translate(64 105)"><path d="M2 0h8l4 4v10H2zM10 0v4h4M5 9h6"/></g>
+              <text class="label" x="138" y="107" text-anchor="middle">Incoming request</text>
+              <text class="sublabel" x="138" y="127" text-anchor="middle">Prompt + configuration</text>
+            </g>
+
+            <g id="c_lookup" class="part">
+              <rect class="box" x="304" y="80" width="290" height="72" rx="10"/>
+              <g class="icon" transform="translate(320 105)"><circle cx="6" cy="6" r="4"></circle><path d="M9.5 9.5L14 14"/></g>
+              <text class="label" x="449" y="107" text-anchor="middle">Response cache lookup</text>
+              <text class="sublabel" x="449" y="127" text-anchor="middle">Cache key · tenant · freshness</text>
+            </g>
+
+            <g id="c_hit" class="part">
+              <rect class="box" x="670" y="80" width="220" height="72" rx="10"/>
+              <g class="icon" transform="translate(686 105)"><ellipse cx="7" cy="3" rx="5" ry="2.5"></ellipse><path d="M2 3v7c0 3 10 3 10 0V3M2 6.5c0 3 10 3 10 0"/></g>
+              <text class="label" x="780" y="107" text-anchor="middle">Saved response</text>
+              <text class="sublabel" x="780" y="127" text-anchor="middle">Return answer · skip inference</text>
+            </g>
+
+            <path id="cw1" class="wire part" d="M228 116 H304"/>
+            <path id="cw2" class="wire part" d="M594 116 H670"/>
+            <text class="mini" x="632" y="101" text-anchor="middle">HIT</text>
+
+            <g id="c_pipeline" class="part">
+              <rect class="box" x="48" y="286" width="842" height="164" rx="14"/>
+              <text class="label" x="469" y="314" text-anchor="middle">Inference pipeline</text>
+              <text class="sublabel" x="469" y="333" text-anchor="middle">Same answer is not reused here; only historical model states may be reused.</text>
+            </g>
+            <path id="cw3" class="wire part" d="M449 152 V216 H469 V286"/>
+            <text class="mini" x="466" y="200" text-anchor="start">MISS</text>
+
+            <g id="c_server" class="part">
+              <rect class="box" x="74" y="352" width="150" height="72" rx="10"/>
+              <g class="icon" transform="translate(90 377)"><rect x="2" y="2" width="11" height="11" rx="2"></rect><path d="M6 0v2M10 0v2M6 13v2M10 13v2M0 6h2M0 10h2M13 6h2M13 10h2"/></g>
+              <text class="label" x="149" y="379" text-anchor="middle">Tokenize</text>
+              <text class="sublabel" x="149" y="399" text-anchor="middle">Token IDs · model routing</text>
+            </g>
+
+            <g id="c_prefix" class="part">
+              <rect class="box" x="276" y="352" width="234" height="72" rx="10"/>
+              <g class="icon" transform="translate(292 377)"><path d="M1 4l6-3 6 3-6 3zM1 7l6 3 6-3M1 10l6 3 6-3"/></g>
+              <text class="label" x="393" y="379" text-anchor="middle">Prefill</text>
+              <text class="sublabel" x="393" y="399" text-anchor="middle">Exact prompt prefix matching</text>
+              <rect class="token-reuse" x="322" y="406" width="22" height="18" rx="4"/><text class="mini" x="333" y="419" text-anchor="middle">A</text>
+              <rect class="token-reuse" x="350" y="406" width="22" height="18" rx="4"/><text class="mini" x="361" y="419" text-anchor="middle">B</text>
+              <rect class="token-reuse" x="378" y="406" width="22" height="18" rx="4"/><text class="mini" x="389" y="419" text-anchor="middle">C</text>
+              <rect class="token-reuse" x="406" y="406" width="22" height="18" rx="4"/><text class="mini" x="417" y="419" text-anchor="middle">D</text>
+              <rect class="token-new" x="438" y="406" width="22" height="18" rx="4"/><text class="mini" x="449" y="419" text-anchor="middle">E</text>
+              <rect class="token-new" x="466" y="406" width="22" height="18" rx="4"/><text class="mini" x="477" y="419" text-anchor="middle">F</text>
+            </g>
+
+            <g id="c_decode" class="part">
+              <rect class="box" x="562" y="352" width="214" height="72" rx="10"/>
+              <g class="icon" transform="translate(578 377)"><rect x="2" y="2" width="11" height="11" rx="2"></rect><path d="M6 0v2M10 0v2M6 13v2M10 13v2M0 6h2M0 10h2M13 6h2M13 10h2"/></g>
+              <text class="label" x="669" y="379" text-anchor="middle">Decode</text>
+              <text class="sublabel" x="669" y="399" text-anchor="middle">Reuse history to predict next token</text>
+              <rect class="token-reuse" x="607" y="406" width="54" height="18" rx="4"/><text class="mini" x="634" y="419" text-anchor="middle">Prompt KV</text>
+              <rect class="token-reuse" x="666" y="406" width="22" height="18" rx="4"/><text class="mini" x="677" y="419" text-anchor="middle">T1</text>
+              <rect class="token-reuse" x="692" y="406" width="22" height="18" rx="4"/><text class="mini" x="703" y="419" text-anchor="middle">T2</text>
+              <rect class="token-new" x="718" y="406" width="22" height="18" rx="4"/><text class="mini" x="729" y="419" text-anchor="middle">T3</text>
+            </g>
+
+            <g id="c_answer" class="part">
+              <rect class="box" x="808" y="352" width="94" height="72" rx="10"/>
+              <g class="icon" transform="translate(822 377)"><path d="M2 0h8l4 4v10H2zM10 0v4h4M5 9h6"/></g>
+              <text class="label" x="855" y="379" text-anchor="middle">Answer</text>
+              <text class="sublabel" x="855" y="399" text-anchor="middle">Generated output</text>
+            </g>
+
+            <path id="cw4" class="wire part" d="M224 388 H276"/>
+            <path id="cw5" class="wire part" d="M510 388 H562"/>
+            <path id="cw6" class="wire part" d="M776 388 H808"/>
+
+            <rect x="292" y="460" width="14" height="14" rx="4" fill="#e1f3e9" stroke="#449675"/><text class="legendText" x="314" y="471">Reused KV</text>
+            <rect x="410" y="460" width="14" height="14" rx="4" fill="#eaf2fc" stroke="#5283b0"/><text class="legendText" x="432" y="471">New KV computation</text>
+          </svg>
+        </div>
+      </section>
+    </section>
+  </div>
+</main>
+</div>
+<script>
+const page={
+  title:'Two cache mechanisms, two different reuse boundaries',
+  frames:[
+    ['Response cache lookup','Application boundary','Optional application cache: validate cache key, tenant boundary and freshness before reuse.',['c_input','cw1','c_lookup']],
+    ['Hit: return saved response','Answer reuse','A valid response cache hit may return a stored answer without running the model at all.',['cw2','c_hit']],
+    ['Miss: enter inference pipeline','No answer reuse','When no valid saved response exists, the request enters a new inference run.',['cw3','c_pipeline','c_server']],
+    ['Prefix KV reuse during prefill','Cross-request state reuse','For an exact token prefix under compatible cache settings, reuse historical per-layer K/V states. Only unmatched suffix tokens need fresh prefill work.',['c_prefix','cw4']],
+    ['Decode KV reuse during generation','Within-request state reuse','Each decode step reuses prompt and prior generated-token K/V to predict the next token.',['c_decode','cw5']],
+    ['Return newly generated answer','Compute reuse, not answer reuse','The model generates a fresh answer while reusing historical states. That new answer may later populate a response cache.',['c_answer','cw6']]
+  ],
+  summary:[
+    ['Application','Response cache','Fastest hit path. Needs safe cache keys, freshness checks and authorization awareness.'],
+    ['Inference','Prefix + decode KV','Reduces redundant computation but increases memory pressure and depends on compatibility + eviction policy.'],
+    ['Terminology','Prompt caching is ambiguous','Some platforms call prefix-KV reuse “prompt caching”. Here response cache means answer reuse.']
+  ]
+};
+let s=0,timer=null,zoom=1,focusMode=false;
+const q=id=>document.getElementById(id); const svg=document.querySelector('svg.diagram'); const base=svg.getAttribute('viewBox').split(/\s+/).map(Number);
+function stop(){clearInterval(timer);timer=null}
+function render(){
+  const f=page.frames[s];
+  q('steps').replaceChildren(...page.frames.map((v,i)=>{const b=document.createElement('button');b.className='step'+(i===s?' active':i<s?' done':'');const n=document.createElement('span');n.className='step-num';n.textContent=String(i+1).padStart(2,'0');const body=document.createElement('span');body.className='step-body';const strong=document.createElement('b');strong.textContent=v[0];const sub=document.createElement('span');sub.textContent=v[1];body.append(strong,sub);b.append(n,body);b.onclick=()=>{stop();s=i;render()};return b}));
+  const past=new Set(page.frames.slice(0,s).flatMap(v=>v[3]));
+  if(s>=2){ past.delete('cw2'); past.delete('c_hit'); }
+  document.querySelectorAll('#view0 .part').forEach(el=>{el.classList.remove('muted','past','focus'); el.classList.add(f[3].includes(el.id)?'focus':past.has(el.id)?'past':'muted')});
+  q('count').textContent=(s+1)+' / '+page.frames.length;
+  q('detailTitle').textContent=f[0]; q('detailText').textContent=f[2];
+  q('summary').replaceChildren(...page.summary.map(v=>{const e=document.createElement('article');e.className='card';['small','strong','p'].forEach((tag,i)=>{const el=document.createElement(tag);el.textContent=v[i];e.append(el)}); return e;}));
+  q('prev').disabled=s===0; q('next').disabled=s===page.frames.length-1; q('play').textContent=timer?'Pause':'Play';
+  applyZoom();
+}
+function go(i){stop(); s=Math.max(0,Math.min(page.frames.length-1,i)); render();}
+function applyZoom(){
+  let view=base.slice();
+  if(focusMode){
+    const boxes=page.frames[s][3].map(id=>q(id)).filter(el=>el&&el.tagName.toLowerCase()==='g').map(el=>el.getBBox());
+    if(boxes.length){
+      const left=Math.min(...boxes.map(v=>v.x)), top=Math.min(...boxes.map(v=>v.y)), right=Math.max(...boxes.map(v=>v.x+v.width)), bottom=Math.max(...boxes.map(v=>v.y+v.height));
+      const w=Math.min(base[2],Math.max(base[2]*.42,(right-left)+120)), h=Math.min(base[3],Math.max(base[3]*.42,(bottom-top)+120));
+      const x=Math.max(base[0],Math.min(base[0]+base[2]-w,(left+right-w)/2)), y=Math.max(base[1],Math.min(base[1]+base[3]-h,(top+bottom-h)/2));
+      view=[x,y,w,h];
+    }
+  }
+  const w=view[2]/zoom,h=view[3]/zoom,x=view[0]+(view[2]-w)/2,y=view[1]+(view[3]-h)/2;
+  svg.setAttribute('viewBox',[x,y,w,h].join(' '));
+  q('zoomReadout').textContent=Math.round(zoom*100)+'%'; q('zoomIn').disabled=zoom>=1.8; q('zoomOut').disabled=zoom<=.8; q('focusMode').setAttribute('aria-pressed',String(focusMode));
+}
+q('fold').onclick=()=>{const folded=q('workspace').classList.toggle('folded'); q('fold').setAttribute('aria-expanded',String(!folded)); q('foldGlyph').textContent=folded?'»':'«'};
+q('prev').onclick=()=>go(s-1); q('next').onclick=()=>go(s+1); q('play').onclick=()=>{ if(timer){stop();render();return;} if(s===page.frames.length-1)s=0; timer=setInterval(()=>{s++; if(s===page.frames.length-1) stop(); render();},4200); render();};
+q('zoomIn').onclick=()=>{zoom=Math.min(1.8, +(zoom+.2).toFixed(1)); applyZoom()}; q('zoomOut').onclick=()=>{zoom=Math.max(.8, +(zoom-.2).toFixed(1)); applyZoom()}; q('fit').onclick=()=>{zoom=1;focusMode=false;applyZoom()}; q('focusMode').onclick=()=>{focusMode=!focusMode; zoom=1; applyZoom()};
+document.addEventListener('keydown',e=>{ if(['ArrowRight','ArrowDown'].includes(e.key)){e.preventDefault(); go(s+1)} if(['ArrowLeft','ArrowUp'].includes(e.key)){e.preventDefault(); go(s-1)} if(e.key===' '){e.preventDefault(); q('play').click();} });
+render();
+</script>
+</body>
+</html>
