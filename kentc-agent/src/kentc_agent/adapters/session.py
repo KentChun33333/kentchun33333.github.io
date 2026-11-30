@@ -50,7 +50,6 @@ def estimate_tokens(msg: dict[str, Any]) -> int:
                 chars += len(part.get("text", ""))
             elif part.get("type") == "image_url":
                 chars += CHARS_PER_TOKEN * int(part.get("_tokens", 1500))
-    chars += len(msg.get("reasoning_content") or "")
     for call in msg.get("tool_calls") or []:
         chars += len(call["function"]["name"]) + len(call["function"]["arguments"]) + 16
     return math.ceil(chars / CHARS_PER_TOKEN) + 4

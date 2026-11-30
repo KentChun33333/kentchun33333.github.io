@@ -44,7 +44,11 @@ MAX_TOTAL_MEDIA_BYTES = 100 * 1024 * 1024
 
 def office_media(ctx: ToolContext, path: Path, src: Source) -> None:
     """Images embedded in .docx/.xlsx/.pptx (word/media/, xl/media/, ppt/media/) are saved as attachments."""
-    with zipfile.ZipFile(path) as z:
+    try:
+        z_ctx = zipfile.ZipFile(path)
+    except zipfile.BadZipFile as e:
+        raise ToolError(f"{path.name}: corrupt or unreadable archive ({e})") from None
+    with z_ctx as z:
         media = [i for i in z.infolist() if re.match(r"^(word|xl|ppt)/media/", i.filename) and not i.is_dir()]
         if not media:
             return
@@ -230,9 +234,19 @@ def load_xlsx(ctx: ToolContext, path: Path) -> Source:
 
 def load_csv(path: Path) -> Source:
     raw = path.read_text(encoding="utf-8-sig", errors="replace")
-    dialect = csv.excel_tab if path.suffix.lower() == ".tsv" else csv.Sniffer().sniff(raw[:4096], ",;\t|") \
-        if raw.strip() else csv.excel
-    rows = [[cell(v) for v in r] for r in csv.reader(io.StringIO(raw), dialect)]
+    if path.suffix.lower() == ".tsv":
+        dialect: Any = csv.excel_tab
+    elif raw.strip():
+        try:
+            dialect = csv.Sniffer().sniff(raw[:4096], ",;\t|")
+        except csv.Error:
+            dialect = csv.excel
+    else:
+        dialect = csv.excel
+    try:
+        rows = [[cell(v) for v in r] for r in csv.reader(io.StringIO(raw), dialect)]
+    except csv.Error as e:
+        raise ToolError(f"{path.name}: malformed CSV ({e})") from None
     src = Source(path, "csv", f"{path.name} (table, {len(rows)} rows)")
     src.units, note = sheet_units(path.stem, rows)
     if note:

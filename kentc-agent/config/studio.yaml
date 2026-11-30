@@ -25,7 +25,7 @@ databases:
     label: Core banking (mock)
     timeout: 1800
     row_cap: 200000
-    latency: 20
+    latency: 0
 
 # Data pulls: fixed SQL with case fields as parameters (:cif, :lookback_date, ... any field of the app that offers
 # the pull, plus :case_id). They run without the model, in parallel with the agents; the report waits for them.

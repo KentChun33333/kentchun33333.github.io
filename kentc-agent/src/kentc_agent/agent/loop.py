@@ -137,9 +137,13 @@ class Agent(BudgetMixin, ToolExecutorMixin):
         text += load_agents_md(self.ctx.workspace)
         persona = self.session.core.get("persona", "")
         if self.ctx.settings.persona_path:
-            path = Path(self.ctx.settings.persona_path).expanduser()
-            if not path.is_absolute():
-                path = self.ctx.workspace / path
+            if self.ctx.confine_reads:
+                from ..adapters.tools import inside
+                path = inside(self.ctx, self.ctx.settings.persona_path, "reads")
+            else:
+                path = Path(self.ctx.settings.persona_path).expanduser()
+                if not path.is_absolute():
+                    path = self.ctx.workspace / path
             persona = path.read_text(encoding="utf-8")
         effective = self.session.core.get("instructions", "") if instructions is None else instructions
         self.session.set_core(instructions=effective, persona=persona)

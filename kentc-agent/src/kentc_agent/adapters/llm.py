@@ -14,6 +14,7 @@ import re
 import ssl
 import time
 import urllib.error
+import urllib.parse
 import urllib.request
 from collections.abc import Callable
 from dataclasses import dataclass, field, replace
@@ -189,6 +190,9 @@ class LLMClient:
         return h
 
     def _open(self, request: urllib.request.Request, timeout: float) -> Any:
+        scheme = urllib.parse.urlsplit(request.full_url).scheme.lower()
+        if scheme not in ("http", "https"):
+            raise LLMError(f"unsupported URL scheme {scheme!r}; only http and https are allowed")
         if self._opener is not None:
             return self._opener.open(request, timeout=timeout)
         return urllib.request.urlopen(request, timeout=timeout)

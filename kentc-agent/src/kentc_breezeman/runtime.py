@@ -416,24 +416,42 @@ class Chat:
                     raise WorkflowError("no workflow runs to resume in this task workspace")
                 run_dir = max(candidates, key=lambda p: p.stat().st_mtime)
             else:
-                run_dir = inside(self.workspace, resume)
+                cand_dir = (self.workspace / resume).resolve()
+                if not cand_dir.is_relative_to(runs_dir.resolve()):
+                    raise WorkflowError(f"resume path must stay inside {STATE_DIR}/runs: {resume!r}")
+                run_dir = cand_dir
             saved = json.loads((run_dir / "state.json").read_text(encoding="utf-8"))
-            wf = load_workflow(Path(saved["workflow"]))
+            wf_path = Path(saved["workflow"]).resolve()
+            allowed_wf_dirs = [
+                d.resolve()
+                for d in (*workflow_dirs(self.workspace), *workflow_dirs(self.runtime.workspace))
+            ]
+            if not any(wf_path.is_relative_to(d) for d in allowed_wf_dirs):
+                raise WorkflowError(f"saved workflow path outside allowed workflow directories: {wf_path}")
+            wf = load_workflow(wf_path)
             resolved_inputs = {**saved.get("inputs", {}), **{k: str(v) for k, v in inputs.items()}}
         else:
             assert workflow is not None
-            wf = load_workflow(find_workflow(self.workspace, workflow))
+            allowed_wf_dirs = [
+                d.resolve()
+                for d in (*workflow_dirs(self.workspace), *workflow_dirs(self.runtime.workspace))
+            ]
+            wf_path = find_workflow(self.workspace, workflow).resolve()
+            if not any(wf_path.is_relative_to(d) for d in allowed_wf_dirs):
+                raise WorkflowError(f"workflow path outside allowed workflow directories: {workflow!r}")
+            wf = load_workflow(wf_path)
             resolved_inputs = resolve_workflow_inputs(wf, {k: str(v) for k, v in inputs.items()})
             run_dir = runs_dir / f"{time.strftime('%Y%m%d-%H%M%S')}-{wf.name}-{uuid.uuid4().hex[:4]}"
 
-        # Inject optional task prompt into instructions only when the workflow does not already template {{ prompt }}
+        # Pass optional task prompt as a Jinja variable reference (never interpolating raw user
+        # text into the template source before Jinja rendering, which would enable SSTI).
         uses_prompt_var = "prompt" in wf.instructions and "{{ prompt" in wf.instructions
         if not uses_prompt_var:
             uses_prompt_var = any("{{ prompt" in str(st.spec.get("prompt") or "") for st in wf.steps)
         if prompt and not uses_prompt_var:
-            extra = f"## Task Prompt\n{prompt}"
-            if extra not in wf.instructions:
-                wf.instructions = f"{wf.instructions.rstrip()}\n\n{extra}" if wf.instructions else extra
+            extra_tpl = "## Task Prompt\n{{ prompt }}"
+            if extra_tpl not in wf.instructions:
+                wf.instructions = f"{wf.instructions.rstrip()}\n\n{extra_tpl}" if wf.instructions else extra_tpl
         hint = memory_hint(self.runtime.workspace)
         if hint not in wf.instructions:
             wf.instructions = f"{wf.instructions.rstrip()}\n\n{hint}" if wf.instructions else hint
@@ -1005,10 +1023,13 @@ class Runtime:
 
     def get_workflow(self, name: str, workspace: Path | None = None) -> dict[str, Any]:
         """Read a PromptLoop YAML workflow's raw content and parsed metadata."""
+        clean = name.strip()
+        if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,63}", clean) or ".." in clean:
+            raise KeyError(f"invalid workflow name: {name!r}")
         ws = (workspace or self.workspace).resolve()
         ws_root = self.workspace.resolve()
         try:
-            path = find_workflow(ws, name).resolve()
+            path = find_workflow(ws, clean).resolve()
             wf = load_workflow(path)
         except WorkflowError as exc:
             raise KeyError(str(exc)) from None

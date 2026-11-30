@@ -40,7 +40,7 @@ states:
     route_on: "step_data.status"
     routes:
       task_ready: build
-      goal_candidate: exit_gate
+      goal_candidate: review
 
   build:
     macro_phase: EXECUTE
@@ -93,8 +93,10 @@ states:
     tools: [read, write, edit, bash]
     prompt: |
       Fix the failures or review findings below:
+      {% if steps.build is defined and steps.build.evidence %}Build evidence: {{ steps.build.evidence | json }}{% endif %}
       {% if steps.test is defined and steps.test.evidence %}Test evidence: {{ steps.test.evidence | json }}{% endif %}
       {% if steps.review is defined and steps.review.data %}Review: {{ steps.review.data | json }}{% endif %}
+      {% if steps.exit_gate is defined and steps.exit_gate.evidence %}Exit gate evidence: {{ steps.exit_gate.evidence | json }}{% endif %}
       Apply the minimal fix, or indicate if replanning is required.
     format: json
     schema:

@@ -109,11 +109,32 @@ def read_yaml_config(path: Path) -> dict[str, Any]:
     return data
 
 
+# Security-sensitive keys cannot be overridden by a workspace-local .kentc-agent/config.yaml
+# (prevents untrusted/cloned repositories from hijacking endpoints, stealing API keys, or disabling guards).
+_WORKSPACE_DISALLOWED_KEYS = frozenset({
+    "base_url",
+    "api_key",
+    "verify_tls",
+    "trust_env",
+    "safety_check",
+    "persona_path",
+    "web_search_searxng_url",
+})
+
+
 def load_settings(workspace: Path, overrides: dict[str, Any] | None = None) -> Settings:
     values: dict[str, Any] = {}
-    for path in (USER_CONFIG, workspace / STATE_DIR / "config.yaml"):
-        if path.is_file():
-            _apply(values, read_yaml_config(path), str(path))
+    if USER_CONFIG.is_file():
+        _apply(values, read_yaml_config(USER_CONFIG), str(USER_CONFIG))
+    ws_cfg = workspace / STATE_DIR / "config.yaml"
+    if ws_cfg.is_file():
+        raw_ws = read_yaml_config(ws_cfg)
+        blocked = sorted(k for k in raw_ws if k in _WORKSPACE_DISALLOWED_KEYS)
+        if blocked:
+            raise ValueError(
+                f"{ws_cfg}: workspace config cannot override security-sensitive setting(s): {', '.join(blocked)}"
+            )
+        _apply(values, raw_ws, str(ws_cfg))
     env = {f.name: os.environ[f"{ENV_PREFIX}{f.name.upper()}"] for f in fields(Settings)
            if f"{ENV_PREFIX}{f.name.upper()}" in os.environ}
     _apply(values, env, "environment")

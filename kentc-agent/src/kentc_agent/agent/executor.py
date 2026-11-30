@@ -57,9 +57,11 @@ class ToolExecutorMixin:
 
     @staticmethod
     def _wire(messages: list[dict[str, Any]]) -> list[dict[str, Any]]:
-        """Messages as the server takes them (drops bookkeeping keys such as an image part's token estimate)."""
+        """Messages as the server takes them (drops bookkeeping keys and historical reasoning_content)."""
         out = []
         for m in messages:
+            if "reasoning_content" in m:
+                m = {k: v for k, v in m.items() if k != "reasoning_content"}
             if isinstance(m.get("content"), list):
                 m = {**m, "content": [{k: v for k, v in p.items() if not k.startswith("_")} for p in m["content"]]}
             out.append(m)

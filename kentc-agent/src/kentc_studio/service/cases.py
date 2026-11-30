@@ -55,7 +55,8 @@ class CaseService:
         self.root = workspace / "cases"
         self.root.mkdir(parents=True, exist_ok=True)
         self.config: StudioConfig = load_config(config_path)
-        self.settings = load_settings(workspace, {"reasoning_effort": effort})
+        # Studio agents are sandboxed compliance/report workers; never inherit interactive chat persona.
+        self.settings = load_settings(workspace, {"reasoning_effort": effort, "persona_path": ""})
         self.llm = LLMClient(self.settings)
         self.store = CaseStore(self.root)
         self.cases: dict[str, Case] = self.store.load_all(Case, self.config.apps)
@@ -374,7 +375,8 @@ class CaseService:
         """A lane's documents as text for its per-lane agent: each one converted (or digested by the parsing
         sub-agent when it is a PDF, an image or large), plus its attachments the same way. Cached digests make a
         re-run cheap."""
-        ctx = ToolContext(case.dir, self.settings, self.llm, events)
+        from kentc_agent.context.safety import guard
+        ctx = ToolContext(case.dir, self.settings, self.llm, events, confine_reads=True)
         parts = []
         for name in case.docs(lane):
             path = case.dir / "docs" / name
@@ -390,6 +392,8 @@ class CaseService:
                 except ToolError as e:
                     parts.append(f"### Attachment of {name}: {att.name}\n\n[not readable: {e}]")
         out = "\n\n".join(parts)
+        if self.settings.safety_check and out:
+            out, _ = guard(f"lane:{lane}", out)
         if len(out) > LANE_MAX_CHARS:
             out = out[:LANE_MAX_CHARS] + "\n\n[lane documents truncated]"
         return out

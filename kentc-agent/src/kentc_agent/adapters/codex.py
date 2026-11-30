@@ -208,8 +208,8 @@ class CodexClient:
             "stream_deltas": on_delta is not None,
         })
         usage = Usage(**result["usage"]) if result.get("usage") is not None else None
-        # The upstream Codex transport ignores maxTokens in the request. Don't accept an
-        # over-budget completion as evidence or execute its tool calls, even if it finished.
-        finish = "length" if usage and usage.completion_tokens > max_tokens else result["finish"]
+        # Trust the upstream finish reason: do not discard a completed reasoning reply solely
+        # because completion_tokens exceeded the client's local max_tokens hint.
+        finish = result["finish"]
         return _CodexReply(content=result["content"], reasoning=result["reasoning"], tool_calls=result["tool_calls"],
                            finish=finish, usage=usage, replay=result["replay"])

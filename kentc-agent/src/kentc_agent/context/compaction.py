@@ -176,9 +176,18 @@ def _unique_object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
     return result
 
 
+def _strip_json_fence(text: str) -> str:
+    stripped = text.strip()
+    if stripped.startswith("```"):
+        lines = stripped.splitlines()
+        if len(lines) >= 2 and lines[-1].strip() == "```":
+            return "\n".join(lines[1:-1]).strip()
+    return stripped
+
+
 def _parse(text: str, max_words: int) -> CompactionResult:
     try:
-        obj = json.loads(text, object_pairs_hook=_unique_object)
+        obj = json.loads(_strip_json_fence(text), object_pairs_hook=_unique_object)
         if not isinstance(obj, dict) or set(obj) != {"checkpoint", "topics"}:
             raise ValueError("expected checkpoint and topics fields")
         checkpoint, topics = obj["checkpoint"], obj["topics"]
@@ -236,8 +245,6 @@ def summarize(llm: LLM, messages: list[dict[str, Any]], previous: str | None, *,
             reply = llm.chat(request_messages, max_tokens=max_tokens, effort="none")
         if reply.finish == "length" or not reply.content:
             raise CompactionError("summarization was cut off or empty; context left unchanged")
-        if math.ceil(estimate_tokens({"content": reply.content}) * density) > max_tokens:
-            raise CompactionError("compression response exceeds output budget; context left unchanged")
         return reply.content
 
     while pending:
@@ -247,7 +254,8 @@ def summarize(llm: LLM, messages: list[dict[str, Any]], previous: str | None, *,
         active_slugs = sorted(s for s in topics if not _ERA_SLUG_RE.search(s))
         prefix = json.dumps({"previous_checkpoint": checkpoint, "existing_topic_slugs": active_slugs}, ensure_ascii=False)
         wrapper = f"<historical-data>\n{prefix}\n</historical-data>\n\n{instructions}\n\n<conversation>\n"
-        available = int((window - max_tokens - 1000) / density) - estimate_tokens({"content": SYSTEM + wrapper})
+        headroom = max(1000, budget.compaction_overhead_tokens + 256)
+        available = int((window - max_tokens - headroom) / density) - estimate_tokens({"content": SYSTEM + wrapper})
         if available < 500:
             raise CompactionError(f"context window {window} is too small to summarize into; context left unchanged")
         pieces = _chunks(pending.pop(0), available * CHARS_PER_TOKEN)

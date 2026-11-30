@@ -22,6 +22,7 @@ providers, never from a model.
 
 from __future__ import annotations
 
+import json
 import re
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any
@@ -186,7 +187,9 @@ def research(ctx: ToolContext, query: str, n: int, timelimit: str | None) -> tup
         title, info, why = screened.get(i, ("", "", "left out by the screening sub-agent"))
         title, info = scan(title)[0].strip(), " ".join(scan(info)[0].split())
         if why:
-            removed.append(f"result {i + 1} ({_host(r.url)}): {why}")
+            clean_why, why_flags, _ = scan(why)
+            safe_why = "content removed by safety screening" if why_flags else " ".join(clean_why.split())[:160]
+            removed.append(f"result {i + 1} ({_host(r.url)}): {safe_why}")
         if not info or scan(f"{title}\n{info}")[1] or (rules_only and flags[i]):
             continue                            # nothing left, or still looks like an attack: fail closed
         kept.append((r, title or "(no title)", info))
@@ -214,8 +217,10 @@ def screen(ctx: ToolContext, query: str, raw: list[WebResult], flags: list[list[
     blocks = []
     for i, r in enumerate(raw):
         hint = "; ".join(f"{f.rule}: {f.excerpt!r}" for f in flags[i]) or "none"
-        blocks.append(f"<result n={i + 1}>\ntitle: {r.title}\nsnippet: {r.snippet}\nrule flags: {hint}\n</result>")
-    prompt = f"Query: {query}\n\nResults (untrusted):\n\n" + "\n\n".join(blocks)
+        safe_title = r.title.replace("</result>", "&lt;/result&gt;").replace("<result", "&lt;result")
+        safe_snippet = r.snippet.replace("</result>", "&lt;/result&gt;").replace("<result", "&lt;result")
+        blocks.append(f"<result n={i + 1}>\ntitle: {safe_title}\nsnippet: {safe_snippet}\nrule flags: {hint}\n</result>")
+    prompt = f"Query: {query}\n\nResults:\n" + "\n\n".join(blocks)
     ctx.events.status("web", f"screening {len(raw)} result(s)")
     session = Session()
     session.path = ctx.state_dir / "subagents" / f"{session.id}-web-screen.jsonl"
@@ -223,11 +228,14 @@ def screen(ctx: ToolContext, query: str, raw: list[WebResult], flags: list[list[
                   effort=ctx.settings.sub_effort, max_turns=1)
     agent.density = max(1.0, ctx.density)
     try:
-        data = parse_json_object(agent.run(prompt))
-    except (ValueError, LLMError) as e:
-        raise ToolError(f"unusable reply: {e}") from None
-    if agent.last_finish != "stop":
-        raise ToolError(f"reply did not complete (finish={agent.last_finish!r})")
+        try:
+            data = parse_json_object(agent.run(prompt))
+        except (ValueError, LLMError) as e:
+            raise ToolError(f"unusable reply: {e}") from None
+        if agent.last_finish != "stop":
+            raise ToolError(f"reply did not complete (finish={agent.last_finish!r})")
+    finally:
+        agent.close()
     out: dict[int, tuple[str, str, str]] = {}
     for item in data.get("results") or []:
         if not isinstance(item, dict) or not isinstance(item.get("n"), int) or not 1 <= item["n"] <= len(raw):

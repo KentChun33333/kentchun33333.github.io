@@ -7,6 +7,7 @@ and checks, while Breezeman remains the single HTTP/WebSocket host, workspace ma
 
 from __future__ import annotations
 
+import json
 import os
 import re
 import shutil
@@ -178,6 +179,12 @@ class StudioRegistry:
                     item = dict(v)
                     if "path" in item:
                         item["path"] = os.path.relpath((bdir / item["path"]).resolve(), folder)
+                    if isinstance(item.get("url"), str) and item["url"].startswith("sqlite:///"):
+                        raw_db = item["url"][len("sqlite:///"):]
+                        if raw_db and not Path(raw_db).is_absolute():
+                            rel_db = os.path.relpath((bdir / raw_db).resolve(), folder)
+                            item["url"] = f"sqlite:///{rel_db}"
+                    item.pop("latency", None)
                     dbs[k] = item
                 doc["databases"] = dbs
             if bundled.get("data_pulls"):
@@ -228,6 +235,10 @@ class StudioRegistry:
         return [self._describe(f) for f in self._scan_dirs()]
 
     def folder_of(self, studio_id: str) -> Path:
+        with self._lock:
+            mounted = self._mounted.get(studio_id)
+            if mounted is not None:
+                return mounted.folder
         target = next((f for f in self._scan_dirs() if self._studio_id_for(f) == studio_id), None)
         if target is None:
             raise KeyError(studio_id)
@@ -252,11 +263,14 @@ class StudioRegistry:
                 n += 1
         if (target / "app.yaml").is_file() or (target / "studio.yaml").is_file():
             raise ValueError(f"folder already has a studio manifest: {target.relative_to(self.workspace)}")
+        if template != "blank":
+            if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}", template):
+                raise ValueError(f"invalid studio template: {template!r}")
+            src = (BUNDLED_APPS / template / "app.yaml").resolve()
+            if not src.is_relative_to(BUNDLED_APPS.resolve()) or not src.is_file():
+                raise ValueError(f"unknown studio template: {template}")
         target.mkdir(parents=True, exist_ok=True)
         if template != "blank":
-            src = BUNDLED_APPS / template / "app.yaml"
-            if not src.is_file():
-                raise ValueError(f"unknown studio template: {template}")
             raw_text = src.read_text(encoding="utf-8")
             try:
                 parsed = yaml.safe_load(raw_text) or {}
@@ -268,7 +282,8 @@ class StudioRegistry:
                 pass
             (target / "app.yaml").write_text(raw_text, encoding="utf-8")
         else:
-            (target / "app.yaml").write_text(BLANK_APP_YAML.format(title=clean), encoding="utf-8")
+            safe_title = json.dumps(clean, ensure_ascii=False)
+            (target / "app.yaml").write_text(BLANK_APP_YAML.format(title=safe_title), encoding="utf-8")
         self._ensure_studio_yaml(target)
         return self._describe(target)
 
@@ -308,17 +323,22 @@ class StudioRegistry:
             return mounted
 
     def sync_cases(self, mounted: _MountedStudio) -> None:
-        """Pick up case folders created on disk outside the running CaseService."""
+        """Pick up case folders created on disk outside the running CaseService without touching active cases."""
         svc = mounted.service
         root = svc.root
         if not root.is_dir():
             return
         disk_ids = {d.name for d in root.iterdir() if d.is_dir() and (d / "case.json").is_file()}
-        if disk_ids <= set(svc.cases):
+        new_ids = disk_ids - set(svc.cases)
+        if not new_ids:
             return
-        loaded = svc.store.load_all(Case, svc.config.apps)
-        for cid, case in loaded.items():
-            svc.cases.setdefault(cid, case)
+        for cid in sorted(new_ids):
+            try:
+                case = svc.store.load_one(Case, cid, svc.config.apps, mark_interrupted=False)
+            except (OSError, ValueError):
+                continue
+            if case is not None:
+                svc.cases.setdefault(cid, case)
 
     def close(self) -> None:
         with self._lock:

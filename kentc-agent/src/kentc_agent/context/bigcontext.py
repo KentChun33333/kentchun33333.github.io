@@ -139,7 +139,7 @@ def store(ctx: ToolContext, d: Path, *, what: str, full: str | None, source: str
 def render(ctx: ToolContext, digest: dict[str, Any], *, what: str, size: int, full_ref: str, folder: str,
            how: str) -> str:
     """The digest as context text, within the digest limit: long lists are cut before anything else."""
-    budget = limits(ctx).digest * CHARS_PER_TOKEN
+    budget = max(48, int(limits(ctx).digest * CHARS_PER_TOKEN / max(1.0, ctx.density)))
     meta = {k: v for k, v in digest.get("metadata", {}).items() if k not in ("full_text", "digest_by") and v}
     insights = [str(x) for x in digest.get("key_insights") or []]
     values = [v for v in digest.get("key_values") or [] if isinstance(v, dict)]
@@ -240,10 +240,15 @@ def route_turn(ctx: ToolContext, results: list[CallResult], *, model: bool = Tru
     lim = limits(ctx)
     done: set[int] = set()
     for i, r in enumerate(results):
+        is_paged_read = (
+            r.name == "read"
+            and isinstance(r.args, dict)
+            and (r.args.get("offset") is not None or r.args.get("limit") is not None)
+        )
         if r.routed:
             r.routed.setdefault("rule", "file")
             done.add(i)
-        elif not r.error and real_tokens(ctx, r.text) > lim.result:
+        elif not r.error and not is_paged_read and real_tokens(ctx, r.text) > lim.result:
             _route(ctx, r, model, "result")
             done.add(i)
     while sum(real_tokens(ctx, r.text) for r in results) > lim.turn:

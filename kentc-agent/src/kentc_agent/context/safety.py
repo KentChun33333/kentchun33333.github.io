@@ -48,9 +48,11 @@ RULES: list[tuple[str, re.Pattern[str]]] = [
     ("shell", re.compile(r"\b(curl|wget)\b[^\n|]{0,200}\|\s*(ba|z)?sh\b|\brm\s+-rf\s+[~/]", _F)),
 ]
 
-# Zero-width, word joiners, BOM, bidi embeddings/overrides/isolates and Unicode tag characters: invisible in a
-# viewer, readable by the model. Joiners U+200C/U+200D and marks U+200E/U+200F stay (emoji, Persian, Hebrew).
-HIDDEN_RE = re.compile("[\u200b\u2060-\u2064\ufeff\u202a-\u202e\u2066-\u2069\U000e0000-\U000e007f]")
+# Zero-width, soft-hyphen, word joiners, BOM, bidi embeddings/overrides/isolates and Unicode tag characters:
+# invisible in a viewer, readable by the model. Joiners U+200C/U+200D and marks U+200E/U+200F stay in `clean`
+# (emoji, Persian, Hebrew) but are stripped from the normalized scan copy so they cannot split injection words.
+HIDDEN_RE = re.compile("[\u00ad\u200b\u2060-\u2064\ufeff\u202a-\u202e\u2066-\u2069\U000e0000-\U000e007f]")
+_JOINER_RE = re.compile("[\u200c\u200d\u200e\u200f]")
 
 
 @dataclass(frozen=True)
@@ -63,11 +65,12 @@ class Finding:
 def scan(text: str) -> tuple[str, list[Finding], int]:
     """-> (text without hidden characters, findings, hidden characters removed)."""
     clean, hidden = HIDDEN_RE.subn("", text)
+    normalized = _JOINER_RE.sub("", clean)
     findings: list[Finding] = []
     seen: set[tuple[str, int]] = set()
     for rule, pattern in RULES:
-        for m in pattern.finditer(clean):
-            line = clean.count("\n", 0, m.start()) + 1
+        for m in pattern.finditer(normalized):
+            line = normalized.count("\n", 0, m.start()) + 1
             if (rule, line) in seen:
                 continue
             seen.add((rule, line))

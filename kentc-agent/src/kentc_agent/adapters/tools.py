@@ -146,7 +146,8 @@ def page(text: str, offset: int | None, limit: int | None, ctx: ToolContext, wha
     if start > total:
         raise ToolError(f"offset {start} is past the end of {what} ({total} lines)")
     s = ctx.settings
-    room = limits(ctx).result * CHARS_PER_TOKEN - PAGE_NOTE_CHARS
+    density = max(1.0, ctx.density)
+    room = max(1, int(limits(ctx).result * CHARS_PER_TOKEN / density) - PAGE_NOTE_CHARS)
     body, kept, cut = truncate_head("\n".join(lines[start - 1:start - 1 + int(limit or s.tool_output_max_lines)]),
                                     s.tool_output_max_lines, min(s.tool_output_max_bytes, room))
     end = start + kept - 1
@@ -242,10 +243,16 @@ def run_shell(ctx: ToolContext, command: str, timeout: float | None = None) -> S
         out, _ = proc.communicate(timeout=timeout)
     except subprocess.TimeoutExpired:
         timed_out = True
-        os.killpg(proc.pid, signal.SIGKILL)
+        try:
+            os.killpg(proc.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
         out, _ = proc.communicate()
     except BaseException:                       # Ctrl-C: take the whole process group down with us
-        os.killpg(proc.pid, signal.SIGKILL)
+        try:
+            os.killpg(proc.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
         proc.wait()
         raise
     text = out.decode("utf-8", "replace").rstrip("\n")

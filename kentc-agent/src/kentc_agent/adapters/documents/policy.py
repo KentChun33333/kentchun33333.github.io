@@ -130,14 +130,18 @@ def read_document(ctx: ToolContext, path: Path, question: str | None = None, pag
 def attach_document(ctx: ToolContext, path: Path, question: str | None = None,
                     label: str | None = None) -> str:
     """A file for the next message: text as is; documents through the same policy as the read tool."""
+    from ...context.safety import guard
     if not path.is_file():
         raise ToolError(f"{label or path}: no such file")
     reject_unsupported(path)
-    shown = label or rel(ctx, path)
+    shown = (label or rel(ctx, path)).replace('"', "'").replace("\n", " ")
     if path.suffix.lower() in DOC_SUFFIXES:
         body = read_document(ctx, path, question)
     else:
         body = path.read_text(encoding="utf-8", errors="replace")
+    if ctx.settings.safety_check:
+        body, _ = guard("attachment", body)
+    body = body.replace("</attachment>", "&lt;/attachment&gt;")
     return f'<attachment path="{shown}">\n{body}\n</attachment>'
 
 

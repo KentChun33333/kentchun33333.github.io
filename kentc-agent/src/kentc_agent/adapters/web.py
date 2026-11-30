@@ -61,6 +61,9 @@ def search_searxng(settings: Settings, query: str, n: int, timelimit: str | None
     base = settings.web_search_searxng_url.strip().rstrip("/")
     if not base:
         raise ProviderSkipped("web_search_searxng_url is not set")
+    scheme = urllib.parse.urlsplit(base).scheme.lower()
+    if scheme not in ("http", "https"):
+        raise ProviderError(f"web_search_searxng_url: unsupported URL scheme {scheme!r}")
     params = {"q": query, "format": "json"}
     if timelimit:
         params["time_range"] = SEARXNG_TIME_RANGE[timelimit]

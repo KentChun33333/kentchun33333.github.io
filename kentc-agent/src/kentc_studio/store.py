@@ -47,6 +47,26 @@ class CaseStore:
     def case_files(self) -> list[Path]:
         return sorted(self.root.glob("*/case.json"))
 
+    def load_one(self, factory: Callable[..., Any], cid: str, apps: Collection[str],
+                 *, mark_interrupted: bool = False) -> Any | None:
+        """Load a single case folder without touching other live cases."""
+        f = self.root / cid / "case.json"
+        if not f.is_file():
+            return None
+        data = json.loads(f.read_text(encoding="utf-8"))
+        if data.get("app") not in apps:
+            return None
+        case = factory(self.root, data)
+        if mark_interrupted:
+            changed = False
+            for job in case.jobs:
+                if job.status in ("queued", "running"):
+                    job.status, job.error = "stopped", "interrupted by a server restart"
+                    changed = True
+            if changed:
+                case.save()
+        return case
+
     def load_all(self, factory: Callable[..., Any], apps: Collection[str]) -> dict[str, Any]:
         """factory: Case(root, data). -> by case id; interrupted jobs are marked stopped. A case without one of
         `apps` (created before studio apps, or its app was removed from studio.yaml) is skipped, never deleted."""

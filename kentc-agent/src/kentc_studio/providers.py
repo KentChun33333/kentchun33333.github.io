@@ -137,6 +137,10 @@ class HttpProvider(Provider):
         return f"external agent at {self.url}"
 
     def run(self, *, case_dir, job_dir, inputs, events, settings, llm, request):
+        import urllib.parse
+        scheme = urllib.parse.urlsplit(self.url).scheme.lower()
+        if scheme not in ("http", "https"):
+            raise AgentError(f"{self.label}: unsupported URL scheme {scheme!r}; only http and https are allowed")
         events.status(self.name, f"calling {self.url}")
         body = json.dumps(request, ensure_ascii=False).encode()
         req = urllib.request.Request(self.url, data=body, headers={"Content-Type": "application/json"})
@@ -159,9 +163,13 @@ def make_provider(name: str, spec: dict[str, Any], skills: Path, inputs: set[str
     label = str(spec.get("label") or name)
     local = [k for k in ("skills", "output", "checks") if spec.get(k)]
     if spec.get("url"):
+        import urllib.parse
         if local:
             raise AgentError(f"agent {name}: an external (url) agent takes no {', '.join(local)}")
-        return HttpProvider(name, label, bool(spec.get("default")), url=str(spec["url"]),
+        url_str = str(spec["url"]).strip()
+        if urllib.parse.urlsplit(url_str).scheme.lower() not in ("http", "https"):
+            raise AgentError(f"agent {name}: url must use http:// or https://")
+        return HttpProvider(name, label, bool(spec.get("default")), url=url_str,
                             timeout=float(spec.get("timeout", 1800)))
     try:
         text = load_skills(skills, list(spec.get("skills") or []))
