@@ -66,6 +66,10 @@ batch:
   per_file_timeout_sec: 180.0    # Generous per-file timeout for offline batch runs with --workers 1..4
   output_dir: "outputs"
 
+runs:
+  dir: "runs"                    # Persistent run history + human labeling workbench storage
+  persist_api_extracts: true     # Save single /extract uploads to runs/ for visual review & labeling
+
 extraction:
   schema_file: "extraction_schema.yaml"  # Configurable document types, key definitions & prompt templates
 

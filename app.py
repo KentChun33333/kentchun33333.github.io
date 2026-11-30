@@ -1,10 +1,24 @@
 """
-Synchronous Financial Document Key-Value Extraction API (<50s SLA).
+Synchronous Financial Document Key-Value Extraction API (<50s SLA) + Review & Labeling UI.
 
 Endpoints:
-  GET  /health        - Service & local dependency status (Qwen3.8 + PaddleOCR)
-  POST /extract       - Upload (name, file, optional document_type) -> CSV (or JSON via ?format=json)
-  POST /extract/json  - Same upload, always returns JSON payload including `csv`, `records`, `stats`
+  GET  /                                      - Redirects to /ui
+  GET  /ui                                    - Minimalist 3-pane Review & Labeling Workbench
+  GET  /health                                - Service & local dependency status (Qwen3.8 + PaddleOCR)
+  GET  /schema                                - Active YAML extraction schema
+  GET  /prompts                               - Live compiled Qwen3.8 prompt preview
+  POST /extract                               - Upload (name, file, optional document_type) -> CSV (or JSON via ?format=json)
+  POST /extract/json                          - Same upload, always returns JSON payload including `csv`, `records`, `stats`
+  GET  /api/runs                              - List persisted runs with review progress
+  GET  /api/runs/{run_id}                     - Run manifest + file queue
+  POST /api/runs/upload                       - Upload 1..N files to run extraction & save to a new (or existing) run
+  GET  /api/runs/{run_id}/files/{file_id}     - Raw extraction + human labels + effective rows + preview metadata
+  PUT  /api/runs/{run_id}/files/{file_id}/labels - Save file-level verdict, ground-truth types, tags, notes & row edits
+  GET  /api/runs/{run_id}/files/{file_id}/source - Serve raw source document
+  GET  /api/runs/{run_id}/files/{file_id}/preview - Render PDF page PNG, normalized image JPEG, or Excel JSON tables
+  GET  /api/runs/{run_id}/export/csv          - Export verified/effective CSV (?approved_only=true|false)
+  GET  /api/runs/{run_id}/export/golden       - Export Golden Eval JSONL (?approved_only=true|false)
+  DELETE /api/runs/{run_id}                   - Delete a persisted run
 
 Run:
   .venv/bin/python app.py
@@ -13,19 +27,43 @@ Run:
 from __future__ import annotations
 
 import asyncio
+import hashlib
+import json
 import logging
+import mimetypes
 import os
+import time
 from pathlib import Path
-from typing import Literal, Optional
+from typing import Any, List, Literal, Optional
 
 import uvicorn
-from fastapi import FastAPI, File, Form, HTTPException, Query, UploadFile
-from fastapi.responses import JSONResponse, Response
+from fastapi import Body, FastAPI, File, Form, HTTPException, Query, UploadFile
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
 
-from solutions import load_config, load_extraction_schema
+from solutions import PROJECT_ROOT, load_config, load_extraction_schema
+from solutions.models import VALID_DOC_TYPES
 from solutions.ocr_client import PaddleOCRClient
-from solutions.pipeline import process_document
+from solutions.pipeline import process_document_with_units
 from solutions.qwen_client import QwenClient, build_system_prompt
+from solutions.run_store import (
+    DEFAULT_ISSUE_TAGS,
+    VALID_LABEL_STATUSES,
+    create_run,
+    delete_run,
+    export_golden_jsonl,
+    export_run_csv,
+    finalize_run,
+    get_file_detail,
+    get_run,
+    get_source_file_path,
+    list_runs,
+    render_excel_preview,
+    render_image_preview_jpeg,
+    render_pdf_page_png,
+    resolve_runs_dir,
+    save_file_labels,
+    save_file_result,
+)
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(name)s: %(message)s")
 logger = logging.getLogger("financial_plan_api")
@@ -33,15 +71,42 @@ logger = logging.getLogger("financial_plan_api")
 cfg = load_config()
 # Shared global semaphore capping simultaneous Qwen3.8 calls across requests
 GLOBAL_LLM_SEMAPHORE = asyncio.Semaphore(cfg.llm.max_concurrent_calls)
+UI_INDEX_PATH = PROJECT_ROOT / "ui" / "index.html"
 
 app = FastAPI(
-    title="your-finanical-plan Extraction API",
+    title="your-finanical-plan Extraction API & Labeling UI",
     description=(
         "Synchronous financial key-value extraction backend powered exclusively by local Qwen3.8 "
-        "and self-hosted local PaddleOCR. Outputs standardized CSV within a 50-second SLA."
+        "and self-hosted local PaddleOCR, with built-in run persistence, deterministic verification, "
+        "and a 3-pane human review & labeling UI."
     ),
-    version="1.0.0",
+    version="1.1.0",
 )
+
+
+def _runs_dir() -> Path:
+    return resolve_runs_dir(cfg)
+
+
+def _schema_hash() -> str:
+    return hashlib.sha256(
+        json.dumps(load_extraction_schema(cfg), sort_keys=True).encode("utf-8")
+    ).hexdigest()[:12]
+
+
+@app.get("/", include_in_schema=False)
+async def root_redirect():
+    return RedirectResponse(url="/ui")
+
+
+@app.get("/ui", response_class=HTMLResponse, include_in_schema=False)
+async def serve_ui():
+    if not UI_INDEX_PATH.is_file():
+        raise HTTPException(status_code=404, detail="UI bundle ui/index.html not found.")
+    return HTMLResponse(
+        content=UI_INDEX_PATH.read_text(encoding="utf-8"),
+        headers={"Cache-Control": "no-store"},
+    )
 
 
 @app.get("/health")
@@ -85,6 +150,7 @@ async def _handle_extract(
     name: str,
     file: UploadFile,
     document_type: Optional[str],
+    persist: Optional[bool] = None,
 ):
     clean_name = name.strip()
     if not clean_name:
@@ -105,7 +171,7 @@ async def _handle_extract(
     doc_type_clean = document_type.strip() if document_type and document_type.strip() else None
 
     try:
-        result, csv_text = await process_document(
+        result, csv_text, units = await process_document_with_units(
             file_bytes=raw_bytes,
             filename=filename,
             client_name=clean_name,
@@ -120,7 +186,37 @@ async def _handle_extract(
         logger.exception("Extraction failed for %s", filename)
         raise HTTPException(status_code=500, detail=f"Extraction failed: {exc}") from exc
 
-    return result, csv_text
+    should_persist = (
+        bool(cfg.get("runs", {}).get("persist_api_extracts", True))
+        if persist is None
+        else persist
+    )
+    run_id = ""
+    file_id = ""
+    if should_persist:
+        runs_dir = _runs_dir()
+        run_id = create_run(
+            runs_dir,
+            source="api",
+            client_name=clean_name,
+            label=f"API · {filename}",
+            model=str(cfg.llm.model),
+            schema_hash=_schema_hash(),
+            workers=1,
+        )
+        entry = save_file_result(
+            runs_dir,
+            run_id,
+            filename=filename,
+            file_bytes=raw_bytes,
+            result=result,
+            csv_text=csv_text,
+            units=units,
+        )
+        file_id = entry["file_id"]
+        finalize_run(runs_dir, run_id, total_elapsed_sec=result.stats.elapsed_sec, workers=1)
+
+    return result, csv_text, run_id, file_id
 
 
 @app.get("/schema")
@@ -162,7 +258,9 @@ async def extract_document(
         description="Return raw CSV (default) or JSON envelope containing records + csv + stats",
     ),
 ):
-    result, csv_text = await _handle_extract(name=name, file=file, document_type=document_type)
+    result, csv_text, run_id, file_id = await _handle_extract(
+        name=name, file=file, document_type=document_type
+    )
     stats = result.stats
 
     headers = {
@@ -177,10 +275,15 @@ async def extract_document(
         "X-Table-Tiers": ",".join(f"{k}:{v}" for k, v in sorted(stats.table_tiers.items())),
         "X-Detected-Types": ",".join(result.detected_document_types),
     }
+    if run_id:
+        headers["X-Run-Id"] = run_id
+        headers["X-File-Id"] = file_id
 
     if output_format == "json":
         return JSONResponse(
             content={
+                "run_id": run_id or None,
+                "file_id": file_id or None,
                 "result": result.model_dump(),
                 "csv": csv_text,
             },
@@ -203,6 +306,297 @@ async def extract_document_json(
         file=file,
         document_type=document_type,
         output_format="json",
+    )
+
+
+# =============================================================================
+# Review & Labeling Workbench API (/api/runs/*)
+# =============================================================================
+
+@app.get("/api/meta")
+async def api_meta() -> dict:
+    """Return UI taxonomy metadata (valid doc types, label statuses, issue tags, schema keys)."""
+    schema = load_extraction_schema(cfg)
+    doc_types = list((schema.get("document_types") or {}).keys())
+    for dt in sorted(VALID_DOC_TYPES):
+        if dt not in doc_types:
+            doc_types.append(dt)
+    keys_by_type = {
+        dt: list((spec.get("keys") or {}).keys())
+        for dt, spec in (schema.get("document_types") or {}).items()
+        if isinstance(spec, dict)
+    }
+    return {
+        "document_types": doc_types,
+        "keys_by_type": keys_by_type,
+        "label_statuses": list(VALID_LABEL_STATUSES),
+        "issue_tags": list(DEFAULT_ISSUE_TAGS),
+        "model": str(cfg.llm.model),
+        "sla_timeout_sec": float(cfg.server.sla_timeout_sec),
+    }
+
+
+@app.get("/api/runs")
+async def api_list_runs() -> dict:
+    runs = await asyncio.to_thread(list_runs, _runs_dir())
+    return {"runs": runs}
+
+
+@app.get("/api/runs/{run_id}")
+async def api_get_run(run_id: str) -> dict:
+    try:
+        return await asyncio.to_thread(get_run, _runs_dir(), run_id)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+@app.delete("/api/runs/{run_id}")
+async def api_delete_run(run_id: str) -> dict:
+    try:
+        await asyncio.to_thread(delete_run, _runs_dir(), run_id)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+    return {"ok": True, "deleted_run_id": run_id}
+
+
+@app.post("/api/runs/upload")
+async def api_upload_run(
+    files: List[UploadFile] = File(..., description="One or more financial documents"),
+    name: str = Form(default="Client", description="Client or owner name"),
+    label: str = Form(default="", description="Optional custom label for this run"),
+    document_type: Optional[str] = Form(default=None, description="Optional document_type hint"),
+    run_id: Optional[str] = Form(default=None, description="Optional existing run_id to append files to"),
+) -> dict:
+    """Extract one or more uploaded files and save them into a persistent reviewable run."""
+    clean_name = (name or "").strip() or "Client"
+    doc_type_clean = document_type.strip() if document_type and document_type.strip() else None
+    if not files:
+        raise HTTPException(status_code=400, detail="At least one file is required.")
+
+    runs_dir = _runs_dir()
+    if run_id and run_id.strip():
+        target_run_id = run_id.strip()
+        try:
+            get_run(runs_dir, target_run_id)
+        except (ValueError, FileNotFoundError) as exc:
+            raise HTTPException(status_code=404, detail=str(exc)) from exc
+    else:
+        run_label = label.strip() or f"UI ({len(files)} file{'s' if len(files) != 1 else ''}) · {clean_name}"
+        target_run_id = create_run(
+            runs_dir,
+            source="ui",
+            client_name=clean_name,
+            label=run_label,
+            model=str(cfg.llm.model),
+            schema_hash=_schema_hash(),
+            workers=int(cfg.llm.max_concurrent_calls),
+        )
+
+    max_bytes = cfg.server.max_upload_mb * 1024 * 1024
+    t0 = time.monotonic()
+    entries = []
+    for upload in files:
+        filename = upload.filename or "uploaded_document"
+        raw_bytes = await upload.read()
+        if not raw_bytes:
+            entries.append(
+                save_file_result(
+                    runs_dir,
+                    target_run_id,
+                    filename=filename,
+                    file_bytes=b"",
+                    result=None,
+                    error="Uploaded file is empty.",
+                )
+            )
+            continue
+        if len(raw_bytes) > max_bytes:
+            entries.append(
+                save_file_result(
+                    runs_dir,
+                    target_run_id,
+                    filename=filename,
+                    file_bytes=None,
+                    result=None,
+                    error=f"File exceeds {cfg.server.max_upload_mb} MB limit.",
+                )
+            )
+            continue
+        try:
+            result, csv_text, units = await process_document_with_units(
+                file_bytes=raw_bytes,
+                filename=filename,
+                client_name=clean_name,
+                cfg=cfg,
+                document_type=doc_type_clean,
+                content_type=upload.content_type,
+                llm_semaphore=GLOBAL_LLM_SEMAPHORE,
+            )
+            entries.append(
+                save_file_result(
+                    runs_dir,
+                    target_run_id,
+                    filename=filename,
+                    file_bytes=raw_bytes,
+                    result=result,
+                    csv_text=csv_text,
+                    units=units,
+                )
+            )
+        except Exception as exc:
+            logger.exception("UI upload extraction failed for %s", filename)
+            entries.append(
+                save_file_result(
+                    runs_dir,
+                    target_run_id,
+                    filename=filename,
+                    file_bytes=raw_bytes,
+                    result=None,
+                    error=str(exc),
+                )
+            )
+
+    run_summary = finalize_run(
+        runs_dir,
+        target_run_id,
+        total_elapsed_sec=round(time.monotonic() - t0, 3),
+    )
+    return {"run_id": target_run_id, "run": run_summary, "uploaded": entries}
+
+
+@app.get("/api/runs/{run_id}/files/{file_id}")
+async def api_get_file_detail(run_id: str, file_id: str) -> dict:
+    try:
+        return await asyncio.to_thread(get_file_detail, _runs_dir(), run_id, file_id)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+@app.put("/api/runs/{run_id}/files/{file_id}/labels")
+async def api_save_file_labels(
+    run_id: str,
+    file_id: str,
+    payload: dict[str, Any] = Body(...),
+) -> dict:
+    try:
+        return await asyncio.to_thread(save_file_labels, _runs_dir(), run_id, file_id, payload)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+@app.get("/api/runs/{run_id}/files/{file_id}/source")
+async def api_get_file_source(run_id: str, file_id: str):
+    try:
+        source_path, filename = await asyncio.to_thread(get_source_file_path, _runs_dir(), run_id, file_id)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+    media_type, _ = mimetypes.guess_type(filename)
+    return FileResponse(
+        path=source_path,
+        media_type=media_type or "application/octet-stream",
+        headers={"Content-Disposition": f'inline; filename="{Path(filename).name}"'},
+    )
+
+
+@app.get("/api/runs/{run_id}/files/{file_id}/preview")
+async def api_get_file_preview(
+    run_id: str,
+    file_id: str,
+    page: int = Query(default=1, ge=1, description="1-based page index for PDF files"),
+):
+    try:
+        source_path, filename = await asyncio.to_thread(get_source_file_path, _runs_dir(), run_id, file_id)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+    ext = source_path.suffix.lower()
+    if ext == ".pdf":
+        try:
+            png_bytes = await asyncio.to_thread(render_pdf_page_png, source_path, page)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+        return Response(
+            content=png_bytes,
+            media_type="image/png",
+            headers={"Cache-Control": "private, max-age=3600"},
+        )
+
+    if ext in (".xlsx", ".xlsm"):
+        tables = await asyncio.to_thread(render_excel_preview, source_path)
+        return JSONResponse(content=tables)
+
+    try:
+        jpeg_bytes = await asyncio.to_thread(render_image_preview_jpeg, source_path, filename)
+    except Exception as exc:
+        raise HTTPException(status_code=500, detail=f"Preview render failed: {exc}") from exc
+    return Response(
+        content=jpeg_bytes,
+        media_type="image/jpeg",
+        headers={"Cache-Control": "private, max-age=3600"},
+    )
+
+
+@app.get("/api/runs/{run_id}/export/csv")
+async def api_export_run_csv(
+    run_id: str,
+    approved_only: bool = Query(default=False, description="Only include files labeled as approved"),
+):
+    try:
+        csv_text = await asyncio.to_thread(
+            export_run_csv,
+            _runs_dir(),
+            run_id,
+            columns=list(cfg.csv.columns),
+            approved_only=approved_only,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+    suffix = "approved" if approved_only else "all"
+    return Response(
+        content=csv_text,
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": f'attachment; filename="{run_id}_{suffix}.csv"'},
+    )
+
+
+@app.get("/api/runs/{run_id}/export/golden")
+async def api_export_run_golden(
+    run_id: str,
+    approved_only: bool = Query(default=False, description="Only include files labeled as approved"),
+):
+    try:
+        jsonl_text = await asyncio.to_thread(
+            export_golden_jsonl,
+            _runs_dir(),
+            run_id,
+            approved_only=approved_only,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+    suffix = "approved" if approved_only else "all"
+    return Response(
+        content=jsonl_text,
+        media_type="application/x-ndjson; charset=utf-8",
+        headers={"Content-Disposition": f'attachment; filename="{run_id}_golden_{suffix}.jsonl"'},
     )
 
 

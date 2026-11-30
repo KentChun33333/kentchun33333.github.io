@@ -14,6 +14,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import hashlib
 import json
 import logging
 import sys
@@ -21,9 +22,10 @@ import time
 from pathlib import Path
 from typing import List, Optional
 
-from solutions import load_config
+from solutions import load_config, load_extraction_schema
 from solutions.models import ExtractedRecord, deduplicate_and_number, records_to_csv
-from solutions.pipeline import EXCEL_EXTS, IMAGE_EXTS, PDF_EXTS, process_document
+from solutions.pipeline import EXCEL_EXTS, IMAGE_EXTS, PDF_EXTS, process_document_with_units
+from solutions.run_store import create_run, finalize_run, resolve_runs_dir, save_file_result
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
 logger = logging.getLogger("batch_run")
@@ -111,6 +113,19 @@ async def run_batch(
     cfg.llm.request_timeout_sec = cfg.batch.per_file_timeout_sec
 
     output_dir.mkdir(parents=True, exist_ok=True)
+    runs_dir = resolve_runs_dir(cfg)
+    schema_hash = hashlib.sha256(
+        json.dumps(load_extraction_schema(cfg), sort_keys=True).encode("utf-8")
+    ).hexdigest()[:12]
+    run_id = create_run(
+        runs_dir,
+        source="batch",
+        client_name=client_name,
+        label=f"Batch ({len(files)} files) · {client_name}",
+        model=str(cfg.llm.model),
+        schema_hash=schema_hash,
+        workers=workers,
+    )
 
     # Global Qwen3.8 concurrency cap across ALL files and ALL chunks
     global_qwen_sem = asyncio.Semaphore(workers)
@@ -124,9 +139,10 @@ async def run_batch(
     async def _process_one(path: Path) -> None:
         async with file_sem:
             logger.info("Start: %s", path.name)
+            raw_bytes: Optional[bytes] = None
             try:
                 raw_bytes = path.read_bytes()
-                result, csv_text = await process_document(
+                result, csv_text, units = await process_document_with_units(
                     file_bytes=raw_bytes,
                     filename=path.name,
                     client_name=client_name,
@@ -136,6 +152,15 @@ async def run_batch(
                 )
                 out_csv = output_dir / f"{path.stem}.csv"
                 out_csv.write_text(csv_text, encoding="utf-8")
+                save_file_result(
+                    runs_dir,
+                    run_id,
+                    filename=path.name,
+                    file_bytes=raw_bytes,
+                    result=result,
+                    csv_text=csv_text,
+                    units=units,
+                )
 
                 combined_records.extend(result.records)
                 st = result.stats
@@ -162,6 +187,14 @@ async def run_batch(
                 )
             except Exception as exc:
                 logger.exception("Failed: %s", path.name)
+                save_file_result(
+                    runs_dir,
+                    run_id,
+                    filename=path.name,
+                    file_bytes=raw_bytes,
+                    result=None,
+                    error=str(exc),
+                )
                 file_reports.append(
                     {
                         "file": path.name,
@@ -178,7 +211,11 @@ async def run_batch(
     combined_csv_path.write_text(records_to_csv(all_deduped, cfg.csv.columns), encoding="utf-8")
 
     total_elapsed = round(time.monotonic() - t_start, 3)
+    finalize_run(runs_dir, run_id, total_elapsed_sec=total_elapsed, workers=workers)
+    ui_url = f"http://{cfg.server.host}:{cfg.server.port}/ui?run={run_id}"
     summary = {
+        "run_id": run_id,
+        "ui_url": ui_url,
         "client_name": client_name,
         "workers": workers,
         "total_files": len(files),
@@ -192,12 +229,13 @@ async def run_batch(
     summary_path = output_dir / "batch_summary.json"
     summary_path.write_text(json.dumps(summary, indent=2, ensure_ascii=False), encoding="utf-8")
     logger.info(
-        "Batch complete: %d/%d succeeded, %d total rows in %.2fs -> %s",
+        "Batch complete: %d/%d succeeded, %d total rows in %.2fs -> %s (Review UI: %s)",
         summary["succeeded"],
         summary["total_files"],
         summary["total_records"],
         total_elapsed,
         combined_csv_path,
+        ui_url,
     )
     return summary
 

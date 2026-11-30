@@ -1,0 +1,1964 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Financial Plan — Extraction Review & Labeling</title>
+  <style>
+    :root {
+      --bg: #f5f6f5;
+      --surface: #ffffff;
+      --surface-soft: #f9fafb;
+      --border: #dce2e5;
+      --border-soft: #e9eef1;
+      --ink: #152636;
+      --muted: #627381;
+      --accent: #b72828;
+      --accent-soft: #fff1f1;
+      --accent-border: #ebc2c2;
+      --ok: #166534;
+      --ok-soft: #ecfdf3;
+      --ok-border: #bbf7d0;
+      --warn: #92400e;
+      --warn-soft: #fffbeb;
+      --warn-border: #fde68a;
+      --bad: #991b1b;
+      --bad-soft: #fef2f2;
+      --bad-border: #fecaca;
+      --blue: #1d4ed8;
+      --blue-soft: #eff6ff;
+      --blue-border: #bfdbfe;
+      --radius: 12px;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --sans: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+
+    * { box-sizing: border-box; }
+    html, body { height: 100%; margin: 0; }
+    body {
+      background: var(--bg);
+      color: var(--ink);
+      font-family: var(--sans);
+      font-size: 13px;
+      line-height: 1.45;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    /* ---------------- Top Bar ---------------- */
+    header {
+      height: 54px;
+      flex: 0 0 auto;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      padding: 0 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+    .brand-mark {
+      width: 26px;
+      height: 26px;
+      border-radius: 7px;
+      background: var(--accent);
+      color: #fff;
+      font-weight: 800;
+      font-size: 12px;
+      display: grid;
+      place-items: center;
+      flex-shrink: 0;
+      letter-spacing: -0.02em;
+    }
+    .brand-title {
+      font-weight: 750;
+      font-size: 13.5px;
+      white-space: nowrap;
+    }
+    .brand-sub {
+      color: var(--muted);
+      font-weight: 500;
+      font-size: 12px;
+      white-space: nowrap;
+    }
+    .run-picker {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      margin-left: 8px;
+    }
+    select, input[type="text"], input[type="search"], textarea {
+      font-family: var(--sans);
+      font-size: 12.5px;
+      color: var(--ink);
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 6px 10px;
+      outline: none;
+      transition: border-color .15s, box-shadow .15s;
+    }
+    select:focus, input:focus, textarea:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 3px rgba(183, 40, 40, .09);
+    }
+    .run-select {
+      min-width: 280px;
+      max-width: 380px;
+      font-weight: 600;
+    }
+
+    .top-actions {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 6px 11px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--ink);
+      font: 600 12px var(--sans);
+      cursor: pointer;
+      white-space: nowrap;
+      text-decoration: none;
+      transition: background .12s, border-color .12s, color .12s;
+    }
+    .btn:hover:not(:disabled) { background: var(--surface-soft); border-color: #bfc9d0; }
+    .btn:disabled { opacity: .45; cursor: not-allowed; }
+    .btn-primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+    }
+    .btn-primary:hover:not(:disabled) { background: #9f2020; border-color: #9f2020; }
+    .btn-sm { padding: 4px 8px; font-size: 11.5px; border-radius: 6px; }
+    .btn-ghost { border-color: transparent; background: transparent; color: var(--muted); }
+    .btn-ghost:hover:not(:disabled) { background: #eef2f5; color: var(--ink); border-color: transparent; }
+
+    .health-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 11.5px;
+      font-weight: 600;
+      color: var(--muted);
+      padding: 4px 9px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--surface-soft);
+    }
+    .dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #9ca3af;
+      display: inline-block;
+      flex-shrink: 0;
+    }
+    .dot.ok { background: #16a34a; }
+    .dot.warn { background: #d97706; }
+    .dot.bad { background: #dc2626; }
+
+    /* ---------------- 3-Pane Shell ---------------- */
+    .shell {
+      flex: 1 1 auto;
+      min-height: 0;
+      display: grid;
+      grid-template-columns: 276px minmax(360px, 44%) 1fr;
+      gap: 10px;
+      padding: 10px;
+    }
+    .pane {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+      overflow: hidden;
+    }
+    .pane-head {
+      flex: 0 0 auto;
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--border-soft);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      background: var(--surface);
+    }
+    .pane-title {
+      font-size: 11px;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: .08em;
+      color: var(--muted);
+    }
+
+    /* ---------------- Left Rail: File Queue ---------------- */
+    .progress-box {
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--border-soft);
+      background: var(--surface-soft);
+    }
+    .progress-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      font-size: 12px;
+      margin-bottom: 6px;
+    }
+    .progress-row strong { font-variant-numeric: tabular-nums; }
+    .progress-bar {
+      height: 5px;
+      border-radius: 99px;
+      background: #e3e8ec;
+      overflow: hidden;
+      margin-bottom: 8px;
+    }
+    .progress-bar > i {
+      display: block;
+      height: 100%;
+      background: var(--ok);
+      transition: width .25s ease;
+    }
+    .mini-stats {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 4px;
+      text-align: center;
+      font-size: 10.5px;
+      font-variant-numeric: tabular-nums;
+    }
+    .mini-stat {
+      background: var(--surface);
+      border: 1px solid var(--border-soft);
+      border-radius: 6px;
+      padding: 4px 2px;
+    }
+    .mini-stat b { display: block; font-size: 12.5px; }
+    .mini-stat.s-ok b { color: var(--ok); }
+    .mini-stat.s-warn b { color: var(--warn); }
+    .mini-stat.s-bad b { color: var(--bad); }
+    .mini-stat.s-pend b { color: var(--muted); }
+
+    .queue-filters {
+      display: flex;
+      gap: 4px;
+      padding: 8px 10px;
+      border-bottom: 1px solid var(--border-soft);
+    }
+    .qfilter {
+      flex: 1;
+      text-align: center;
+      padding: 4px 4px;
+      border-radius: 6px;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--muted);
+      font: 600 11px var(--sans);
+      cursor: pointer;
+    }
+    .qfilter:hover { background: #f1f4f6; color: var(--ink); }
+    .qfilter.active {
+      background: var(--accent-soft);
+      color: var(--accent);
+      border-color: var(--accent-border);
+    }
+
+    .file-list {
+      flex: 1 1 auto;
+      overflow-y: auto;
+      padding: 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .file-card {
+      border: 1px solid var(--border-soft);
+      border-radius: 9px;
+      padding: 9px 10px;
+      cursor: pointer;
+      background: var(--surface);
+      transition: border-color .12s, background .12s, box-shadow .12s;
+    }
+    .file-card:hover { border-color: #c5cfd6; background: #fbfcfd; }
+    .file-card.active {
+      border-color: var(--accent);
+      background: #fffafa;
+      box-shadow: 0 0 0 2px rgba(183, 40, 40, .08);
+    }
+    .file-card-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      margin-bottom: 5px;
+    }
+    .file-name {
+      font-weight: 650;
+      font-size: 12.2px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      min-width: 0;
+    }
+    .kind-badge {
+      font-size: 9.5px;
+      font-weight: 800;
+      text-transform: uppercase;
+      padding: 1px 5px;
+      border-radius: 4px;
+      background: #eef2f5;
+      color: #4b5d6b;
+      flex-shrink: 0;
+    }
+    .file-meta {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      font-size: 11px;
+      color: var(--muted);
+      font-variant-numeric: tabular-nums;
+    }
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 1px 6px;
+      border-radius: 99px;
+      font-size: 10.5px;
+      font-weight: 700;
+      border: 1px solid transparent;
+      text-transform: capitalize;
+    }
+    .status-pill.pending { background: #f3f5f7; color: #5b6d7b; border-color: #e2e8ec; }
+    .status-pill.approved { background: var(--ok-soft); color: var(--ok); border-color: var(--ok-border); }
+    .status-pill.needs_fix { background: var(--warn-soft); color: var(--warn); border-color: var(--warn-border); }
+    .status-pill.rejected { background: var(--bad-soft); color: var(--bad); border-color: var(--bad-border); }
+    .flag-chip {
+      font-size: 10px;
+      font-weight: 700;
+      color: var(--warn);
+      background: var(--warn-soft);
+      border: 1px solid var(--warn-border);
+      padding: 0px 5px;
+      border-radius: 4px;
+    }
+
+    /* ---------------- Center Pane: Source Preview ---------------- */
+    .preview-tabs {
+      display: inline-flex;
+      background: #eef2f5;
+      border-radius: 7px;
+      padding: 2px;
+      gap: 2px;
+    }
+    .preview-tab {
+      border: none;
+      background: transparent;
+      color: var(--muted);
+      font: 600 11.5px var(--sans);
+      padding: 4px 9px;
+      border-radius: 5px;
+      cursor: pointer;
+    }
+    .preview-tab.active {
+      background: var(--surface);
+      color: var(--ink);
+      box-shadow: 0 1px 2px rgba(0,0,0,.06);
+    }
+    .preview-controls {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+    }
+    .preview-body {
+      flex: 1 1 auto;
+      min-height: 0;
+      overflow: auto;
+      background: #eef1f3;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+    .preview-img-wrap {
+      background: #fff;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      box-shadow: 0 3px 14px rgba(15, 30, 45, .07);
+      overflow: hidden;
+      max-width: 100%;
+    }
+    .preview-img-wrap img {
+      display: block;
+      max-width: 100%;
+      height: auto;
+      transition: width .15s ease;
+    }
+    .preview-img-wrap.zoom-100 img { max-width: none; width: 780px; }
+    .preview-img-wrap.zoom-150 img { max-width: none; width: 1150px; }
+
+    .excel-wrap {
+      width: 100%;
+      background: #fff;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      max-height: 100%;
+    }
+    .sheet-tabs {
+      display: flex;
+      gap: 4px;
+      padding: 8px 10px;
+      background: var(--surface-soft);
+      border-bottom: 1px solid var(--border-soft);
+      overflow-x: auto;
+      flex-shrink: 0;
+    }
+    .sheet-tab {
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--muted);
+      font: 600 11.5px var(--sans);
+      padding: 4px 10px;
+      border-radius: 6px;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .sheet-tab.active {
+      background: var(--accent-soft);
+      color: var(--accent);
+      border-color: var(--accent-border);
+    }
+    .excel-scroll { overflow: auto; flex: 1; }
+    .excel-table {
+      border-collapse: collapse;
+      width: 100%;
+      font-size: 11.5px;
+      font-variant-numeric: tabular-nums;
+    }
+    .excel-table td {
+      border: 1px solid #e7ecef;
+      padding: 5px 8px;
+      white-space: nowrap;
+      max-width: 260px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .excel-table tr:first-child td {
+      background: #f4f7f9;
+      font-weight: 700;
+      position: sticky;
+      top: 0;
+    }
+
+    .raw-text-box {
+      width: 100%;
+      background: #fff;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 14px;
+      font-family: var(--mono);
+      font-size: 11.5px;
+      line-height: 1.55;
+      white-space: pre-wrap;
+      word-break: break-word;
+      color: var(--ink);
+    }
+
+    .page-strip {
+      flex: 0 0 auto;
+      border-top: 1px solid var(--border-soft);
+      background: var(--surface);
+      padding: 7px 10px;
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      overflow-x: auto;
+    }
+    .page-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 3px 8px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--muted);
+      font: 600 11px var(--sans);
+      font-variant-numeric: tabular-nums;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .page-chip.selected { border-color: #b7e4c7; color: #166534; background: #f3fcf6; }
+    .page-chip.active { border-color: var(--accent); background: var(--accent); color: #fff; }
+    .page-chip.active .dot { background: #fff !important; }
+
+    /* ---------------- Right Pane: Labeling & Records ---------------- */
+    .review-scroll {
+      flex: 1 1 auto;
+      min-height: 0;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+    }
+    .verdict-card {
+      padding: 12px 14px;
+      border-bottom: 1px solid var(--border-soft);
+      background: var(--surface-soft);
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .verdict-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .verdict-btns {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .vbtn {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 6px 12px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--ink);
+      font: 650 12px var(--sans);
+      cursor: pointer;
+      transition: all .12s;
+    }
+    .vbtn kbd {
+      font-family: var(--mono);
+      font-size: 10px;
+      padding: 1px 4px;
+      border-radius: 4px;
+      background: #eef2f5;
+      color: var(--muted);
+      border: 1px solid #d7dfe5;
+    }
+    .vbtn.v-approve:hover, .vbtn.v-approve.active {
+      background: var(--ok-soft); border-color: #4ade80; color: var(--ok);
+    }
+    .vbtn.v-fix:hover, .vbtn.v-fix.active {
+      background: var(--warn-soft); border-color: #fbbf24; color: var(--warn);
+    }
+    .vbtn.v-reject:hover, .vbtn.v-reject.active {
+      background: var(--bad-soft); border-color: #f87171; color: var(--bad);
+    }
+    .save-state {
+      font-size: 11.5px;
+      color: var(--muted);
+      font-weight: 600;
+    }
+    .save-state.saved { color: var(--ok); }
+    .save-state.saving { color: var(--blue); }
+
+    .chip-row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .chip-label {
+      font-size: 10.5px;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: .06em;
+      color: var(--muted);
+      min-width: 72px;
+    }
+    .chip {
+      padding: 2px 8px;
+      border-radius: 99px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      color: var(--muted);
+      font: 600 11px var(--sans);
+      cursor: pointer;
+      transition: all .1s;
+    }
+    .chip:hover { border-color: #b7c4cd; color: var(--ink); }
+    .chip.active-type {
+      background: var(--blue-soft);
+      border-color: var(--blue-border);
+      color: var(--blue);
+    }
+    .chip.active-tag {
+      background: var(--warn-soft);
+      border-color: var(--warn-border);
+      color: var(--warn);
+    }
+    .note-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .note-row input { flex: 1; }
+
+    /* Verifier Banner */
+    .verify-banner {
+      padding: 9px 14px;
+      border-bottom: 1px solid var(--border-soft);
+      background: #fcfdfd;
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+    }
+    .check-line {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 11.8px;
+      font-variant-numeric: tabular-nums;
+    }
+    .check-pill {
+      font-size: 10px;
+      font-weight: 800;
+      padding: 1px 6px;
+      border-radius: 4px;
+      text-transform: uppercase;
+      flex-shrink: 0;
+    }
+    .check-pill.pass { background: var(--ok-soft); color: var(--ok); }
+    .check-pill.mismatch { background: var(--bad-soft); color: var(--bad); }
+
+    /* Records Section */
+    .records-bar {
+      padding: 9px 14px;
+      border-bottom: 1px solid var(--border-soft);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+      background: var(--surface);
+      position: sticky;
+      top: 0;
+      z-index: 4;
+    }
+    .records-bar-left {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .records-search { width: 190px; padding: 4px 9px; font-size: 12px; }
+
+    .rec-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12px;
+    }
+    .rec-table th {
+      text-align: left;
+      padding: 7px 10px;
+      font-size: 10.5px;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: .06em;
+      color: var(--muted);
+      background: var(--surface-soft);
+      border-bottom: 1px solid var(--border);
+      white-space: nowrap;
+    }
+    .rec-table td {
+      padding: 7px 10px;
+      border-bottom: 1px solid var(--border-soft);
+      vertical-align: middle;
+    }
+    .rec-table tr:hover td { background: #fafcfd; }
+    .rec-table tr.row-ungrounded td { background: #fffdf5; }
+    .rec-table tr.row-edited td { background: #f5f9ff; }
+    .rec-table tr.row-added td { background: #f3fcf6; }
+    .rec-table tr.row-deleted td {
+      opacity: .52;
+      text-decoration: line-through;
+      background: #fdf6f6;
+    }
+
+    .val-cell {
+      font-family: var(--mono);
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+    .key-cell { font-family: var(--mono); font-size: 11.3px; color: #2b4459; }
+    .page-jump {
+      display: inline-block;
+      padding: 1px 6px;
+      border-radius: 5px;
+      background: #eef2f5;
+      color: var(--ink);
+      font: 650 10.8px var(--mono);
+      cursor: pointer;
+      border: 1px solid transparent;
+    }
+    .page-jump:hover { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
+
+    .conf-badge {
+      display: inline-block;
+      font-family: var(--mono);
+      font-size: 10.8px;
+      font-weight: 700;
+      padding: 1px 5px;
+      border-radius: 5px;
+      font-variant-numeric: tabular-nums;
+    }
+    .conf-hi { background: var(--ok-soft); color: var(--ok); }
+    .conf-mid { background: var(--blue-soft); color: var(--blue); }
+    .conf-low { background: var(--warn-soft); color: var(--warn); border: 1px solid var(--warn-border); }
+
+    .state-tag {
+      font-size: 9.5px;
+      font-weight: 800;
+      text-transform: uppercase;
+      padding: 1px 4px;
+      border-radius: 4px;
+      margin-left: 4px;
+    }
+    .state-tag.edited { background: var(--blue-soft); color: var(--blue); }
+    .state-tag.added { background: var(--ok-soft); color: var(--ok); }
+    .state-tag.deleted { background: var(--bad-soft); color: var(--bad); }
+
+    .row-actions {
+      display: flex;
+      gap: 4px;
+      white-space: nowrap;
+    }
+    .inline-edit-input {
+      width: 100%;
+      padding: 3px 6px;
+      font-size: 11.8px;
+      border-radius: 5px;
+    }
+
+    /* Empty state */
+    .empty {
+      margin: auto;
+      text-align: center;
+      max-width: 360px;
+      padding: 28px 18px;
+      color: var(--muted);
+    }
+    .empty h3 { margin: 0 0 6px; color: var(--ink); font-size: 15px; }
+    .empty p { margin: 0 0 14px; font-size: 12.5px; }
+
+    /* ---------------- Upload Modal ---------------- */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(21, 38, 54, .42);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 50;
+      padding: 16px;
+    }
+    .modal-backdrop.open { display: flex; }
+    .modal {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      width: 100%;
+      max-width: 500px;
+      box-shadow: 0 18px 44px rgba(15, 23, 42, .22);
+      overflow: hidden;
+    }
+    .modal-head {
+      padding: 14px 16px;
+      border-bottom: 1px solid var(--border-soft);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-weight: 750;
+      font-size: 14px;
+    }
+    .modal-body {
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+    .field { display: flex; flex-direction: column; gap: 4px; }
+    .field label { font-size: 11.5px; font-weight: 700; color: var(--muted); }
+    .dropzone {
+      border: 1.5px dashed #b9c5ce;
+      border-radius: 10px;
+      padding: 22px 14px;
+      text-align: center;
+      background: var(--surface-soft);
+      cursor: pointer;
+      transition: border-color .15s, background .15s;
+    }
+    .dropzone:hover, .dropzone.drag {
+      border-color: var(--accent);
+      background: var(--accent-soft);
+    }
+    .dropzone strong { display: block; margin-bottom: 3px; }
+    .dropzone small { color: var(--muted); font-size: 11.5px; }
+    .upload-list {
+      font-size: 11.8px;
+      color: var(--ink);
+      max-height: 110px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+    }
+    .modal-foot {
+      padding: 12px 16px;
+      border-top: 1px solid var(--border-soft);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      background: var(--surface-soft);
+    }
+
+    @media (max-width: 1180px) {
+      .shell { grid-template-columns: 240px 1fr; }
+      #previewPane { display: none; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <div class="brand-mark">FP</div>
+      <div>
+        <div class="brand-title">Financial Plan Review</div>
+        <div class="brand-sub">Local Qwen3.8 + PaddleOCR</div>
+      </div>
+      <div class="run-picker">
+        <select id="runSelect" class="run-select" aria-label="Select run"></select>
+        <button class="btn btn-ghost btn-sm" id="deleteRunBtn" title="Delete current run">Delete</button>
+      </div>
+    </div>
+
+    <div class="top-actions">
+      <span class="health-pill" id="healthPill" title="Checking local engines...">
+        <i class="dot"></i><span>Checking...</span>
+      </span>
+      <button class="btn btn-sm" id="exportCsvAllBtn" disabled>CSV (All)</button>
+      <button class="btn btn-sm" id="exportCsvOkBtn" disabled>CSV (Approved)</button>
+      <button class="btn btn-sm" id="exportGoldenBtn" disabled>Golden JSONL</button>
+      <button class="btn btn-primary" id="openUploadBtn">+ Upload &amp; Run</button>
+    </div>
+  </header>
+
+  <main class="shell">
+    <!-- Left Rail: File Queue -->
+    <section class="pane" id="queuePane">
+      <div class="pane-head">
+        <span class="pane-title">Run Files</span>
+        <span id="runMetaSmall" style="font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums;"></span>
+      </div>
+      <div class="progress-box">
+        <div class="progress-row">
+          <span>Review progress</span>
+          <strong id="progressText">0 / 0</strong>
+        </div>
+        <div class="progress-bar"><i id="progressBar" style="width:0%"></i></div>
+        <div class="mini-stats">
+          <div class="mini-stat s-ok"><b id="cntApproved">0</b>Approved</div>
+          <div class="mini-stat s-warn"><b id="cntFix">0</b>Fix</div>
+          <div class="mini-stat s-bad"><b id="cntReject">0</b>Reject</div>
+          <div class="mini-stat s-pend"><b id="cntPending">0</b>Pending</div>
+        </div>
+      </div>
+      <div class="queue-filters" id="queueFilters">
+        <button class="qfilter active" data-filter="all">All</button>
+        <button class="qfilter" data-filter="pending">Pending</button>
+        <button class="qfilter" data-filter="flagged">Flagged</button>
+        <button class="qfilter" data-filter="approved">Approved</button>
+      </div>
+      <div class="file-list" id="fileList">
+        <div class="empty">
+          <h3>No runs yet</h3>
+          <p>Click <b>+ Upload &amp; Run</b> above or run <code>batch_run.py</code> to inspect and label files here.</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- Center Pane: Document Preview -->
+    <section class="pane" id="previewPane">
+      <div class="pane-head">
+        <div class="preview-tabs">
+          <button class="preview-tab active" data-mode="visual" id="tabVisual">Document</button>
+          <button class="preview-tab" data-mode="text" id="tabText">OCR / Text</button>
+        </div>
+        <div class="preview-controls" id="previewControls"></div>
+      </div>
+      <div class="preview-body" id="previewBody">
+        <div class="empty">
+          <h3>Source preview</h3>
+          <p>Select a file from the left queue to view pages, images, or Excel tables side-by-side.</p>
+        </div>
+      </div>
+      <div class="page-strip" id="pageStrip" style="display:none"></div>
+    </section>
+
+    <!-- Right Pane: Labeling & Extracted Records -->
+    <section class="pane" id="reviewPane">
+      <div class="pane-head">
+        <span class="pane-title" id="reviewFileTitle">Extraction &amp; Labeling</span>
+        <span class="save-state" id="saveState"></span>
+      </div>
+      <div class="review-scroll" id="reviewScroll">
+        <div class="empty">
+          <h3>Ready to review</h3>
+          <p>Approve, flag, or edit extracted financial metrics. Shortcuts: <b>A</b> Approve · <b>F</b> Needs Fix · <b>R</b> Reject · <b>J/K</b> Next/Prev file.</p>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Upload & Run Modal -->
+  <div class="modal-backdrop" id="uploadModal">
+    <div class="modal">
+      <div class="modal-head">
+        <span>Upload &amp; Extract Financial Documents</span>
+        <button class="btn btn-ghost btn-sm" id="closeUploadBtn">Close</button>
+      </div>
+      <div class="modal-body">
+        <div class="dropzone" id="dropzone">
+          <strong>Drop PDF, Excel (.xlsx), Image, HEIC, or WebM files here</strong>
+          <small>or click to browse — runs locally on Qwen3.8 + PaddleOCR</small>
+          <input type="file" id="fileInput" multiple style="display:none"
+                 accept=".pdf,.xlsx,.xlsm,.png,.jpg,.jpeg,.webp,.heic,.heif,.webm,.tif,.tiff,.bmp,.gif,.avif" />
+        </div>
+        <div class="upload-list" id="uploadFileList"></div>
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;">
+          <div class="field">
+            <label for="uploadClientName">Client Name</label>
+            <input type="text" id="uploadClientName" value="Client" placeholder="e.g. Kent Chiu" />
+          </div>
+          <div class="field">
+            <label for="uploadDocType">Document Type Hint (optional)</label>
+            <select id="uploadDocType">
+              <option value="">Auto-detect per row</option>
+              <option value="investment">investment</option>
+              <option value="funding">funding</option>
+              <option value="bank_statement">bank_statement</option>
+              <option value="insurance">insurance</option>
+              <option value="liability">liability</option>
+              <option value="income_tax">income_tax</option>
+              <option value="real_estate">real_estate</option>
+              <option value="mixed">mixed</option>
+            </select>
+          </div>
+        </div>
+        <div class="field">
+          <label for="uploadLabel">Run Label (optional)</label>
+          <input type="text" id="uploadLabel" placeholder="e.g. Q4 2026 Wealth Review" />
+        </div>
+        <label style="display:flex;align-items:center;gap:6px;font-size:12px;color:var(--muted);cursor:pointer;">
+          <input type="checkbox" id="appendToRunChk" />
+          <span>Append to currently selected run instead of creating a new run</span>
+        </label>
+        <div id="uploadError" style="color:var(--bad);font-size:12px;display:none;"></div>
+      </div>
+      <div class="modal-foot">
+        <span id="uploadStatus" style="font-size:12px;color:var(--muted);"></span>
+        <div style="display:flex;gap:8px;">
+          <button class="btn" id="cancelUploadBtn">Cancel</button>
+          <button class="btn btn-primary" id="startUploadBtn" disabled>Run Extraction</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+<script>
+(() => {
+  "use strict";
+
+  const state = {
+    meta: { document_types: [], issue_tags: [], keys_by_type: {} },
+    runs: [],
+    currentRunId: null,
+    currentRun: null,
+    currentFileId: null,
+    fileDetail: null,
+    queueFilter: "all",
+    previewMode: "visual", // visual | text
+    currentPage: 1,
+    zoom: "fit",           // fit | 100 | 150
+    excelData: null,
+    excelSheetIdx: 0,
+    recordSearch: "",
+    lowConfOnly: false,
+    editingRecordId: null,
+    addingRow: false,
+    saveTimer: null,
+    selectedUploadFiles: [],
+  };
+
+  const $ = (id) => document.getElementById(id);
+
+  function esc(v) {
+    return String(v ?? "")
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+  }
+
+  async function api(url, opts = {}) {
+    const res = await fetch(url, opts);
+    if (!res.ok) {
+      let msg = `HTTP ${res.status}`;
+      try {
+        const j = await res.json();
+        msg = j.detail || j.error || msg;
+      } catch (_) {}
+      throw new Error(msg);
+    }
+    return res.json();
+  }
+
+  // ---------------- Health & Bootstrap ----------------
+  async function loadHealth() {
+    const pill = $("healthPill");
+    try {
+      const h = await api("/health");
+      const qOk = h.dependencies?.qwen3_8?.ok;
+      const oOk = h.dependencies?.paddle_ocr?.ok;
+      const dot = pill.querySelector(".dot");
+      const txt = pill.querySelector("span");
+      if (qOk && oOk) {
+        dot.className = "dot ok";
+        txt.textContent = "Qwen3.8 + OCR ready";
+      } else if (qOk || oOk) {
+        dot.className = "dot warn";
+        txt.textContent = qOk ? "Qwen ready · OCR off" : "OCR ready · Qwen off";
+      } else {
+        dot.className = "dot bad";
+        txt.textContent = "Local engines offline";
+      }
+      pill.title = `Qwen3.8: ${qOk ? "OK" : "OFF"} | PaddleOCR: ${oOk ? "OK" : "OFF"}`;
+    } catch (_) {
+      pill.querySelector(".dot").className = "dot bad";
+      pill.querySelector("span").textContent = "API unreachable";
+    }
+  }
+
+  async function init() {
+    loadHealth();
+    try {
+      state.meta = await api("/api/meta");
+    } catch (_) {}
+    await loadRuns();
+  }
+
+  async function loadRuns(preferRunId = null) {
+    const data = await api("/api/runs");
+    state.runs = data.runs || [];
+    const params = new URLSearchParams(window.location.search);
+    const urlRun = params.get("run");
+
+    renderRunSelect();
+    const target =
+      preferRunId ||
+      (urlRun && state.runs.some((r) => r.run_id === urlRun) ? urlRun : null) ||
+      (state.currentRunId && state.runs.some((r) => r.run_id === state.currentRunId) ? state.currentRunId : null) ||
+      (state.runs[0]?.run_id || null);
+
+    if (target) {
+      await selectRun(target);
+    } else {
+      state.currentRunId = null;
+      state.currentRun = null;
+      state.currentFileId = null;
+      state.fileDetail = null;
+      renderQueue();
+      renderPreview();
+      renderReview();
+      updateExportButtons();
+    }
+  }
+
+  function renderRunSelect() {
+    const sel = $("runSelect");
+    if (!state.runs.length) {
+      sel.innerHTML = `<option value="">No runs yet</option>`;
+      sel.disabled = true;
+      $("deleteRunBtn").disabled = true;
+      return;
+    }
+    sel.disabled = false;
+    $("deleteRunBtn").disabled = false;
+    sel.innerHTML = state.runs
+      .map((r) => {
+        const rev = r.reviewed_count || 0;
+        const tot = r.file_count || 0;
+        const label = `${r.label || r.run_id} (${rev}/${tot} labeled)`;
+        return `<option value="${esc(r.run_id)}" ${r.run_id === state.currentRunId ? "selected" : ""}>${esc(label)}</option>`;
+      })
+      .join("");
+  }
+
+  function updateExportButtons() {
+    const hasRun = Boolean(state.currentRunId && state.currentRun?.files?.length);
+    $("exportCsvAllBtn").disabled = !hasRun;
+    $("exportCsvOkBtn").disabled = !hasRun;
+    $("exportGoldenBtn").disabled = !hasRun;
+  }
+
+  async function selectRun(runId, preferFileId = null) {
+    state.currentRunId = runId;
+    const url = new URL(window.location.href);
+    url.searchParams.set("run", runId);
+    window.history.replaceState({}, "", url);
+
+    state.currentRun = await api(`/api/runs/${encodeURIComponent(runId)}`);
+    renderRunSelect();
+    updateExportButtons();
+    renderQueue();
+
+    const files = state.currentRun.files || [];
+    const targetFile =
+      (preferFileId && files.some((f) => f.file_id === preferFileId) ? preferFileId : null) ||
+      (state.currentFileId && files.some((f) => f.file_id === state.currentFileId) ? state.currentFileId : null) ||
+      (files[0]?.file_id || null);
+
+    if (targetFile) {
+      await selectFile(targetFile);
+    } else {
+      state.currentFileId = null;
+      state.fileDetail = null;
+      renderPreview();
+      renderReview();
+    }
+  }
+
+  function filteredFiles() {
+    const files = state.currentRun?.files || [];
+    if (state.queueFilter === "pending") return files.filter((f) => (f.label_status || "pending") === "pending");
+    if (state.queueFilter === "approved") return files.filter((f) => f.label_status === "approved");
+    if (state.queueFilter === "flagged") {
+      return files.filter(
+        (f) =>
+          f.label_status === "needs_fix" ||
+          f.label_status === "rejected" ||
+          (f.ungrounded_count || 0) > 0 ||
+          (f.mismatch_count || 0) > 0 ||
+          f.extract_status === "error"
+      );
+    }
+    return files;
+  }
+
+  function renderQueue() {
+    const run = state.currentRun;
+    const list = $("fileList");
+    if (!run) {
+      $("runMetaSmall").textContent = "";
+      $("progressText").textContent = "0 / 0";
+      $("progressBar").style.width = "0%";
+      $("cntApproved").textContent = "0";
+      $("cntFix").textContent = "0";
+      $("cntReject").textContent = "0";
+      $("cntPending").textContent = "0";
+      list.innerHTML = `<div class="empty"><h3>No runs yet</h3><p>Click <b>+ Upload &amp; Run</b> above or run <code>batch_run.py</code> to inspect and label files here.</p></div>`;
+      return;
+    }
+
+    const total = run.file_count || 0;
+    const reviewed = run.reviewed_count || 0;
+    const pct = total ? Math.round((reviewed / total) * 100) : 0;
+    $("runMetaSmall").textContent = `${run.total_records || 0} rows · ${run.total_elapsed_sec || 0}s`;
+    $("progressText").textContent = `${reviewed} / ${total} (${pct}%)`;
+    $("progressBar").style.width = `${pct}%`;
+    const c = run.label_counts || {};
+    $("cntApproved").textContent = c.approved || 0;
+    $("cntFix").textContent = c.needs_fix || 0;
+    $("cntReject").textContent = c.rejected || 0;
+    $("cntPending").textContent = c.pending || 0;
+
+    const files = filteredFiles();
+    if (!files.length) {
+      list.innerHTML = `<div class="empty"><p>No files match this filter.</p></div>`;
+      return;
+    }
+
+    list.innerHTML = files
+      .map((f) => {
+        const active = f.file_id === state.currentFileId ? "active" : "";
+        const st = f.label_status || "pending";
+        const kind = (f.file_kind || "doc").slice(0, 4);
+        const flags = (f.ungrounded_count || 0) + (f.mismatch_count || 0);
+        const errChip = f.extract_status === "error" ? `<span class="flag-chip" style="color:var(--bad);background:var(--bad-soft);border-color:var(--bad-border);">ERR</span>` : "";
+        const flagChip = flags > 0 ? `<span class="flag-chip" title="Ungrounded rows or math checks">${flags} flag${flags > 1 ? "s" : ""}</span>` : "";
+        const editNote = (f.edits_count || 0) > 0 ? ` · ${f.edits_count} edit${f.edits_count > 1 ? "s" : ""}` : "";
+        return `
+          <div class="file-card ${active}" data-file-id="${esc(f.file_id)}">
+            <div class="file-card-top">
+              <span class="file-name" title="${esc(f.filename)}">${esc(f.filename)}</span>
+              <span class="kind-badge">${esc(kind)}</span>
+            </div>
+            <div class="file-meta">
+              <span class="status-pill ${esc(st)}">${esc(st.replace("_", " "))}</span>
+              <span>${f.records_count || 0} rows · ${(f.elapsed_sec || 0).toFixed(1)}s${esc(editNote)}</span>
+            </div>
+            ${errChip || flagChip ? `<div style="margin-top:5px;display:flex;gap:4px;">${errChip}${flagChip}</div>` : ""}
+          </div>
+        `;
+      })
+      .join("");
+
+    list.querySelectorAll(".file-card").forEach((el) => {
+      el.addEventListener("click", () => selectFile(el.dataset.fileId));
+    });
+  }
+
+  async function selectFile(fileId) {
+    state.currentFileId = fileId;
+    state.editingRecordId = null;
+    state.addingRow = false;
+    state.excelData = null;
+    state.excelSheetIdx = 0;
+    state.recordSearch = "";
+    state.lowConfOnly = false;
+    renderQueue();
+
+    state.fileDetail = await api(
+      `/api/runs/${encodeURIComponent(state.currentRunId)}/files/${encodeURIComponent(fileId)}`
+    );
+
+    const preview = state.fileDetail.preview || {};
+    if (preview.kind === "pdf") {
+      const firstSelected = (preview.pages || []).find((p) => p.selected);
+      state.currentPage = firstSelected ? firstSelected.page_number : 1;
+    } else {
+      state.currentPage = 1;
+    }
+
+    await renderPreview();
+    renderReview();
+  }
+
+  // ---------------- Center Pane: Source Preview ----------------
+  async function renderPreview() {
+    const body = $("previewBody");
+    const ctrls = $("previewControls");
+    const strip = $("pageStrip");
+    const d = state.fileDetail;
+
+    if (!d) {
+      ctrls.innerHTML = "";
+      strip.style.display = "none";
+      body.innerHTML = `<div class="empty"><h3>Source preview</h3><p>Select a file from the left queue to view pages, images, or Excel tables side-by-side.</p></div>`;
+      return;
+    }
+
+    $("tabVisual").classList.toggle("active", state.previewMode === "visual");
+    $("tabText").classList.toggle("active", state.previewMode === "text");
+
+    const preview = d.preview || {};
+    const runId = encodeURIComponent(state.currentRunId);
+    const fileId = encodeURIComponent(d.file_id);
+    const rawUrl = `/api/runs/${runId}/files/${fileId}/source`;
+
+    if (state.previewMode === "text") {
+      strip.style.display = "none";
+      ctrls.innerHTML = `<a class="btn btn-sm" href="${rawUrl}" target="_blank" rel="noopener">Open Raw</a>`;
+      const units = d.units || [];
+      if (!units.length) {
+        body.innerHTML = `<div class="empty"><p>No extracted OCR/text units captured for this file.</p></div>`;
+        return;
+      }
+      body.innerHTML = units
+        .map((u) => {
+          const meta = [
+            u.section_or_sheet || `Page ${u.page_number || "?"}`,
+            u.ocr_used ? "PaddleOCR" : "Native text",
+            u.parse_tier ? `tier: ${u.parse_tier}` : "",
+            u.signal_score ? `score: ${u.signal_score}` : "",
+          ].filter(Boolean).join(" · ");
+          return `
+            <div style="width:100%;margin-bottom:10px;">
+              <div style="font-size:11px;font-weight:700;color:var(--muted);margin-bottom:4px;">${esc(meta)}</div>
+              <div class="raw-text-box">${esc(u.text || "(empty)")}</div>
+            </div>
+          `;
+        })
+        .join("");
+      return;
+    }
+
+    if (preview.kind === "pdf") {
+      const total = preview.total_pages || 1;
+      const p = Math.min(Math.max(1, state.currentPage), total);
+      state.currentPage = p;
+      ctrls.innerHTML = `
+        <button class="btn btn-sm" id="prevPageBtn" ${p <= 1 ? "disabled" : ""}>←</button>
+        <span style="font-size:11.5px;font-weight:700;font-variant-numeric:tabular-nums;">p.${p} / ${total}</span>
+        <button class="btn btn-sm" id="nextPageBtn" ${p >= total ? "disabled" : ""}>→</button>
+        <button class="btn btn-sm" id="zoomBtn">${state.zoom === "fit" ? "Fit" : state.zoom + "%"}</button>
+        <a class="btn btn-sm" href="${rawUrl}" target="_blank" rel="noopener">PDF</a>
+      `;
+      $("prevPageBtn").onclick = () => { state.currentPage = Math.max(1, p - 1); renderPreview(); };
+      $("nextPageBtn").onclick = () => { state.currentPage = Math.min(total, p + 1); renderPreview(); };
+      $("zoomBtn").onclick = cycleZoom;
+
+      const imgUrl = `/api/runs/${runId}/files/${fileId}/preview?page=${p}`;
+      const zoomCls = state.zoom === "100" ? "zoom-100" : state.zoom === "150" ? "zoom-150" : "";
+      body.innerHTML = `<div class="preview-img-wrap ${zoomCls}"><img src="${imgUrl}" alt="Page ${p}" /></div>`;
+
+      // Page triage strip
+      const pages = preview.pages || [];
+      if (pages.length > 1) {
+        strip.style.display = "flex";
+        strip.innerHTML = pages
+          .map((pg) => {
+            const cls = [
+              "page-chip",
+              pg.selected ? "selected" : "",
+              pg.page_number === p ? "active" : "",
+            ].filter(Boolean).join(" ");
+            const tip = pg.selected
+              ? `Selected by pipeline (score ${pg.signal_score}${pg.ocr_used ? ", OCR" : ""})`
+              : "Skipped by large-PDF triage";
+            return `
+              <button class="${cls}" data-page="${pg.page_number}" title="${esc(tip)}">
+                <i class="dot ${pg.selected ? "ok" : ""}" style="width:6px;height:6px;"></i>
+                p.${pg.page_number}
+              </button>
+            `;
+          })
+          .join("");
+        strip.querySelectorAll(".page-chip").forEach((btn) => {
+          btn.onclick = () => {
+            state.currentPage = Number(btn.dataset.page);
+            renderPreview();
+          };
+        });
+      } else {
+        strip.style.display = "none";
+      }
+      return;
+    }
+
+    if (preview.kind === "image") {
+      strip.style.display = "none";
+      ctrls.innerHTML = `
+        <button class="btn btn-sm" id="zoomBtn">${state.zoom === "fit" ? "Fit" : state.zoom + "%"}</button>
+        <a class="btn btn-sm" href="${rawUrl}" target="_blank" rel="noopener">Raw</a>
+      `;
+      $("zoomBtn").onclick = cycleZoom;
+      const imgUrl = `/api/runs/${runId}/files/${fileId}/preview`;
+      const zoomCls = state.zoom === "100" ? "zoom-100" : state.zoom === "150" ? "zoom-150" : "";
+      body.innerHTML = `<div class="preview-img-wrap ${zoomCls}"><img src="${imgUrl}" alt="${esc(d.filename)}" /></div>`;
+      return;
+    }
+
+    if (preview.kind === "excel") {
+      strip.style.display = "none";
+      ctrls.innerHTML = `<a class="btn btn-sm" href="${rawUrl}" target="_blank" rel="noopener">Download .xlsx</a>`;
+      if (!state.excelData) {
+        body.innerHTML = `<div class="empty"><p>Loading spreadsheet preview...</p></div>`;
+        try {
+          state.excelData = await api(`/api/runs/${runId}/files/${fileId}/preview`);
+        } catch (err) {
+          body.innerHTML = `<div class="empty"><p>Spreadsheet preview unavailable: ${esc(err.message)}</p></div>`;
+          return;
+        }
+      }
+      const sheets = state.excelData.sheets || [];
+      if (!sheets.length) {
+        body.innerHTML = `<div class="empty"><p>Empty workbook.</p></div>`;
+        return;
+      }
+      const idx = Math.min(state.excelSheetIdx, sheets.length - 1);
+      const sheet = sheets[idx];
+      const tabsHtml = sheets
+        .map((s, i) => `<button class="sheet-tab ${i === idx ? "active" : ""}" data-idx="${i}">${esc(s.name)} (${s.row_count})</button>`)
+        .join("");
+      const rowsHtml = (sheet.rows || [])
+        .map((row) => `<tr>${row.map((c) => `<td title="${esc(c)}">${esc(c)}</td>`).join("")}</tr>`)
+        .join("");
+      body.innerHTML = `
+        <div class="excel-wrap">
+          <div class="sheet-tabs">${tabsHtml}</div>
+          <div class="excel-scroll"><table class="excel-table"><tbody>${rowsHtml}</tbody></table></div>
+        </div>
+      `;
+      body.querySelectorAll(".sheet-tab").forEach((btn) => {
+        btn.onclick = () => {
+          state.excelSheetIdx = Number(btn.dataset.idx);
+          renderPreview();
+        };
+      });
+      return;
+    }
+
+    strip.style.display = "none";
+    ctrls.innerHTML = preview.has_source ? `<a class="btn btn-sm" href="${rawUrl}" target="_blank" rel="noopener">Download</a>` : "";
+    body.innerHTML = `<div class="empty"><p>No inline preview for this file format.</p></div>`;
+  }
+
+  function cycleZoom() {
+    state.zoom = state.zoom === "fit" ? "100" : state.zoom === "100" ? "150" : "fit";
+    renderPreview();
+  }
+
+  // ---------------- Right Pane: Labeling & Records ----------------
+  function setSaveState(text, cls = "") {
+    const el = $("saveState");
+    el.textContent = text;
+    el.className = "save-state " + cls;
+  }
+
+  function queueLabelSave(immediate = false) {
+    if (!state.fileDetail) return;
+    clearTimeout(state.saveTimer);
+    setSaveState("Saving...", "saving");
+    const runSave = async () => {
+      try {
+        const updated = await api(
+          `/api/runs/${encodeURIComponent(state.currentRunId)}/files/${encodeURIComponent(state.currentFileId)}/labels`,
+          {
+            method: "PUT",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(state.fileDetail.labels),
+          }
+        );
+        state.fileDetail = updated;
+        state.currentRun = await api(`/api/runs/${encodeURIComponent(state.currentRunId)}`);
+        const runsResp = await api("/api/runs");
+        state.runs = runsResp.runs || [];
+        renderRunSelect();
+        renderQueue();
+        renderReview();
+        setSaveState("Saved", "saved");
+      } catch (err) {
+        setSaveState(`Save failed: ${err.message}`, "");
+      }
+    };
+    if (immediate) runSave();
+    else state.saveTimer = setTimeout(runSave, 350);
+  }
+
+  function renderReview() {
+    const scroll = $("reviewScroll");
+    const d = state.fileDetail;
+    if (!d) {
+      $("reviewFileTitle").textContent = "Extraction & Labeling";
+      setSaveState("");
+      scroll.innerHTML = `<div class="empty"><h3>Ready to review</h3><p>Approve, flag, or edit extracted financial metrics. Shortcuts: <b>A</b> Approve · <b>F</b> Needs Fix · <b>R</b> Reject · <b>J/K</b> Next/Prev file.</p></div>`;
+      return;
+    }
+
+    const res = d.result || {};
+    const stats = res.stats || {};
+    const verify = stats.verification || {};
+    const labels = d.labels || {};
+    const st = labels.status || "pending";
+
+    $("reviewFileTitle").textContent = `${d.filename} · ${stats.records_extracted ?? 0} rows · ${(stats.elapsed_sec || 0).toFixed(2)}s`;
+
+    const docTypes = state.meta.document_types?.length
+      ? state.meta.document_types
+      : ["investment", "funding", "bank_statement", "insurance", "liability", "income_tax", "real_estate", "mixed", "other"];
+    const gtSet = new Set(labels.ground_truth_document_types || []);
+    const tagSet = new Set(labels.issue_tags || []);
+    const issueTags = state.meta.issue_tags?.length
+      ? state.meta.issue_tags
+      : ["missed_row", "hallucination", "wrong_value", "wrong_currency", "wrong_doc_type", "triage_missed_page", "ocr_typo"];
+
+    // Verifier banner
+    const checks = verify.checks || [];
+    const ungroundedCount = verify.ungrounded_count || 0;
+    const warnings = stats.warnings || [];
+    let verifyHtml = "";
+    if (d.error) {
+      verifyHtml = `<div class="verify-banner" style="background:var(--bad-soft);color:var(--bad);"><b>Extraction Error:</b> ${esc(d.error)}</div>`;
+    } else if (checks.length || ungroundedCount > 0 || warnings.length) {
+      const checkLines = checks
+        .map(
+          (c) => `
+            <div class="check-line">
+              <span class="check-pill ${esc(c.status)}">${c.status === "pass" ? "✓ pass" : "⚠ mismatch"}</span>
+              <b>${esc(c.name)}:</b>
+              <span style="color:var(--muted);">${esc(c.detail)}</span>
+            </div>
+          `
+        )
+        .join("");
+      const groundLine =
+        ungroundedCount > 0
+          ? `<div class="check-line"><span class="check-pill mismatch">⚠ grounding</span><span><b>${ungroundedCount}</b> row(s) not verbatim-grounded in source text (highlighted below).</span></div>`
+          : "";
+      verifyHtml = `<div class="verify-banner">${checkLines}${groundLine}</div>`;
+    }
+
+    // Filter rows
+    const allRows = d.effective_records || [];
+    const q = state.recordSearch.trim().toLowerCase();
+    const visibleRows = allRows.filter((r) => {
+      if (state.lowConfOnly && (r.confidence ?? 1) >= 0.7 && r._state !== "edited" && r._state !== "added") return false;
+      if (!q) return true;
+      return [r.document_type, r.entity_or_ticker, r.metric_key, r.value_raw, r.currency, r.section_or_sheet, r.notes]
+        .join(" ")
+        .toLowerCase()
+        .includes(q);
+    });
+
+    const rowsHtml = visibleRows
+      .map((r) => {
+        const isEditing = state.editingRecordId === r.record_id && r._state !== "added" && r._state !== "deleted";
+        const conf = Number(r.confidence ?? 0.85);
+        const confCls = conf >= 0.85 ? "conf-hi" : conf >= 0.7 ? "conf-mid" : "conf-low";
+        const trCls = [
+          r._state === "deleted" ? "row-deleted" : "",
+          r._state === "edited" ? "row-edited" : "",
+          r._state === "added" ? "row-added" : "",
+          conf < 0.7 && r._state === "unchanged" ? "row-ungrounded" : "",
+        ].filter(Boolean).join(" ");
+
+        const loc = r.page_number ? `p.${r.page_number}` : (r.section_or_sheet || "-").slice(0, 12);
+        const stateTag =
+          r._state && r._state !== "unchanged"
+            ? `<span class="state-tag ${esc(r._state)}">${esc(r._state)}</span>`
+            : "";
+
+        if (isEditing) {
+          return `
+            <tr class="row-edited" data-rid="${r.record_id}">
+              <td><span class="page-jump">${esc(loc)}</span></td>
+              <td>
+                <select class="inline-edit-input" data-field="document_type">
+                  ${docTypes.map((dt) => `<option value="${esc(dt)}" ${dt === r.document_type ? "selected" : ""}>${esc(dt)}</option>`).join("")}
+                </select>
+              </td>
+              <td><input class="inline-edit-input" data-field="entity_or_ticker" value="${esc(r.entity_or_ticker)}" /></td>
+              <td><input class="inline-edit-input" data-field="metric_key" value="${esc(r.metric_key)}" /></td>
+              <td><input class="inline-edit-input" data-field="value_raw" value="${esc(r.value_raw)}" /></td>
+              <td><input class="inline-edit-input" data-field="currency" value="${esc(r.currency)}" style="width:54px;" /></td>
+              <td><span class="conf-badge ${confCls}">${Math.round(conf * 100)}%</span></td>
+              <td class="row-actions">
+                <button class="btn btn-primary btn-sm" data-act="save-edit" data-rid="${r.record_id}">Save</button>
+                <button class="btn btn-sm" data-act="cancel-edit">Cancel</button>
+              </td>
+            </tr>
+          `;
+        }
+
+        const rawTip = r._raw
+          ? `Original: ${Object.entries(r._raw).map(([k, v]) => `${k}=${v}`).join(", ")}`
+          : "";
+
+        return `
+          <tr class="${trCls}" title="${esc(rawTip)}">
+            <td><span class="page-jump" data-jump-page="${r.page_number || ""}" data-jump-sheet="${esc(r.section_or_sheet || "")}">${esc(loc)}</span></td>
+            <td>${esc(r.document_type)}${stateTag}</td>
+            <td><b>${esc(r.entity_or_ticker || "—")}</b>${r.notes ? `<div style="font-size:10.8px;color:var(--muted);max-width:190px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${esc(r.notes)}">${esc(r.notes)}</div>` : ""}</td>
+            <td class="key-cell">${esc(r.metric_key)}</td>
+            <td class="val-cell">${esc(r.value_raw)}</td>
+            <td>${esc(r.currency || "")}</td>
+            <td><span class="conf-badge ${confCls}">${Math.round(conf * 100)}%</span></td>
+            <td class="row-actions">
+              ${
+                r._state === "added"
+                  ? `<button class="btn btn-ghost btn-sm" data-act="remove-added" data-aidx="${r._added_index}" title="Remove added row">×</button>`
+                  : r._state === "deleted"
+                  ? `<button class="btn btn-sm" data-act="undo-delete" data-rid="${r.record_id}">Undo</button>`
+                  : `<button class="btn btn-ghost btn-sm" data-act="edit" data-rid="${r.record_id}">Edit</button>
+                     <button class="btn btn-ghost btn-sm" data-act="delete" data-rid="${r.record_id}" title="Mark row as false positive">×</button>`
+              }
+            </td>
+          </tr>
+        `;
+      })
+      .join("");
+
+    const addFormHtml = state.addingRow
+      ? `
+        <tr class="row-added" id="addRowForm">
+          <td><input class="inline-edit-input" id="addPage" value="${state.currentPage}" style="width:48px;" placeholder="p." /></td>
+          <td>
+            <select class="inline-edit-input" id="addDocType">
+              ${docTypes.map((dt) => `<option value="${esc(dt)}" ${gtSet.has(dt) ? "selected" : ""}>${esc(dt)}</option>`).join("")}
+            </select>
+          </td>
+          <td><input class="inline-edit-input" id="addEntity" placeholder="Ticker / Entity" /></td>
+          <td><input class="inline-edit-input" id="addKey" placeholder="metric_key" /></td>
+          <td><input class="inline-edit-input" id="addVal" placeholder="$10,000.00" /></td>
+          <td><input class="inline-edit-input" id="addCcy" placeholder="USD" style="width:54px;" /></td>
+          <td><span class="conf-badge conf-hi">100%</span></td>
+          <td class="row-actions">
+            <button class="btn btn-primary btn-sm" id="confirmAddRowBtn">Add</button>
+            <button class="btn btn-sm" id="cancelAddRowBtn">Cancel</button>
+          </td>
+        </tr>
+      `
+      : "";
+
+    scroll.innerHTML = `
+      <div class="verdict-card">
+        <div class="verdict-top">
+          <div class="verdict-btns">
+            <button class="vbtn v-approve ${st === "approved" ? "active" : ""}" data-verdict="approved">✓ Approve <kbd>A</kbd></button>
+            <button class="vbtn v-fix ${st === "needs_fix" ? "active" : ""}" data-verdict="needs_fix">✎ Needs Fix <kbd>F</kbd></button>
+            <button class="vbtn v-reject ${st === "rejected" ? "active" : ""}" data-verdict="rejected">✕ Reject <kbd>R</kbd></button>
+            ${st !== "pending" ? `<button class="btn btn-ghost btn-sm" data-verdict="pending">Reset</button>` : ""}
+          </div>
+          <span style="font-size:11.5px;color:var(--muted);font-variant-numeric:tabular-nums;">
+            Avg conf: <b>${Math.round((verify.avg_confidence || 0) * 100)}%</b>
+            · SLA: <b style="color:${stats.within_sla !== false ? "var(--ok)" : "var(--bad)"}">${stats.within_sla !== false ? "PASS" : "OVER"}</b>
+          </span>
+        </div>
+
+        <div class="chip-row">
+          <span class="chip-label">Doc Type</span>
+          ${docTypes.map((dt) => `<button class="chip ${gtSet.has(dt) ? "active-type" : ""}" data-gt="${esc(dt)}">${esc(dt)}</button>`).join("")}
+        </div>
+
+        <div class="chip-row">
+          <span class="chip-label">Issue Tags</span>
+          ${issueTags.map((tg) => `<button class="chip ${tagSet.has(tg) ? "active-tag" : ""}" data-tag="${esc(tg)}">${esc(tg)}</button>`).join("")}
+        </div>
+
+        <div class="note-row">
+          <span class="chip-label">Note</span>
+          <input type="text" id="reviewerNoteInput" value="${esc(labels.reviewer_note || "")}" placeholder="Optional reviewer note (auto-saved)..." />
+        </div>
+      </div>
+
+      ${verifyHtml}
+
+      <div class="records-bar">
+        <div class="records-bar-left">
+          <input type="search" class="records-search" id="recSearchInput" value="${esc(state.recordSearch)}" placeholder="Filter rows..." />
+          <button class="btn btn-sm ${state.lowConfOnly ? "btn-primary" : ""}" id="lowConfBtn">
+            Low Conf (${allRows.filter((r) => (r.confidence ?? 1) < 0.7).length})
+          </button>
+        </div>
+        <button class="btn btn-sm" id="addRowBtn">+ Add Missing Row</button>
+      </div>
+
+      <table class="rec-table">
+        <thead>
+          <tr>
+            <th>Loc</th>
+            <th>Type</th>
+            <th>Entity / Ticker</th>
+            <th>Metric Key</th>
+            <th>Value</th>
+            <th>Ccy</th>
+            <th>Conf</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody>
+          ${addFormHtml}
+          ${rowsHtml || `<tr><td colspan="8" style="text-align:center;color:var(--muted);padding:24px;">No rows match the current filter.</td></tr>`}
+        </tbody>
+      </table>
+    `;
+
+    // Wire verdict buttons
+    scroll.querySelectorAll("[data-verdict]").forEach((btn) => {
+      btn.onclick = () => {
+        state.fileDetail.labels.status = btn.dataset.verdict;
+        queueLabelSave(true);
+      };
+    });
+
+    // Wire ground-truth doc types
+    scroll.querySelectorAll("[data-gt]").forEach((btn) => {
+      btn.onclick = () => {
+        const dt = btn.dataset.gt;
+        const arr = new Set(state.fileDetail.labels.ground_truth_document_types || []);
+        if (arr.has(dt)) arr.delete(dt); else arr.add(dt);
+        state.fileDetail.labels.ground_truth_document_types = [...arr];
+        queueLabelSave(true);
+      };
+    });
+
+    // Wire issue tags
+    scroll.querySelectorAll("[data-tag]").forEach((btn) => {
+      btn.onclick = () => {
+        const tg = btn.dataset.tag;
+        const arr = new Set(state.fileDetail.labels.issue_tags || []);
+        if (arr.has(tg)) arr.delete(tg); else arr.add(tg);
+        state.fileDetail.labels.issue_tags = [...arr];
+        queueLabelSave(true);
+      };
+    });
+
+    // Reviewer note auto-save
+    const noteInput = $("reviewerNoteInput");
+    noteInput.oninput = () => {
+      state.fileDetail.labels.reviewer_note = noteInput.value;
+      queueLabelSave(false);
+    };
+
+    // Filter & Add Row
+    const searchEl = $("recSearchInput");
+    searchEl.oninput = () => {
+      state.recordSearch = searchEl.value;
+      renderReview();
+      const again = $("recSearchInput");
+      if (again) { again.focus(); again.setSelectionRange(again.value.length, again.value.length); }
+    };
+    $("lowConfBtn").onclick = () => {
+      state.lowConfOnly = !state.lowConfOnly;
+      renderReview();
+    };
+    $("addRowBtn").onclick = () => {
+      state.addingRow = !state.addingRow;
+      state.editingRecordId = null;
+      renderReview();
+    };
+
+    if (state.addingRow) {
+      $("cancelAddRowBtn").onclick = () => { state.addingRow = false; renderReview(); };
+      $("confirmAddRowBtn").onclick = () => {
+        const ent = $("addEntity").value.trim();
+        const key = $("addKey").value.trim();
+        const val = $("addVal").value.trim();
+        if (!key || !val) return;
+        const pnum = parseInt($("addPage").value, 10);
+        state.fileDetail.labels.added_rows = state.fileDetail.labels.added_rows || [];
+        state.fileDetail.labels.added_rows.push({
+          client_name: res.client_name || state.currentRun?.client_name || "",
+          source_file: d.filename,
+          document_type: $("addDocType").value,
+          section_or_sheet: Number.isFinite(pnum) ? `Page ${pnum}` : "Manual",
+          page_number: Number.isFinite(pnum) ? pnum : null,
+          entity_or_ticker: ent,
+          metric_key: key,
+          value_raw: val,
+          currency: $("addCcy").value.trim().toUpperCase(),
+          unit: "",
+          as_of_date: "",
+          confidence: 1.0,
+          notes: "Added by reviewer",
+        });
+        state.addingRow = false;
+        queueLabelSave(true);
+      };
+    }
+
+    // Page/Sheet jump clicks
+    scroll.querySelectorAll("[data-jump-page]").forEach((el) => {
+      el.onclick = () => {
+        const pnum = Number(el.dataset.jumpPage);
+        const sheetName = el.dataset.jumpSheet;
+        if (d.preview?.kind === "pdf" && pnum > 0) {
+          state.previewMode = "visual";
+          state.currentPage = pnum;
+          renderPreview();
+        } else if (d.preview?.kind === "excel" && state.excelData?.sheets && sheetName) {
+          const idx = state.excelData.sheets.findIndex(
+            (s) => s.name.toLowerCase() === sheetName.toLowerCase() || sheetName.toLowerCase().startsWith(s.name.toLowerCase())
+          );
+          if (idx >= 0) {
+            state.previewMode = "visual";
+            state.excelSheetIdx = idx;
+            renderPreview();
+          }
+        }
+      };
+    });
+
+    // Row actions
+    scroll.querySelectorAll("[data-act]").forEach((btn) => {
+      btn.onclick = () => {
+        const act = btn.dataset.act;
+        const rid = Number(btn.dataset.rid);
+        if (act === "edit") {
+          state.editingRecordId = rid;
+          state.addingRow = false;
+          renderReview();
+        } else if (act === "cancel-edit") {
+          state.editingRecordId = null;
+          renderReview();
+        } else if (act === "save-edit") {
+          const tr = btn.closest("tr");
+          const edits = {};
+          tr.querySelectorAll("[data-field]").forEach((inp) => {
+            edits[inp.dataset.field] = inp.value.trim();
+          });
+          state.fileDetail.labels.row_edits = state.fileDetail.labels.row_edits || {};
+          state.fileDetail.labels.row_edits[String(rid)] = edits;
+          state.editingRecordId = null;
+          queueLabelSave(true);
+        } else if (act === "delete") {
+          const del = new Set(state.fileDetail.labels.deleted_record_ids || []);
+          del.add(rid);
+          state.fileDetail.labels.deleted_record_ids = [...del];
+          queueLabelSave(true);
+        } else if (act === "undo-delete") {
+          state.fileDetail.labels.deleted_record_ids = (state.fileDetail.labels.deleted_record_ids || []).filter(
+            (x) => Number(x) !== rid
+          );
+          queueLabelSave(true);
+        } else if (act === "remove-added") {
+          const aidx = Number(btn.dataset.aidx);
+          state.fileDetail.labels.added_rows = (state.fileDetail.labels.added_rows || []).filter((_, i) => i !== aidx);
+          queueLabelSave(true);
+        }
+      };
+    });
+  }
+
+  // ---------------- Global Event Wiring ----------------
+  $("runSelect").addEventListener("change", (e) => {
+    if (e.target.value) selectRun(e.target.value);
+  });
+
+  $("deleteRunBtn").addEventListener("click", async () => {
+    if (!state.currentRunId) return;
+    if (!confirm(`Delete run ${state.currentRunId} and all its saved labels?`)) return;
+    await api(`/api/runs/${encodeURIComponent(state.currentRunId)}`, { method: "DELETE" });
+    state.currentRunId = null;
+    await loadRuns();
+  });
+
+  $("queueFilters").querySelectorAll(".qfilter").forEach((btn) => {
+    btn.onclick = () => {
+      state.queueFilter = btn.dataset.filter;
+      $("queueFilters").querySelectorAll(".qfilter").forEach((b) => b.classList.toggle("active", b === btn));
+      renderQueue();
+    };
+  });
+
+  $("tabVisual").onclick = () => { state.previewMode = "visual"; renderPreview(); };
+  $("tabText").onclick = () => { state.previewMode = "text"; renderPreview(); };
+
+  $("exportCsvAllBtn").onclick = () => {
+    window.location.href = `/api/runs/${encodeURIComponent(state.currentRunId)}/export/csv?approved_only=false`;
+  };
+  $("exportCsvOkBtn").onclick = () => {
+    window.location.href = `/api/runs/${encodeURIComponent(state.currentRunId)}/export/csv?approved_only=true`;
+  };
+  $("exportGoldenBtn").onclick = () => {
+    window.location.href = `/api/runs/${encodeURIComponent(state.currentRunId)}/export/golden?approved_only=false`;
+  };
+
+  // ---------------- Upload Modal ----------------
+  function setUploadFiles(fileList) {
+    state.selectedUploadFiles = Array.from(fileList || []);
+    $("startUploadBtn").disabled = !state.selectedUploadFiles.length;
+    $("uploadFileList").innerHTML = state.selectedUploadFiles
+      .map((f) => `<div>• <b>${esc(f.name)}</b> <span style="color:var(--muted);">(${Math.max(1, Math.round(f.size / 1024))} KB)</span></div>`)
+      .join("");
+  }
+
+  function closeModal() {
+    $("uploadModal").classList.remove("open");
+    $("uploadError").style.display = "none";
+    $("uploadStatus").textContent = "";
+  }
+
+  $("openUploadBtn").onclick = () => {
+    $("uploadModal").classList.add("open");
+    $("appendToRunChk").disabled = !state.currentRunId;
+    if (!state.currentRunId) $("appendToRunChk").checked = false;
+  };
+  $("closeUploadBtn").onclick = closeModal;
+  $("cancelUploadBtn").onclick = closeModal;
+  $("uploadModal").onclick = (e) => { if (e.target === $("uploadModal")) closeModal(); };
+
+  const dz = $("dropzone");
+  dz.onclick = () => $("fileInput").click();
+  $("fileInput").onchange = (e) => setUploadFiles(e.target.files);
+  dz.ondragover = (e) => { e.preventDefault(); dz.classList.add("drag"); };
+  dz.ondragleave = () => dz.classList.remove("drag");
+  dz.ondrop = (e) => {
+    e.preventDefault();
+    dz.classList.remove("drag");
+    setUploadFiles(e.dataTransfer.files);
+  };
+
+  $("startUploadBtn").onclick = async () => {
+    if (!state.selectedUploadFiles.length) return;
+    const btn = $("startUploadBtn");
+    btn.disabled = true;
+    $("uploadError").style.display = "none";
+    $("uploadStatus").textContent = `Extracting ${state.selectedUploadFiles.length} file(s)...`;
+
+    try {
+      const fd = new FormData();
+      for (const f of state.selectedUploadFiles) fd.append("files", f);
+      fd.append("name", $("uploadClientName").value.trim() || "Client");
+      fd.append("label", $("uploadLabel").value.trim());
+      if ($("uploadDocType").value) fd.append("document_type", $("uploadDocType").value);
+      if ($("appendToRunChk").checked && state.currentRunId) fd.append("run_id", state.currentRunId);
+
+      const resp = await api("/api/runs/upload", { method: "POST", body: fd });
+      setUploadFiles([]);
+      $("fileInput").value = "";
+      closeModal();
+      await loadRuns(resp.run_id);
+    } catch (err) {
+      $("uploadError").textContent = err.message;
+      $("uploadError").style.display = "block";
+      $("uploadStatus").textContent = "";
+    } finally {
+      btn.disabled = !state.selectedUploadFiles.length;
+    }
+  };
+
+  // ---------------- Keyboard Shortcuts ----------------
+  document.addEventListener("keydown", (e) => {
+    const tag = (e.target?.tagName || "").toLowerCase();
+    if (tag === "input" || tag === "textarea" || tag === "select" || $("uploadModal").classList.contains("open")) return;
+    if (!state.fileDetail) return;
+
+    const k = e.key.toLowerCase();
+    if (k === "a") { state.fileDetail.labels.status = "approved"; queueLabelSave(true); }
+    else if (k === "f") { state.fileDetail.labels.status = "needs_fix"; queueLabelSave(true); }
+    else if (k === "r") { state.fileDetail.labels.status = "rejected"; queueLabelSave(true); }
+    else if (k === "j" || e.key === "ArrowDown") {
+      e.preventDefault();
+      stepFile(1);
+    } else if (k === "k" || e.key === "ArrowUp") {
+      e.preventDefault();
+      stepFile(-1);
+    }
+  });
+
+  function stepFile(delta) {
+    const files = filteredFiles();
+    const idx = files.findIndex((f) => f.file_id === state.currentFileId);
+    if (idx < 0) return;
+    const next = files[idx + delta];
+    if (next) selectFile(next.file_id);
+  }
+
+  init();
+})();
+</script>
+</body>
+</html>

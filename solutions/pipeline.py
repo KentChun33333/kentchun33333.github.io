@@ -25,6 +25,7 @@ from solutions.models import (
 from solutions.ocr_client import PaddleOCRClient
 from solutions.page_triage import extract_and_triage_pdf_pages
 from solutions.qwen_client import QwenClient, chunk_units_for_llm
+from solutions.verifier import verify_extraction
 
 logger = logging.getLogger(__name__)
 
@@ -61,7 +62,7 @@ def detect_file_kind(filename: str, content_type: Optional[str] = None) -> str:
     )
 
 
-async def process_document(
+async def process_document_with_units(
     file_bytes: bytes,
     filename: str,
     client_name: str,
@@ -69,12 +70,10 @@ async def process_document(
     document_type: Optional[str] = None,
     content_type: Optional[str] = None,
     llm_semaphore: Optional[asyncio.Semaphore] = None,
-) -> Tuple[ExtractionResult, str]:
+) -> Tuple[ExtractionResult, str, List[PageUnit]]:
     """
-    End-to-end financial key-value extraction for one document.
-
-    Returns:
-        (ExtractionResult, csv_text)
+    End-to-end financial key-value extraction for one document, also returning
+    the extracted PageUnits for run persistence & UI review.
     """
     budget = DeadlineBudget(
         hard_limit_sec=cfg.server.sla_timeout_sec,
@@ -209,6 +208,15 @@ async def process_document(
             await asyncio.gather(*pending, return_exceptions=True)
 
     deduped = deduplicate_and_number(all_records)
+    deduped, verification = verify_extraction(deduped, units)
+    for chk in verification.get("checks") or []:
+        if chk.get("status") == "mismatch":
+            warnings.append(f"Verification mismatch [{chk['name']}]: {chk['detail']}")
+    if verification.get("ungrounded_count", 0) > 0:
+        warnings.append(
+            f"Verification: {verification['ungrounded_count']} record(s) not verbatim-grounded in source text."
+        )
+
     detected_types = sorted({r.document_type for r in deduped if r.document_type})
     elapsed = round(budget.elapsed, 3)
 
@@ -231,6 +239,7 @@ async def process_document(
         within_sla=elapsed <= cfg.server.sla_timeout_sec,
         partial_due_to_sla=partial_due_to_sla,
         warnings=warnings,
+        verification=verification,
     )
 
     result = ExtractionResult(
@@ -242,4 +251,26 @@ async def process_document(
         stats=stats,
     )
     csv_text = records_to_csv(deduped, cfg.csv.columns)
+    return result, csv_text, units
+
+
+async def process_document(
+    file_bytes: bytes,
+    filename: str,
+    client_name: str,
+    cfg: ConfigNode,
+    document_type: Optional[str] = None,
+    content_type: Optional[str] = None,
+    llm_semaphore: Optional[asyncio.Semaphore] = None,
+) -> Tuple[ExtractionResult, str]:
+    """Backwards-compatible wrapper returning `(ExtractionResult, csv_text)`."""
+    result, csv_text, _ = await process_document_with_units(
+        file_bytes=file_bytes,
+        filename=filename,
+        client_name=client_name,
+        cfg=cfg,
+        document_type=document_type,
+        content_type=content_type,
+        llm_semaphore=llm_semaphore,
+    )
     return result, csv_text

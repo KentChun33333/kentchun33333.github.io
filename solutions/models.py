@@ -56,6 +56,7 @@ class ProcessingStats(BaseModel):
     within_sla: bool = True
     partial_due_to_sla: bool = False
     warnings: List[str] = Field(default_factory=list)
+    verification: dict[str, Any] = Field(default_factory=dict)
 
 
 class ExtractionResult(BaseModel):
