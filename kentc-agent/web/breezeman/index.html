@@ -1,0 +1,339 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Breezeman · kentc-agent</title>
+<link rel="stylesheet" href="/assets/breezeman.css">
+</head>
+<body>
+<header class="topbar">
+  <div class="brand">
+    <div class="bank-logo" aria-label="Breezeman"><i aria-hidden="true">B</i><span>Breezeman</span></div>
+    <div class="brand-copy">kentc-agent<br><small id="wsName" class="mono"></small></div>
+  </div>
+  <div class="top-actions">
+    <div class="chat-picker" id="chatPicker">
+      <button class="top-action picker-btn" id="chatPickerBtn" aria-haspopup="listbox" aria-expanded="false">
+        <span id="chatTitle">New chat</span><span class="caret">▾</span>
+      </button>
+      <div class="picker-menu" id="chatMenu" hidden>
+        <input class="input" id="chatFilter" type="search" placeholder="Search chats" aria-label="Search chats">
+        <div class="picker-list" id="chatList" role="listbox"></div>
+      </div>
+    </div>
+    <button class="btn small promptloop-top-btn" id="promptloopBtn" type="button" title="Finite-State Workflow YAML Settings"><span>Workflows</span></button>
+    <button class="btn small dream-top-btn" id="dreamBtn" type="button" title="User-level Memory & Dreaming Scheduler"><span class="dot" id="dreamTopDot"></span><span>Dreaming</span></button>
+    <span class="pill" id="modelPill" title="LLM server"><span class="dot"></span><span>connecting…</span></span>
+  </div>
+</header>
+
+<main class="shell" id="shell">
+  <!-- ============================================================ workspace -->
+  <aside class="side left" id="leftPanel" aria-label="Tasks and Workspace">
+    <div class="side-head">
+      <button class="fold" id="leftFold" title="Fold workspace panel" aria-label="Fold workspace panel">«</button>
+      <h2>TASKS</h2>
+      <div class="side-actions">
+        <button class="btn small" id="newTaskBtn" type="button" title="Create a new task with its own folder">+ Task</button>
+        <button class="btn secondary small" id="newStudioBtn" type="button" title="Create a 3-step Studio folder with control table">+ Studio</button>
+      </div>
+    </div>
+    <div class="task-manager" id="taskManager">
+      <form class="task-form" id="taskForm" hidden>
+        <input class="input" id="taskNameInput" type="text" placeholder="Task name (e.g. Q3 KYC Review)" required maxlength="120">
+        <input class="input mono" id="taskFolderInput" type="text" placeholder="Folder (optional, default tasks/<name>)">
+        <div class="task-form-actions">
+          <button class="btn small" type="submit">Create</button>
+          <button class="btn secondary small" id="taskCancelBtn" type="button">Cancel</button>
+        </div>
+      </form>
+      <form class="task-form" id="studioForm" hidden>
+        <input class="input" id="studioNameInput" type="text" placeholder="Studio name (e.g. TER KYC Batch)" required maxlength="120">
+        <input class="input mono" id="studioFolderInput" type="text" placeholder="Folder (optional, default tasks/<name>)">
+        <select class="input" id="studioTemplateSelect" aria-label="Studio template">
+          <option value="ter">TER review (3-step KYC)</option>
+          <option value="rm">RM insight</option>
+          <option value="blank">Blank 3-step Studio</option>
+        </select>
+        <div class="task-form-actions">
+          <button class="btn small" type="submit">Create Studio</button>
+          <button class="btn secondary small" id="studioCancelBtn" type="button">Cancel</button>
+        </div>
+      </form>
+      <div class="task-table-wrap">
+        <table class="task-table" aria-label="Task manager">
+          <thead>
+            <tr><th>Task</th><th>Status</th><th></th></tr>
+          </thead>
+          <tbody id="taskList"></tbody>
+        </table>
+      </div>
+    </div>
+    <div class="side-subhead">
+      <h2 id="wsLabel">WORKSPACE</h2>
+      <div class="side-actions">
+        <button class="icon-btn" id="treeRefresh" title="Refresh">↻</button>
+        <label class="icon-btn" title="Upload files"><input type="file" id="uploadInput" multiple hidden>⇪</label>
+      </div>
+    </div>
+    <div class="side-body" id="treeZone">
+      <div class="upload-target caption" id="uploadTarget"></div>
+      <div class="tree" id="tree" role="tree"></div>
+      <div class="dropzone" id="dropzone"><b>Drop files to upload</b><span>or use ⇪ · max 50 MB each · never overwrites</span></div>
+    </div>
+    <div class="rail-label" aria-hidden="true">WORKSPACE</div>
+  </aside>
+
+  <!-- ============================================================ chat -->
+  <section class="chat" aria-label="Chat">
+    <div class="studio-stage" id="studioStage" hidden>
+      <div class="studio-bar">
+        <div class="studio-bar-meta">
+          <span class="studio-pill">STUDIO</span>
+          <strong id="studioStageName">Studio</strong>
+          <small id="studioStageFolder" class="mono muted"></small>
+        </div>
+        <div class="studio-bar-actions">
+          <a class="btn secondary small" id="studioOpenTab" href="#" target="_blank" rel="noopener">Open in tab ↗</a>
+          <button class="btn small" id="studioBackChat" type="button">← Chat</button>
+        </div>
+      </div>
+      <iframe class="studio-frame" id="studioFrame" title="Agentic Studio"></iframe>
+    </div>
+    <div class="promptloop-stage" id="promptloopStage" hidden>
+      <div class="studio-bar">
+        <div class="studio-bar-meta">
+          <span class="promptloop-pill">FSM WORKFLOW</span>
+          <strong>Finite-State Workflows</strong>
+          <small class="mono muted">workflows/*.yaml + bundled</small>
+        </div>
+        <div class="studio-bar-actions">
+          <button class="btn secondary small" id="plNewBtn" type="button">+ New Workflow</button>
+          <button class="btn small" id="plBackChat" type="button">← Chat</button>
+        </div>
+      </div>
+      <div class="pl-stage-body">
+        <div class="pl-grid">
+          <div class="dream-card pl-list-card">
+            <div class="dream-card-head">
+              <strong>Available YAML Workflows</strong>
+              <button class="icon-btn" id="plRefreshBtn" type="button" title="Refresh list">↻</button>
+            </div>
+            <div class="dream-node-list" id="plList"></div>
+          </div>
+          <form class="dream-card pl-editor-card" id="plEditorForm">
+            <div class="dream-card-head">
+              <strong id="plEditorTitle">Select or create a Finite-State Workflow YAML</strong>
+              <span class="mono caption muted" id="plEditorSource"></span>
+            </div>
+            <label class="sched-row">
+              <span>Name</span>
+              <input class="input mono" id="plNameInput" type="text" placeholder="my-fsm-workflow" required pattern="[A-Za-z0-9][A-Za-z0-9_-]{0,63}">
+            </label>
+            <div class="caption mono muted" id="plStatesPreview"></div>
+            <label class="sched-field pl-yaml-field">
+              <span class="caption">YAML Definition (validated by Finite-State Workflow engine on save)</span>
+              <textarea class="input mono pl-yaml" id="plYamlInput" rows="18" spellcheck="false" placeholder="name: my-workflow&#10;entry: plan&#10;states: ..."></textarea>
+            </label>
+            <div class="caption mono" id="plStatusMsg"></div>
+            <div class="task-form-actions">
+              <button class="btn small" type="submit" id="plSaveBtn">Validate &amp; Save</button>
+              <button class="btn secondary small ctx-clear-all" type="button" id="plDeleteBtn" hidden>Delete</button>
+            </div>
+          </form>
+        </div>
+      </div>
+    </div>
+    <div class="dream-stage" id="dreamStage" hidden>
+      <div class="studio-bar">
+        <div class="studio-bar-meta">
+          <span class="dream-pill">DREAMING</span>
+          <strong>User-Level Memory</strong>
+          <small class="mono muted">memory/ (root)</small>
+        </div>
+        <div class="studio-bar-actions">
+          <button class="btn secondary small" id="dreamIndexBtn" type="button" hidden>View INDEX.md</button>
+          <button class="btn small" id="dreamBackChat" type="button">← Chat</button>
+        </div>
+      </div>
+      <div class="dream-stage-body">
+        <form class="dream-card sched-panel" id="dreamSchedForm">
+          <div class="sched-head">
+            <div><strong>Dreaming Scheduler</strong><div class="caption muted">Distills all sessions &amp; resolves memory conflicts automatically.</div></div>
+            <label class="sched-toggle"><input type="checkbox" id="dreamEnabled"> Enabled</label>
+          </div>
+          <div class="dream-sched-controls">
+            <label class="sched-row"><span>Every (minutes)</span><input class="input mono" id="dreamInterval" type="number" min="1" step="1" value="60" required></label>
+            <div class="task-form-actions">
+              <button class="btn small" type="submit">Save</button>
+              <button class="btn secondary small" id="dreamRunBtn" type="button">Run now</button>
+            </div>
+          </div>
+          <div class="caption mono" id="dreamMeta">Not dreamed yet</div>
+        </form>
+
+        <div class="dream-card">
+          <div class="dream-card-head">
+            <strong>Memory Volumes</strong>
+            <span class="mono caption muted" id="dreamTotalVol">0 nodes · 0 B</span>
+          </div>
+          <div class="dream-vol-bar" id="dreamVolumeBar" aria-label="Memory volume distribution"></div>
+          <div class="dream-vol-grid" id="dreamCounts"></div>
+        </div>
+
+        <div class="dream-card dream-index-card">
+          <div class="dream-index-head">
+            <input class="input" id="dreamSearch" type="search" placeholder="Search memory index (id, summary, tags, content)…" aria-label="Search memory">
+            <div class="filter-row" id="dreamFilters">
+              <button class="seg active" type="button" data-track="">All</button>
+              <button class="seg" type="button" data-track="fact">Facts</button>
+              <button class="seg" type="button" data-track="pattern">Patterns</button>
+              <button class="seg" type="button" data-track="sim">SIM</button>
+              <button class="seg" type="button" data-track="archived">Archived</button>
+            </div>
+          </div>
+          <div class="dream-node-list" id="dreamNodeList"></div>
+        </div>
+      </div>
+    </div>
+    <div class="messages" id="messages">
+      <div class="empty" id="emptyState">
+        <div class="empty-logo">B</div>
+        <h1>What should the agent work on?</h1>
+        <p class="muted">Each chat is a fresh main agent over this workspace. Attach files from the tree, watch its thinking and tools on the right.</p>
+        <div class="suggestions" id="suggestions">
+          <button class="seg">List the documents in this workspace and summarise each in one line</button>
+          <button class="seg">What changed most recently in this workspace?</button>
+        </div>
+      </div>
+    </div>
+    <form class="composer" id="composer" autocomplete="off">
+      <div class="attach-row" id="attachRow"></div>
+      <div class="composer-box">
+        <textarea id="prompt" rows="1" placeholder="Message the agent… (Enter to send, Shift+Enter for a new line)" aria-label="Message"></textarea>
+        <div class="composer-actions">
+          <button type="button" class="btn secondary small" id="compactBtn" title="Compress older history into topic notes">Compact</button>
+          <button type="button" class="btn dark" id="stopBtn" hidden>■ Stop</button>
+          <button type="submit" class="btn" id="sendBtn">Send ↵</button>
+        </div>
+      </div>
+      <div class="meter-row">
+        <span class="conn" id="connState"><span class="dot"></span><span>offline</span></span>
+        <div class="meter" title="Context used by the main agent"><i id="meterBar"></i></div>
+        <span class="mono caption" id="meterText">context –</span>
+      </div>
+    </form>
+  </section>
+
+  <!-- ============================================================ agent -->
+  <aside class="side right" id="rightPanel" aria-label="Agent">
+    <div class="side-head">
+      <div class="tabs" role="tablist">
+        <button class="tab active" data-tab="live" role="tab">Live <span class="badge" id="liveBadge" hidden></span></button>
+        <button class="tab" data-tab="context" role="tab">Context</button>
+        <button class="tab" data-tab="skills" role="tab">Skill <span class="skill-dot" id="skillDot" hidden title="A skill is loaded"></span></button>
+        <button class="tab" data-tab="schedule" role="tab">Schedule <span class="skill-dot" id="schedDot" hidden title="Schedule enabled"></span></button>
+      </div>
+      <button class="fold" id="rightFold" title="Fold agent panel" aria-label="Fold agent panel">»</button>
+    </div>
+    <div class="tab-body" id="liveTab">
+      <div class="filter-row" id="liveFilters">
+        <button class="seg active" data-f="all">All</button>
+        <button class="seg" data-f="thinking">Thinking</button>
+        <button class="seg" data-f="tool">Tools</button>
+        <button class="seg" data-f="status">Status</button>
+        <button class="icon-btn" id="liveClear" title="Clear the panel (the agent is not affected)">⌫</button>
+      </div>
+      <div class="feed" id="feed"><div class="placeholder" id="feedEmpty">Agent activity appears here: thinking, tool calls, compaction, sub-agents.</div></div>
+    </div>
+    <div class="tab-body" id="contextTab" hidden>
+      <div class="ctx-search">
+        <input class="input" id="ctxSearch" type="search" placeholder="Search the agent context  (⌘K)" aria-label="Search context">
+        <button class="icon-btn" id="ctxRefresh" title="Reload context">↻</button>
+      </div>
+      <div class="filter-row" id="ctxFilters">
+        <button class="seg active" data-f="all">All</button>
+        <button class="seg" data-f="system">System</button>
+        <button class="seg" data-f="memory">Memory</button>
+        <button class="seg" data-f="messages">Messages</button>
+        <button class="seg" data-f="tools">Tools</button>
+      </div>
+      <div class="ctx-actions" id="ctxActions">
+        <button class="seg" type="button" data-clear="messages" title="Drop live messages from context (keep checkpoint)">Clear messages</button>
+        <button class="seg" type="button" data-clear="checkpoint" title="Clear summary checkpoint from context (keep live messages)">Clear checkpoint</button>
+        <button class="seg ctx-clear-all" type="button" data-clear="all" title="Clear both live messages and checkpoint from context">Clear all</button>
+      </div>
+      <div class="caption ctx-summary" id="ctxSummary"></div>
+      <div class="ctx-list" id="ctxList"></div>
+    </div>
+    <div class="tab-body" id="skillsTab" hidden>
+      <div class="caption skill-note">One skill per chat. Its text joins the system prompt from the next message; the conversation stays. Saved with the chat.</div>
+      <div class="skill-list" id="skillList" role="radiogroup" aria-label="Skill for this chat"></div>
+    </div>
+    <div class="tab-body" id="scheduleTab" hidden>
+      <div class="caption skill-note">Run a free-form prompt or a deterministic Finite-State Workflow YAML on an interval inside the active task's workspace.</div>
+      <div class="placeholder" id="schedEmpty">Select or create a task on the left to configure its schedule.</div>
+      <form class="sched-panel" id="taskSchedForm" hidden>
+        <div class="sched-head">
+          <div><strong id="schedTitle"></strong><div class="mono caption" id="schedFolder"></div></div>
+          <label class="sched-toggle"><input type="checkbox" id="schedEnabled"> Enabled</label>
+        </div>
+        <div class="filter-row sched-mode-row" id="schedModeRow">
+          <button class="seg active" type="button" data-mode="prompt">Prompt</button>
+          <button class="seg" type="button" data-mode="workflow">Finite-State Workflow</button>
+        </div>
+        <label class="sched-row"><span>Every (minutes)</span><input class="input mono" id="schedInterval" type="number" min="1" step="1" value="60" required></label>
+        <div id="schedPromptBox">
+          <label class="sched-row"><span>Skill</span><select class="input" id="schedSkill"><option value="">(keep chat skill)</option></select></label>
+        </div>
+        <div id="schedWorkflowBox" hidden>
+          <label class="sched-row">
+            <span>Workflow</span>
+            <select class="input mono" id="schedWorkflow"><option value="">(select Finite-State Workflow)</option></select>
+          </label>
+          <div class="sched-wf-meta">
+            <span class="caption mono muted" id="schedWorkflowStates"></span>
+            <button class="btn secondary small" type="button" id="schedManageWfBtn">Manage YAMLs ↗</button>
+          </div>
+          <div class="sched-wf-inputs" id="schedWorkflowInputs"></div>
+        </div>
+        <label class="sched-field">
+          <span class="caption" id="schedPromptLabel">Prompt for this task</span>
+          <textarea class="input" id="schedPrompt" rows="4" placeholder="What should the agent do on each scheduled run in this task's workspace?"></textarea>
+        </label>
+        <div class="caption mono" id="schedMeta"></div>
+        <div class="sched-resume-box" id="schedResumeBox" hidden>
+          <div class="caption">Paused / waiting for human input — enter answers as <code>step=value</code> (one per line) and resume:</div>
+          <textarea class="input mono" id="schedResumeAnswers" rows="2" placeholder="approval=Approve"></textarea>
+          <button class="btn small" type="button" id="schedResumeBtn">Resume workflow</button>
+        </div>
+        <div class="task-form-actions">
+          <button class="btn small" type="submit">Save schedule</button>
+          <button class="btn secondary small" type="button" id="schedRunWfBtn" hidden>Run now</button>
+        </div>
+      </form>
+    </div>
+    <div class="rail-label" aria-hidden="true">AGENT</div>
+  </aside>
+</main>
+
+<dialog class="preview" id="preview">
+  <div class="preview-head">
+    <div><small class="mono" id="pvMeta"></small><h2 id="pvName"></h2></div>
+    <div class="actions">
+      <div class="pv-tabs" id="pvTabs" hidden>
+        <button class="seg active" type="button" data-mode="render">Rendered</button>
+        <button class="seg" type="button" data-mode="source">Source</button>
+      </div>
+      <button class="btn small" id="pvAttach">Attach to message</button>
+      <button class="btn secondary small" id="pvClose">Close</button>
+    </div>
+  </div>
+  <div class="preview-body" id="pvBody"></div>
+</dialog>
+
+<div class="toast" id="toast" role="status"></div>
+<script src="/assets/breezeman.js"></script>
+</body>
+</html>
