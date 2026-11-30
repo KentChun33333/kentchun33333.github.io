@@ -16,8 +16,8 @@ from typing import Any, List, Tuple
 import openpyxl
 from openpyxl.utils import get_column_letter
 
-from solutions import ConfigNode
-from solutions.models import PageUnit
+from utils import ConfigNode
+from utils.models import PageUnit
 
 
 def _format_cell(val: Any) -> str:

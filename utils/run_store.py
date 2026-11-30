@@ -26,9 +26,9 @@ from typing import Any, Dict, List, Optional, Tuple
 import fitz  # PyMuPDF
 from openpyxl import load_workbook
 
-from solutions import PROJECT_ROOT
-from solutions.image_utils import normalize_image_bytes
-from solutions.models import (
+from utils import PROJECT_ROOT
+from utils.image_utils import normalize_image_bytes
+from utils.models import (
     ExtractedRecord,
     ExtractionResult,
     PageUnit,

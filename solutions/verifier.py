@@ -15,7 +15,7 @@ import re
 from collections import defaultdict
 from typing import Any, Dict, List, Optional, Tuple
 
-from solutions.models import ExtractedRecord, PageUnit, parse_numeric_value
+from utils.models import ExtractedRecord, PageUnit, parse_numeric_value
 
 _DIGIT_TOKEN_RE = re.compile(r"\d[\d,]*(?:\.\d+)?")
 
@@ -117,25 +117,30 @@ def _run_arithmetic_checks(records: List[ExtractedRecord]) -> List[Dict[str, Any
 
     # 2. Investment per-entity checks: shares * market_price == market_value; market_value - cost_basis == unrealized_pl
     inv_by_entity: Dict[str, Dict[str, float]] = defaultdict(dict)
-    portfolio_totals: List[Tuple[str, float]] = []
-    holding_mvs: List[Tuple[str, float]] = []
-    cash_sweeps: List[float] = []
+    inv_mv_currency: Dict[str, str] = {}
+    portfolio_totals_by_ccy: Dict[str, List[Tuple[str, float]]] = defaultdict(list)
+    holding_mvs: List[Tuple[str, float, str]] = []
+    cash_sweeps: List[Tuple[float, str]] = []
 
     for r in records:
         if r.document_type != "investment" or r.value_numeric is None:
             continue
         ent = (r.entity_or_ticker or "").strip()
         key = r.metric_key.strip().lower()
+        ccy = (r.currency or "").strip().upper()
         if key == "total_portfolio_value":
-            portfolio_totals.append((ent or "Portfolio", r.value_numeric))
+            portfolio_totals_by_ccy[ccy].append((ent or "Portfolio", r.value_numeric))
         elif key == "cash_sweep":
-            cash_sweeps.append(r.value_numeric)
+            cash_sweeps.append((r.value_numeric, ccy))
         elif ent:
-            inv_by_entity[ent].setdefault(key, r.value_numeric)
+            if key not in inv_by_entity[ent]:
+                inv_by_entity[ent][key] = r.value_numeric
+                if key == "market_value":
+                    inv_mv_currency[ent] = ccy
 
     for ent, vals in inv_by_entity.items():
         if "market_value" in vals:
-            holding_mvs.append((ent, vals["market_value"]))
+            holding_mvs.append((ent, vals["market_value"], inv_mv_currency.get(ent, "")))
         if {"shares", "market_price", "market_value"} <= set(vals):
             expected = vals["shares"] * vals["market_price"]
             actual = vals["market_value"]
@@ -171,20 +176,37 @@ def _run_arithmetic_checks(records: List[ExtractedRecord]) -> List[Dict[str, Any
                 }
             )
 
-    if len(holding_mvs) >= 2 and len(portfolio_totals) == 1:
-        sum_mv = sum(v for _, v in holding_mvs) + sum(cash_sweeps)
-        tot_label, tot_val = portfolio_totals[0]
+    # Currency-scoped portfolio sum reconciliation (never mix distinct currencies into one total)
+    distinct_holding_ccys = {c for _, _, c in holding_mvs if c}
+    for tot_ccy, totals_in_ccy in portfolio_totals_by_ccy.items():
+        if len(totals_in_ccy) != 1:
+            continue
+        if tot_ccy:
+            matched_mvs = [(e, v) for e, v, c in holding_mvs if c in (tot_ccy, "")]
+            matched_cash = [v for v, c in cash_sweeps if c in (tot_ccy, "")]
+        else:
+            if len(distinct_holding_ccys) > 1:
+                # Skip ambiguous currency-less total when holdings span multiple explicit currencies
+                continue
+            matched_mvs = [(e, v) for e, v, _ in holding_mvs]
+            matched_cash = [v for v, _ in cash_sweeps]
+
+        if len(matched_mvs) < 2:
+            continue
+        sum_mv = sum(v for _, v in matched_mvs) + sum(matched_cash)
+        tot_label, tot_val = totals_in_ccy[0]
         delta = round(tot_val - sum_mv, 2)
         ok = _approx_equal(tot_val, sum_mv, rel_tol=0.02, abs_tol=5.0)
+        ccy_prefix = f"{tot_ccy} " if tot_ccy else ""
         checks.append(
             {
-                "name": f"Portfolio sum ({tot_label})",
+                "name": f"Portfolio sum ({tot_label}{f', {tot_ccy}' if tot_ccy else ''})",
                 "category": "investment",
                 "status": "pass" if ok else "mismatch",
                 "delta": delta,
                 "detail": (
-                    f"Sum of {len(holding_mvs)} holdings"
-                    + (f" + cash sweep" if cash_sweeps else "")
+                    f"Sum of {len(matched_mvs)} {ccy_prefix}holdings"
+                    + (" + cash sweep" if matched_cash else "")
                     + f" = {sum_mv:,.2f} vs reported total {tot_val:,.2f}"
                     + ("" if ok else f" (delta {delta:+,.2f})")
                 ),

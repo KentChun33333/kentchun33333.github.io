@@ -18,15 +18,19 @@ llm:
   max_tokens: 1536
   request_timeout_sec: 44.0
   enable_thinking: false         # Critical for <50s SLA on Qwen3.8 reasoning models
-  # Context-window guardrails
-  pages_per_call: 4              # Max PDF pages per single Qwen3.8 call (recommended 3-5)
-  max_chars_per_call: 12000      # Max text characters per Excel/text chunk call
-  max_concurrent_calls: 1        # Sync API concurrency (1 for single-slot local Strata; raise to 2-4 for multi-slot vLLM)
+  # Context-window & density-aware chunking guardrails
+  pages_per_call: 4                 # Max PDF pages per dense/vision Qwen3.8 call (1-5)
+  max_chars_per_call: 12000         # Max text characters per dense Excel/PDF chunk call
+  sparse_max_pages_per_call: 12     # Sparse text-only PDFs (<= sparse_numeric_threshold numbers) merge into 1 call
+  sparse_max_chars_per_call: 22000  # Char budget for sparse text-only single-call merge
+  sparse_numeric_threshold: 30      # Max currency/percent tokens for a text-only chunk to qualify as sparse
+  max_numeric_tokens_per_call: 300  # Output-density cap so dense tables never overflow max_tokens
+  max_concurrent_calls: 1           # Sync API concurrency (1 for single-slot local Strata; raise to 2-4 for multi-slot vLLM)
   prefer_vision_for_pdf: false   # false = send OCR/extracted text (faster, fits SLA); true = send 1024px page images to VLM
   vision_for_images: true        # Use Qwen3.8 vision (+ PaddleOCR text hint) for standalone image uploads
 
 paddle_ocr:
-  # Self-hosted local PaddleOCR HTTP microservice (started via solutions/paddle_ocr_server.py)
+  # Self-hosted local PaddleOCR HTTP microservice (started via utils/paddle_ocr_server.py)
   base_url: "http://127.0.0.1:8866"
   host: "127.0.0.1"
   port: 8866
@@ -42,7 +46,9 @@ paddle_ocr:
 
 pdf:
   large_pdf_page_threshold: 9    # PDFs with > 9 pages trigger PaddleOCR triage & page selection
-  max_selected_pages: 8          # Cap high-signal pages sent to Qwen3.8 for large PDFs (2 calls x 4 pages fits <50s SLA)
+  max_selected_pages: 8          # Base cap of high-signal pages sent to Qwen3.8 for large PDFs (fits <50s SLA)
+  dense_max_selected_pages: 12   # Adaptive ceiling when SLA headroom >= 30s and extra pages are high-density tables
+  dense_page_signal_score: 18.0  # Minimum score required to expand beyond max_selected_pages
   min_embedded_chars_per_page: 60 # If PyMuPDF text < 60 chars, treat page as scanned and run PaddleOCR
   force_paddle_ocr_for_large_pdf: false # Set true to run PaddleOCR even on digital-text PDFs
   render_dpi: 150                # Initial render DPI before max_dimension clamp

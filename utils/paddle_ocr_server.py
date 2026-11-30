@@ -8,7 +8,7 @@ Hosts PaddleOCR models locally on http://127.0.0.1:8866 with three selectable en
   3. "ollama_paddleocr": Local Ollama `MedAIBase/PaddleOCR-VL:0.9b` vision-OCR model.
 
 Run directly:
-    .venv/bin/python -m solutions.paddle_ocr_server
+    .venv/bin/python -m utils.paddle_ocr_server
 """
 
 from __future__ import annotations
@@ -31,8 +31,8 @@ from fastapi import FastAPI, File, HTTPException, UploadFile
 from PIL import Image
 from pydantic import BaseModel, Field
 
-from solutions import ConfigNode, load_config
-from solutions.image_utils import normalize_image_bytes
+from utils import ConfigNode, load_config
+from utils.image_utils import normalize_image_bytes
 
 logger = logging.getLogger("paddle_ocr_server")
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(name)s: %(message)s")

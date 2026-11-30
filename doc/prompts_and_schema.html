@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1" />
-  <title>your-finanical-plan · Prompt Strategy &amp; YAML Key Schema</title>
+  <title>your-financial-plan · Prompt Strategy, Glossary &amp; YAML Key Schema</title>
   <style>
     @import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap');
 
@@ -48,7 +48,7 @@
       display: grid; place-items: center; font-size: 13px; font-weight: 700;
     }
     .subbrand { border-left: 1px solid var(--line); padding-left: 14px; color: var(--muted); font-size: 13px; }
-    .nav-links { display: flex; align-items: center; gap: 8px; }
+    .nav-links { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
     .nav-links a {
       text-decoration: none; color: var(--muted); font-size: 13px; font-weight: 600;
       padding: 7px 13px; border-radius: 5px; border: 1px solid transparent; transition: all .15s;
@@ -60,7 +60,7 @@
     .app { max-width: 1200px; margin: 0 auto; padding: 28px 24px 64px; }
     .eyebrow { color: var(--red); font-size: 11px; font-weight: 700; letter-spacing: .13em; text-transform: uppercase; }
     h1 { font-size: 32px; letter-spacing: -.035em; margin: 4px 0 8px; }
-    p.lead { color: var(--muted); font-size: 14px; margin-bottom: 22px; max-width: 820px; }
+    p.lead { color: var(--muted); font-size: 14px; margin-bottom: 22px; max-width: 860px; }
 
     .card {
       background: var(--paper); border: 1px solid var(--line);
@@ -114,6 +114,11 @@
       background: var(--red-soft); border: 1px solid var(--red-line); border-radius: 7px;
       padding: 11px 14px; font-size: 12.5px; margin-bottom: 12px;
     }
+    .pill-type {
+      display: inline-block; font: 600 10.5px 'IBM Plex Mono', monospace;
+      padding: 2px 7px; border-radius: 4px; background: var(--blue-soft); color: var(--blue);
+      border: 1px solid #cdddfb;
+    }
     footer {
       margin-top: 32px; text-align: center; color: var(--muted); font-size: 12px;
       border-top: 1px solid var(--line); padding-top: 18px;
@@ -123,57 +128,58 @@
 <body>
   <header class="topbar">
     <div class="brand">
-      <div class="logo"><i>FP</i> your-finanical-plan</div>
-      <div class="subbrand">Dynamic Prompt Compiler &amp; Configurable YAML Key Schema</div>
+      <div class="logo"><i>FP</i> your-financial-plan</div>
+      <div class="subbrand">Dynamic Prompt Compiler, On-Demand Glossary &amp; YAML Key Schema</div>
     </div>
     <nav class="nav-links">
-      <a href="index.html">Architecture &amp; 2D Diagrams</a>
+      <a href="index.html">Architecture Walkthrough</a>
       <a href="prompts_and_schema.html" class="active">Prompts &amp; Key Schema</a>
-      <a href="api_and_ops.html">API, PaddleOCR &amp; Benchmarks</a>
+      <a href="api_and_ops.html">API, UI &amp; Benchmarks</a>
       <span class="mode-pill">extraction_schema.yaml</span>
     </nav>
   </header>
 
   <main class="app">
     <div class="eyebrow">Prompt Engineering &middot; Declarative YAML Governance</div>
-    <h1>All Solution Prompts &amp; Configurable Key Definitions</h1>
+    <h1>All Solution Prompts, On-Demand Glossary &amp; 65-Key Schema</h1>
     <p class="lead">
-      Every key definition, extraction rule, PaddleOCR triage keyword weight, and per-solution prompt preamble is declared in
-      <code>extraction_schema.yaml</code> (linked from <code>config.yaml</code>). Updating YAML immediately updates both
-      local Qwen3.8 extraction prompts and large-PDF PaddleOCR page scoring — with zero Python edits.
-      Inspect live compiled prompts anytime via <code>GET /prompts</code> and <code>GET /schema</code>.
+      Every key definition (<strong>8 document types, 65 keys</strong>), extraction rule, PaddleOCR triage keyword weight,
+      on-demand domain glossary entry (<strong>10 APAC/SG/HK/US wealth terms</strong>), and per-solution prompt preamble is
+      declared in <code>extraction_schema.yaml</code> (linked from <code>config.yaml</code>). Updating YAML immediately updates
+      local Qwen3.8 prompts and large-PDF page scoring with zero Python edits. Inspect live compiled prompts anytime via
+      <code>GET /prompts</code> and <code>GET /schema</code>.
     </p>
 
     <!-- PART 1: HOW EACH SOLUTION CONSTRUCTS ITS PROMPT -->
     <section class="card">
       <h2>1. How Each Solution Path Handles Prompt Construction</h2>
-      <p class="caption">All 4 lanes share the same YAML-compiled System Prompt and compact JSON output protocol, while injecting a tailored <code>solution_contexts</code> preamble and input payload format.</p>
+      <p class="caption">All 4 lanes share the same YAML-compiled System Prompt, on-demand glossary matcher, density-aware chunking (sparse text-only docs merge up to 12p / 22k chars into 1 call; dense tables guard <code>pages_per_call: 4</code>, <code>max_chars_per_call: 12000</code>, and <code>max_numeric_tokens_per_call: 300</code>), and compact JSON protocol.</p>
 
       <div class="sol-grid">
         <div class="sol-card excel">
           <h3>Lane A &middot; Excel Cell-Only Parser</h3>
-          <p>Serializes every non-empty worksheet into pipe-delimited Markdown rows (<code>col1 | col2 | ...</code>), repeating sheet title &amp; header row on split chunks (&le;12,000 chars). Zero OCR and zero vision tokens.</p>
+          <p><code>openpyxl(read_only=True, data_only=True)</code> runs 2D 4-connected region segmentation (<code>_find_table_regions()</code>) to split stacked or side-by-side tables on the same sheet into coordinate-labeled blocks (<code>[Sheet: ... | Table 1/3 (A1:F10)]</code>), repeating each block's header on &gt;12,000-char splits. Zero OCR.</p>
           <span class="tag">solution_mode: excel</span>
-          <span class="tag">text-only</span>
-          <span class="tag">Qwen3.8 only</span>
+          <span class="tag">excel_table / excel_multi_table</span>
+          <span class="tag">0 OCR</span>
         </div>
         <div class="sol-card smallpdf">
           <h3>Lane B &middot; Small PDF (&le; 9 pages)</h3>
-          <p>Extracts embedded text via PyMuPDF (calling PaddleOCR only if a page has &lt;60 chars). Packs 3&ndash;5 pages per call with explicit <code>### [Page N | page=N]</code> boundaries so mixed pages classify independently.</p>
+          <p>Digital pages use <code>PyMuPDF find_tables()</code> to emit column-locked Markdown tables (<code>markdown_table</code>) or fall back to visual <code>sort=True</code> text (<code>sorted_text</code>) when unruled. Scanned pages (&lt;60 chars) route to local PaddleOCR (<code>paddle_ocr</code>). Explicit <code>### [Page N | page=N]</code> boundaries preserve mixed-doc classification.</p>
           <span class="tag">solution_mode: small_pdf</span>
-          <span class="tag">pages_per_call: 4</span>
-          <span class="tag">mixed-doc aware</span>
+          <span class="tag">find_tables() &rarr; MD</span>
+          <span class="tag">&le;4p &amp; &le;12k chars</span>
         </div>
         <div class="sol-card largepdf">
           <h3>Lane C &middot; Large PDF (&gt; 9p Triage)</h3>
-          <p>Loads <code>triage_keywords</code> from <code>extraction_schema.yaml</code> to score PaddleOCR/PyMuPDF pages, drops legal T&amp;C, and sends only top-K numeric pages (3&ndash;5 pages/chunk) with a focused insurance/brokerage preamble.</p>
+          <p>Probes embedded text via PyMuPDF first; scanned pages (&lt;60 chars, or all pages if <code>force_paddle_ocr_for_large_pdf=true</code>) run PaddleOCR (:8866, &le;1024px) in front-10/back-8/stride priority order within a 48% soft-budget cap. Document-type-aware YAML + word-boundary glossary scoring damps running headers and glossary prose walls, keeps top-8 (adaptively up to 12 when SLA headroom &ge;30s &amp; score &ge;18.0), and upgrades selected digital pages to Markdown tables.</p>
           <span class="tag">solution_mode: large_pdf_triage</span>
-          <span class="tag">PaddleOCR triage</span>
-          <span class="tag">top-8 pages</span>
+          <span class="tag">adaptive: 8&ndash;12p</span>
+          <span class="tag">MD + scan OCR</span>
         </div>
         <div class="sol-card image">
           <h3>Lane D &middot; Images &amp; WebM Media</h3>
-          <p>Decodes HEIC/WEBM/JPG/PNG/WEBP, clamps to &le;1024px, runs row-aligned local PaddleOCR, and sends <strong>both</strong> the aligned OCR text and the 1024px JPEG image URL to Qwen3.8 multimodal vision for column cross-checking.</p>
+          <p>Decodes HEIC/HEIF (<code>pillow-heif</code>), WebM sharpest keyframe (OpenCV Laplacian variance), JPG, PNG, WEBP, TIFF, BMP, GIF, and AVIF. Clamps longest edge to &le;1024px JPEG, runs row-aligned PaddleOCR (<code>y/14px</code> buckets joined by <code>" | "</code>), and sends <strong>both</strong> OCR text and the JPEG image to Qwen3.8 Vision (<code>vision_for_images: true</code>).</p>
           <span class="tag">solution_mode: image_media</span>
           <span class="tag">OCR + Vision</span>
           <span class="tag">&le;1024px JPEG</span>
@@ -183,8 +189,8 @@
 
     <!-- PART 2: PROMPT TEMPLATES SUMMARY -->
     <section class="card">
-      <h2>2. Prompt Architecture Summary (System + Per-Solution User + Output Protocol)</h2>
-      <p class="caption">Compiled dynamically at runtime by <code>build_system_prompt()</code> and <code>build_user_prompt()</code> in <code>solutions/qwen_client.py</code>.</p>
+      <h2>2. Prompt Architecture Summary (System + User + On-Demand Glossary + Output Protocol)</h2>
+      <p class="caption">Compiled dynamically at runtime by <code>build_system_prompt()</code>, <code>match_glossary_terms()</code>, and <code>build_user_prompt()</code> in <code>solutions/qwen_client.py</code>.</p>
 
       <h3 style="font-size:13.5px; margin-top:8px;">A. Compiled System Prompt Structure</h3>
       <pre>[role_instruction from extraction_schema.yaml]
@@ -192,37 +198,43 @@ Allowed `document_type` categories: investment | funding | bank_statement | insu
 
 Key Definitions by `document_type`:
 - &lt;primary hinted doc_type first (full key: definition list + extraction_rule)&gt;
-- &lt;all other doc_types (full definitions when auto-detect, or compact key list when hinted, so mixed pages still classify accurately)&gt;
+- &lt;all other doc_types (full definitions when auto-detect, or compact key list when hinted &amp; &gt;6 keys, so mixed pages still classify accurately)&gt;
 
 Rules:
 1. Assign best-fitting `document_type` PER ROW (supports mixed PDF/Excel).
 2. Extract concrete numbers from ALL sections shown; never invent numbers.
 3. Prefer standardized `metric_key` names from YAML definitions.
 4. Preserve exact `value_raw` + ISO `currency` + `unit` + `as_of_date`.
-5. Put concise context (round, broker, term, unit price) in `notes`.
+5. Put concise context (round, broker, term, share price) in `notes`.
 
 Output ONLY compact minified JSON (cuts output tokens ~75% for &lt;50s SLA):
-{"r":[["doc_type","section_or_sheet",page_int,"entity_or_ticker","metric_key","value_raw","currency","unit","as_of_date","notes"],...]}</pre>
+{"r":[["doc_type","section_or_sheet",page_int,"entity_or_ticker","metric_key","value_raw","currency","unit","as_of_date","notes"],...]}
+Example:
+[few_shot_example from extraction_schema.yaml]</pre>
 
       <h3 style="font-size:13.5px; margin-top:16px;">B. Per-Solution User Prompt Payload Template</h3>
       <pre>Client: {client_name} | File: {source_file} | Pipeline: {excel | small_pdf | large_pdf_triage | image_media}
 Optional hint: document_type='{doc_type_hint}' (or Auto-detect per row)
 Context: {prompt_settings.solution_contexts[solution_mode]}
+[ONLY when chunk text matches aliases in domain_glossary — 0 extra tokens otherwise:]
+Matched Domain Term Definitions (follow these classifications strictly):
+- {term}: {definition}
 Extract key financial numbers from ALL sections below into compact JSON {"r":[[...]]}:
 
 ### [{section_or_sheet} | page={page_number}]
-{pipe-delimited Excel rows OR PyMuPDF text OR row-bucketed PaddleOCR text}
-[+ base64 1024px JPEG image_url when solution_mode == image_media]</pre>
+{2D-segmented Excel blocks OR PyMuPDF Markdown tables / sorted text OR row-bucketed PaddleOCR text}
+[+ base64 1024px JPEG image_url when use_vision is active (image_media, or prefer_vision_for_pdf)]</pre>
 
       <h3 style="font-size:13.5px; margin-top:16px;">C. Local PaddleOCR Prompt (Optional Ollama PaddleOCR-VL Engine)</h3>
       <pre>Default engine (`rapidocr`): Deterministic PP-OCR ONNX det + rec + row-bucketing (y_bucket = round(y / 14px), joined by " | ") — zero LLM tokens.
+Native engine (`paddleocr`): PaddlePaddle `PaddleOCR(use_angle_cls=True, lang="ch")`.
 Optional Ollama engine (`ollama_paddleocr` / MedAIBase/PaddleOCR-VL:0.9b): prompt = "OCR:", temperature = 0, image &lt;= 1024px.</pre>
     </section>
 
     <!-- PART 3: INTERACTIVE KEY DEFINITIONS BY DOCUMENT TYPE -->
     <section class="card">
-      <h2>3. Configurable Key Definitions by <code>document_type</code> (<code>extraction_schema.yaml</code>)</h2>
-      <p class="caption">Select a document type to inspect all standardized keys, business definitions, extraction rules, and PaddleOCR triage keywords.</p>
+      <h2>3. Configurable Key Definitions by <code>document_type</code> (65 Keys in <code>extraction_schema.yaml</code>)</h2>
+      <p class="caption">Select a document type to inspect all standardized keys, business definitions, extraction rules, and exact YAML triage keyword weights.</p>
 
       <div class="tabs" id="docTabs"></div>
       <div id="schemaRule" class="rule-box"></div>
@@ -235,11 +247,30 @@ Optional Ollama engine (`ollama_paddleocr` / MedAIBase/PaddleOCR-VL:0.9b): promp
         </thead>
         <tbody id="schemaRows"></tbody>
       </table>
-      <p class="caption" id="triageKws" style="margin-top:12px;"></p>
+      <p class="caption" id="triageKws" style="margin-top:12px; margin-bottom:0;"></p>
+    </section>
+
+    <!-- PART 4: ON-DEMAND DOMAIN GLOSSARY -->
+    <section class="card" style="overflow-x:auto;">
+      <h2>4. On-Demand Domain Glossary (10 Entries in <code>extraction_schema.yaml</code>)</h2>
+      <p class="caption">
+        Matched dynamically per chunk by <code>match_glossary_terms()</code> in <code>solutions/qwen_client.py</code> — short alphanumeric acronyms (&le;4 chars) use strict word-boundary regex (<code>\b...\b</code>) to prevent false positives, while longer aliases use case-insensitive substring matching. Zero tokens are added when a term does not appear in the chunk. Aliases of length &ge;3 are also auto-loaded into large-PDF triage scoring (weight <code>2.5</code>).
+      </p>
+      <table>
+        <thead>
+          <tr>
+            <th style="width:20%">Term</th>
+            <th style="width:14%">Target Type</th>
+            <th style="width:24%">Trigger Aliases</th>
+            <th>Injected Classification &amp; Key Guidance</th>
+          </tr>
+        </thead>
+        <tbody id="glossaryRows"></tbody>
+      </table>
     </section>
 
     <footer>
-      your-finanical-plan &middot; Edit <code>extraction_schema.yaml</code> to customize keys &amp; rules &middot; Inspect live via <code>GET /prompts</code>
+      your-financial-plan &middot; Edit <code>extraction_schema.yaml</code> to customize keys, glossary &amp; rules &middot; Inspect live via <code>GET /prompts</code> &amp; <code>GET /schema</code>
     </footer>
   </main>
 
@@ -248,7 +279,7 @@ Optional Ollama engine (`ollama_paddleocr` / MedAIBase/PaddleOCR-VL:0.9b): promp
       investment: {
         desc: "Public equities, ETFs, mutual funds, bonds, and brokerage portfolio statements.",
         rule: "Extract per-ticker/security holdings plus consolidated account totals and cash sweep balances.",
-        triage: "market value (3.0), portfolio summary (3.5), account value (3.5), total value (3.0), cost basis (2.5), holdings (2.5), ticker (2.5), shares (2.0), dividend (2.0), cusip (2.0)",
+        triage: "account value (3.5), portfolio summary (3.5), market value (3.0), total value (3.0), asset allocation (2.5), cost basis (2.5), holdings (2.5), ticker (2.5), cusip (2.0), dividend (2.0), equities (2.0), fixed income (2.0), shares (2.0), unrealized (2.0), nav (1.8), quantity (1.8), symbol (1.8)",
         keys: [
           ["shares", "Number of shares, units, or contracts held for a ticker/security"],
           ["avg_cost", "Average unit purchase price / cost per share"],
@@ -261,13 +292,15 @@ Optional Ollama engine (`ollama_paddleocr` / MedAIBase/PaddleOCR-VL:0.9b): promp
           ["yield_pct", "Annualized dividend, SEC, or distribution yield (%)"],
           ["allocation_pct", "Portfolio weight or asset class allocation (%)"],
           ["cash_sweep", "Cash or money market sweep balance inside the brokerage account"],
+          ["principal_amount", "Face value, par amount, or initial principal (e.g., T-Bill, SSB, structured note, bond)"],
+          ["maturity_value", "Payout amount at maturity (e.g., T-Bill or fixed-income maturity value)"],
           ["total_portfolio_value", "Consolidated total value of the investment account or portfolio"]
         ]
       },
       funding: {
         desc: "Private startup investments, SAFE/convertible notes, angel checks, and VC/PE fund commitments.",
         rule: "Include company/fund name as entity and funding round/vehicle (e.g., Series A, Seed SAFE, LP) in notes.",
-        triage: "investment amount (3.0), invested amount (3.0), funding (2.5), series a/b/c (2.5), valuation (2.5), commitment (2.5), capital call (2.5), safe (2.0)",
+        triage: "invested amount (3.0), investment amount (3.0), capital call (2.5), commitment (2.5), funding (2.5), seed round (2.5), series a (2.5), series b (2.5), series c (2.5), valuation (2.5), safe (2.0)",
         keys: [
           ["investment_amount", "Principal capital invested into a startup round or private deal"],
           ["commitment", "Total LP capital commitment to a VC/PE fund"],
@@ -277,13 +310,15 @@ Optional Ollama engine (`ollama_paddleocr` / MedAIBase/PaddleOCR-VL:0.9b): promp
           ["post_money_valuation", "Post-money valuation or latest mark valuation"],
           ["ownership_pct", "Equity ownership percentage held (%)"],
           ["current_nav", "Latest reported fair value / NAV of the private holding"],
-          ["distribution", "Cash or stock distributions returned to investor"]
+          ["distribution", "Cash or stock distributions returned to investor (DPI)"],
+          ["tvpi", "Total Value to Paid-In multiple (e.g., 1.85x) for a private fund"],
+          ["irr_pct", "Net or gross Internal Rate of Return (%) for a private fund"]
         ]
       },
       bank_statement: {
         desc: "Checking, savings, multi-currency bank accounts, and fixed/term deposit statements.",
         rule: "Always extract account summary balances/totals, interest, and major transfers/payroll; skip tiny routine retail purchases (<$200) when summary totals exist.",
-        triage: "beginning balance (3.5), ending balance (3.5), opening/closing balance (3.5), account summary (3.5), total deposits (3.0), total withdrawals (3.0), interest earned (2.0)",
+        triage: "account summary (3.5), beginning balance (3.5), closing balance (3.5), ending balance (3.5), opening balance (3.5), total deposits (3.0), total withdrawals (3.0), interest earned (2.0), statement period (2.0), checking (1.8), savings (1.8)",
         keys: [
           ["beginning_balance", "Account balance at the start of the statement period"],
           ["ending_balance", "Account balance at the end of the statement period"],
@@ -301,7 +336,7 @@ Optional Ollama engine (`ollama_paddleocr` / MedAIBase/PaddleOCR-VL:0.9b): promp
       insurance: {
         desc: "Whole life, term life, savings, critical illness, medical, and annuity policies (including 60-100p contracts).",
         rule: "Use policy number or benefit/rider name as entity; capture both guaranteed cash value and total surrender value across key policy years when tables are present.",
-        triage: "policy schedule (4.5), schedule of benefits (4.5), sum assured (4.5), annual premium (4.5), table of values (4.5), cash value (4.0), surrender value (4.0), face amount (4.0), death benefit (3.5), coverage limit (3.0)",
+        triage: "annual premium (4.5), policy schedule (4.5), schedule of benefits (4.5), sum assured (4.5), table of values (4.5), benefit summary (4.0), cash value (4.0), face amount (4.0), policy summary (4.0), surrender value (4.0), total premium (4.0), death benefit (3.5), guaranteed value (3.5), modal premium (3.5), planned premium (3.5), coverage limit (3.0), policy number (3.0), deductible (2.5), illustration (2.5), maturity date (2.5), non-guaranteed (2.5), rider (2.0)",
         keys: [
           ["sum_assured", "Base sum assured, face amount, or core insured amount"],
           ["death_benefit", "Total payable death benefit including bonuses/dividends"],
@@ -322,7 +357,7 @@ Optional Ollama engine (`ollama_paddleocr` / MedAIBase/PaddleOCR-VL:0.9b): promp
       liability: {
         desc: "Mortgages, personal/auto loans, credit cards, and margin debt.",
         rule: "Extract unpaid principal, credit limits, APR/interest rate, and scheduled repayments.",
-        triage: "loan balance (3.0), mortgage (2.5), credit limit (2.5), monthly payment (2.5), apr (2.0)",
+        triage: "loan balance (3.0), credit limit (2.5), monthly payment (2.5), mortgage (2.5), apr (2.0)",
         keys: [
           ["principal_balance", "Remaining unpaid principal or statement balance owed"],
           ["credit_limit", "Total revolving credit limit"],
@@ -334,7 +369,7 @@ Optional Ollama engine (`ollama_paddleocr` / MedAIBase/PaddleOCR-VL:0.9b): promp
       income_tax: {
         desc: "Tax filings, W-2/1099/IR8A/BIR60 compensation statements, and tax assessments.",
         rule: "Extract gross income, taxable income, tax withheld, and net tax due or refund.",
-        triage: "taxable income (3.0), gross income (2.5), tax withheld (2.5), tax due (2.5), tax refund (2.5)",
+        triage: "taxable income (3.0), gross income (2.5), tax due (2.5), tax refund (2.5), tax withheld (2.5)",
         keys: [
           ["gross_income", "Total gross compensation or income before deductions"],
           ["taxable_income", "Net assessable / taxable income"],
@@ -346,7 +381,7 @@ Optional Ollama engine (`ollama_paddleocr` / MedAIBase/PaddleOCR-VL:0.9b): promp
       real_estate: {
         desc: "Property appraisals, mortgage equity summaries, and rental income statements.",
         rule: "Extract property valuation, rental cash flow, and recurring property expenses.",
-        triage: "property value (2.5), rental income (2.5), appraised value (2.5), property tax (2.0)",
+        triage: "appraised value (2.5), property value (2.5), rental income (2.5), property tax (2.0)",
         keys: [
           ["property_value", "Estimated or appraised market value of the property"],
           ["rental_income", "Monthly or annual gross rental income"],
@@ -363,6 +398,69 @@ Optional Ollama engine (`ollama_paddleocr` / MedAIBase/PaddleOCR-VL:0.9b): promp
         ]
       }
     };
+
+    const GLOSSARY = [
+      {
+        term: "SRS",
+        type: "investment",
+        aliases: "srs, supplementary retirement scheme",
+        def: "Singapore Supplementary Retirement Scheme tax-advantaged account (NOT a stock ticker). Tag SRS holdings/T-Bills/funds as investment (or bank_statement if idle SRS cash) and preserve 'SRS' in entity_or_ticker or notes."
+      },
+      {
+        term: "T-Bill",
+        type: "investment",
+        aliases: "t-bill, tbill, t bill, treasury bill, mas bill, bs2",
+        def: "Short-term government Treasury Bill (e.g., 6-Month / 1-Year MAS or US T-Bill). Tag as investment; extract principal_amount (face value), cost_basis (purchase/allotted price), yield_pct (cut-off/discount yield %), and maturity_value with maturity date in notes/as_of_date."
+      },
+      {
+        term: "SSB / SGS",
+        type: "investment",
+        aliases: "ssb, singapore savings bond, sgs bond, sgs",
+        def: "Singapore Savings Bond or Singapore Government Securities. Tag as investment; extract principal_amount / market_value and yield_pct."
+      },
+      {
+        term: "Private Fund / PE / VC / Feeder / SPV",
+        type: "funding",
+        aliases: "private fund, feeder fund, private equity, hedge fund, spv, tvpi, dpi, irr, capital call, uncalled, gp, lp commitment",
+        def: "Private investment fund, PE/VC/hedge/feeder fund, or SPV. Tag as funding (or investment if listed inside a brokerage portfolio); extract commitment, called_capital, uncalled_capital, current_nav, distribution, tvpi, and irr_pct."
+      },
+      {
+        term: "CPF / CPFIS",
+        type: "investment",
+        aliases: "cpf, cpf-oa, cpf-sa, cpf-ma, cpfis, cpf oa, cpf sa, cpf ma",
+        def: "Singapore Central Provident Fund (Ordinary/Special/MediSave Accounts) or CPF Investment Scheme. Tag invested CPFIS assets as investment and CPF cash balances as bank_statement."
+      },
+      {
+        term: "Structured Note (ELN / FCN / DCI)",
+        type: "investment",
+        aliases: "eln, fcn, dci, structured note, equity-linked, fixed coupon note, dual currency",
+        def: "Bank-issued structured investment note (Equity-Linked Note, Fixed Coupon Note, Dual Currency Investment). Tag as investment; extract principal_amount, market_value, yield_pct (coupon p.a.), and put underlying/maturity in notes."
+      },
+      {
+        term: "ILP",
+        type: "insurance",
+        aliases: "ilp, investment-linked, investment linked policy",
+        def: "Investment-Linked Insurance Policy combining life protection and sub-fund value. Tag as insurance; extract sum_assured, annual_premium, cash_value / account_value, and surrender_value."
+      },
+      {
+        term: "UT / MMF / REIT",
+        type: "investment",
+        aliases: "unit trust, mmf, money market fund, reit",
+        def: "Unit Trust, Money Market Fund, or Real Estate Investment Trust. Tag as investment; extract shares/units, market_value, cost_basis, dividend, and yield_pct."
+      },
+      {
+        term: "FD / TD",
+        type: "bank_statement",
+        aliases: "fixed deposit, time deposit, fd , td ",
+        def: "Bank Fixed Deposit or Time Deposit placement. Tag as bank_statement; extract fixed_deposit_principal and apy_pct."
+      },
+      {
+        term: "MPF",
+        type: "investment",
+        aliases: "mpf, mandatory provident fund",
+        def: "Hong Kong Mandatory Provident Fund retirement investment account. Tag as investment and extract market_value / total_portfolio_value."
+      }
+    ];
 
     const tabsEl = document.getElementById('docTabs');
     Object.keys(SCHEMA).forEach((k, idx) => {
@@ -383,9 +481,13 @@ Optional Ollama engine (`ollama_paddleocr` / MedAIBase/PaddleOCR-VL:0.9b): promp
         .map(([k, def]) => `<tr><td><code>${k}</code></td><td>${def}</td></tr>`)
         .join('');
       document.getElementById('triageKws').innerHTML =
-        `<strong>PaddleOCR Triage Keywords (weight):</strong> ${s.triage}`;
+        `<strong>YAML Triage Keywords (weight):</strong> ${s.triage}`;
     }
     selectType('investment', tabsEl.firstChild);
+
+    document.getElementById('glossaryRows').innerHTML = GLOSSARY
+      .map(g => `<tr><td><strong>${g.term}</strong></td><td><span class="pill-type">${g.type}</span></td><td><code>${g.aliases}</code></td><td>${g.def}</td></tr>`)
+      .join('');
   </script>
 </body>
 </html>

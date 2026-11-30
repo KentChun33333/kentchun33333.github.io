@@ -10,10 +10,14 @@ import logging
 from pathlib import Path
 from typing import List, Optional, Tuple
 
-from solutions import ConfigNode, load_extraction_schema
 from solutions.excel_parser import parse_excel_to_units
-from solutions.image_utils import normalize_image_bytes
-from solutions.models import (
+from solutions.ocr_client import PaddleOCRClient
+from solutions.page_triage import extract_and_triage_pdf_pages
+from solutions.qwen_client import QwenClient, chunk_units_for_llm
+from solutions.verifier import verify_extraction
+from utils import ConfigNode, load_extraction_schema
+from utils.image_utils import normalize_image_bytes
+from utils.models import (
     DeadlineBudget,
     ExtractedRecord,
     ExtractionResult,
@@ -22,10 +26,6 @@ from solutions.models import (
     deduplicate_and_number,
     records_to_csv,
 )
-from solutions.ocr_client import PaddleOCRClient
-from solutions.page_triage import extract_and_triage_pdf_pages
-from solutions.qwen_client import QwenClient, chunk_units_for_llm
-from solutions.verifier import verify_extraction
 
 logger = logging.getLogger(__name__)
 
@@ -152,11 +152,16 @@ async def process_document_with_units(
         total_units = 1
         use_vision = cfg.llm.vision_for_images or not bool(ocr_text)
 
-    # Chunk units strictly respecting pages_per_call (3-5) and max_chars_per_call
+    # Density-aware chunking: sparse text-only docs merge into 1 call; dense tables guard output token budget
     chunks = chunk_units_for_llm(
         units,
         pages_per_call=cfg.llm.pages_per_call,
         max_chars_per_call=cfg.llm.max_chars_per_call,
+        use_vision=use_vision,
+        sparse_max_pages_per_call=int(cfg.llm.get("sparse_max_pages_per_call", 12)),
+        sparse_max_chars_per_call=int(cfg.llm.get("sparse_max_chars_per_call", 22000)),
+        sparse_numeric_threshold=int(cfg.llm.get("sparse_numeric_threshold", 30)),
+        max_numeric_tokens_per_call=int(cfg.llm.get("max_numeric_tokens_per_call", 300)),
     )
 
     all_records: List[ExtractedRecord] = []

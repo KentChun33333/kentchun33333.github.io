@@ -40,12 +40,12 @@ import uvicorn
 from fastapi import Body, FastAPI, File, Form, HTTPException, Query, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
 
-from solutions import PROJECT_ROOT, load_config, load_extraction_schema
-from solutions.models import VALID_DOC_TYPES
 from solutions.ocr_client import PaddleOCRClient
 from solutions.pipeline import process_document_with_units
 from solutions.qwen_client import QwenClient, build_system_prompt
-from solutions.run_store import (
+from utils import PROJECT_ROOT, load_config, load_extraction_schema
+from utils.models import VALID_DOC_TYPES
+from utils.run_store import (
     DEFAULT_ISSUE_TAGS,
     VALID_LABEL_STATUSES,
     create_run,

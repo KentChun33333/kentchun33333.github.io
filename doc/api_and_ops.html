@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1" />
-  <title>your-finanical-plan · API, PaddleOCR Hosting &amp; Benchmarks</title>
+  <title>your-financial-plan · API, Review UI, Verifier &amp; Benchmarks</title>
   <style>
     @import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap');
 
@@ -20,7 +20,9 @@
       --green: #087f5b;
       --green-soft: #edf9f4;
       --amber: #b76b00;
+      --amber-soft: #fff8eb;
       --blue: #3569c8;
+      --blue-soft: #eef4ff;
       --navy: #202b3a;
       --shadow: 0 12px 34px rgba(25, 25, 25, .07);
     }
@@ -47,7 +49,7 @@
       display: grid; place-items: center; font-size: 13px; font-weight: 700;
     }
     .subbrand { border-left: 1px solid var(--line); padding-left: 14px; color: var(--muted); font-size: 13px; }
-    .nav-links { display: flex; align-items: center; gap: 8px; }
+    .nav-links { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
     .nav-links a {
       text-decoration: none; color: var(--muted); font-size: 13px; font-weight: 600;
       padding: 7px 13px; border-radius: 5px; border: 1px solid transparent; transition: all .15s;
@@ -59,7 +61,7 @@
     .app { max-width: 1200px; margin: 0 auto; padding: 28px 24px 64px; }
     .eyebrow { color: var(--red); font-size: 11px; font-weight: 700; letter-spacing: .13em; text-transform: uppercase; }
     h1 { font-size: 32px; letter-spacing: -.035em; margin: 4px 0 8px; }
-    p.lead { color: var(--muted); font-size: 14px; margin-bottom: 22px; max-width: 780px; }
+    p.lead { color: var(--muted); font-size: 14px; margin-bottom: 22px; max-width: 860px; }
     .card {
       background: var(--paper); border: 1px solid var(--line);
       border-radius: 9px; box-shadow: var(--shadow); padding: 20px 22px; margin-bottom: 20px;
@@ -68,6 +70,16 @@
     .card h3 { font-size: 14px; margin-bottom: 6px; }
     .muted { color: var(--muted); font-size: 13px; }
     .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+    .kpi-row {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      gap: 12px; margin-bottom: 16px;
+    }
+    .kpi {
+      background: #fafaf8; border: 1px solid var(--line); border-radius: 8px; padding: 12px 14px;
+    }
+    .kpi small { display: block; font-size: 11px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
+    .kpi strong { display: block; font-size: 20px; color: var(--ink); margin-top: 2px; }
+    .kpi span { font-size: 11.5px; color: var(--muted); }
     @media (max-width: 820px) { .grid-2 { grid-template-columns: 1fr; } }
     pre {
       background: #202b3a; color: #e8eef7; border-radius: 7px; padding: 14px 16px;
@@ -77,13 +89,29 @@
       font-family: 'IBM Plex Mono', monospace; font-size: 11.5px;
       background: #f0f0ed; color: var(--navy); padding: 2px 6px; border-radius: 4px;
     }
-    table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 12.5px; }
-    th { text-align: left; color: var(--muted); background: var(--bg); padding: 9px 10px; border-bottom: 1px solid var(--line); }
-    td { padding: 10px 10px; border-bottom: 1px solid var(--line); }
+    table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 12px; }
+    th { text-align: left; color: var(--muted); background: var(--bg); padding: 8px 9px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+    td { padding: 8px 9px; border-bottom: 1px solid var(--line); vertical-align: top; }
     tr:hover td { background: #fafaf8; }
     .pill-pass {
-      display: inline-block; padding: 2px 9px; border-radius: 99px; font-size: 11px; font-weight: 700;
+      display: inline-block; padding: 2px 8px; border-radius: 99px; font-size: 10.5px; font-weight: 700;
       background: var(--green-soft); color: var(--green); border: 1px solid #b8e6d5;
+    }
+    .pill-warn {
+      display: inline-block; padding: 2px 8px; border-radius: 99px; font-size: 10.5px; font-weight: 700;
+      background: var(--amber-soft); color: var(--amber); border: 1px solid #f0d7a8;
+    }
+    .method {
+      display: inline-block; font: 700 10.5px 'IBM Plex Mono', monospace;
+      padding: 2px 6px; border-radius: 4px; min-width: 52px; text-align: center;
+    }
+    .m-get { background: var(--blue-soft); color: var(--blue); }
+    .m-post { background: var(--green-soft); color: var(--green); }
+    .m-put { background: var(--amber-soft); color: var(--amber); }
+    .m-del { background: var(--red-soft); color: var(--red); }
+    .note-box {
+      background: #fafaf8; border: 1px solid var(--line); border-left: 3px solid var(--blue);
+      border-radius: 6px; padding: 10px 14px; font-size: 12.5px; color: var(--muted); margin-top: 12px;
     }
     footer {
       margin-top: 32px; text-align: center; color: var(--muted); font-size: 12px;
@@ -94,99 +122,193 @@
 <body>
   <header class="topbar">
     <div class="brand">
-      <div class="logo"><i>FP</i> your-finanical-plan</div>
-      <div class="subbrand">Operations, Local PaddleOCR Hosting &amp; Live Benchmarks</div>
+      <div class="logo"><i>FP</i> your-financial-plan</div>
+      <div class="subbrand">API v1.1, Review UI, Verifier &amp; Verified 16-File Telemetry</div>
     </div>
     <nav class="nav-links">
-      <a href="index.html">Architecture &amp; 2D Diagrams</a>
+      <a href="index.html">Architecture Walkthrough</a>
       <a href="prompts_and_schema.html">Prompts &amp; Key Schema</a>
-      <a href="api_and_ops.html" class="active">API, PaddleOCR &amp; Benchmarks</a>
-      <span class="mode-pill">PORT :8000 · OCR :8866</span>
+      <a href="api_and_ops.html" class="active">API, UI &amp; Benchmarks</a>
+      <span class="mode-pill">API/UI :8000 · OCR :8866</span>
     </nav>
   </header>
 
   <main class="app">
     <div class="eyebrow">Verified Telemetry &middot; Local Apple Silicon Deployment</div>
-    <h1>API Reference, Local PaddleOCR Hosting &amp; Benchmarks</h1>
+    <h1>API Reference, 3-Pane Review UI, Verifier &amp; Benchmarks</h1>
     <p class="lead">
-      Measured end-to-end against local <code>qwen3.8-flash-next-iq3_s</code> (<code>127.0.0.1:8081</code>)
-      and self-hosted PaddleOCR PP-OCR ONNX (<code>127.0.0.1:8866</code>). All configuration lives directly in <code>config.yaml</code> (no separate <code>config.py</code>).
+      Measured end-to-end against local <code>qwen3.8-flash-next-iq3_s</code> (<code>127.0.0.1:8081/v1</code>)
+      and self-hosted PaddleOCR PP-OCR ONNX (<code>127.0.0.1:8866</code>). All runtime settings live in
+      <code>config.yaml</code> (no separate <code>config.py</code>) and all schema/glossary definitions in <code>extraction_schema.yaml</code>.
     </p>
 
+    <!-- SECTION 1: LATEST 16-FILE BATCH BENCHMARK -->
     <section class="card" style="overflow-x:auto;">
-      <h2>Verified Sync API Benchmark Results (&lt; 50s SLA)</h2>
+      <h2>1. Verified 16-File Dataset Run (<code>runs/20261130-181029-91e18a</code>)</h2>
+      <p class="muted" style="margin-bottom:14px;">
+        Full-dataset batch run under current code &amp; <code>config.yaml</code> (<code>max_selected_pages: 8</code>, <code>pages_per_call: 4</code>, <code>max_chars_per_call: 12000</code>, <code>table_aware_extraction: true</code>, <code>batch_run.py --workers 2</code>, <code>per_file_timeout_sec: 180.0</code>).
+      </p>
+
+      <div class="kpi-row">
+        <div class="kpi"><small>Dataset Coverage</small><strong>16 / 16 OK</strong><span>PDF, Excel, HEIC, WebM, PNG, JPG, WEBP</span></div>
+        <div class="kpi"><small>Extracted Records</small><strong>561 rows</strong><span>Per-file sum across all 16 documents</span></div>
+        <div class="kpi"><small>Verbatim Grounding</small><strong>560 / 561 (99.82%)</strong><span>1 ungrounded candidate flagged (0.35 conf)</span></div>
+        <div class="kpi"><small>Arithmetic Checks</small><strong>57 checks</strong><span>46 pass &middot; 11 mismatches surfaced for UI review</span></div>
+        <div class="kpi"><small>Batch Wall-Clock</small><strong>457.19s</strong><span>2-worker shared semaphore on local Qwen3.8</span></div>
+      </div>
+
       <table>
         <thead>
           <tr>
             <th>Sample File</th>
-            <th>Category / Format</th>
-            <th>Units Selected</th>
-            <th>PaddleOCR</th>
-            <th>LLM Calls</th>
+            <th>Kind</th>
+            <th>Units</th>
+            <th>OCR</th>
+            <th>LLM</th>
+            <th>Parse Tiers</th>
             <th>Rows</th>
-            <th>Detected Types</th>
+            <th>Grounded</th>
+            <th>Math Checks</th>
             <th>Elapsed</th>
-            <th>SLA</th>
+            <th>Detected Types</th>
           </tr>
         </thead>
         <tbody>
-          <tr><td><code>builders_bank_sample_statement.pdf</code></td><td>Web real 2p bank PDF</td><td>2 &rarr; 2</td><td>0</td><td>1</td><td>12</td><td><code>bank_statement</code></td><td>11.27s</td><td><span class="pill-pass">PASS</span></td></tr>
-          <tr><td><code>mixed_financial_bundle.pdf</code></td><td>4p mixed PDF</td><td>4 &rarr; 4</td><td>0</td><td>1</td><td>27</td><td><code>bank, funding, insurance, investment</code></td><td>17.51s</td><td><span class="pill-pass">PASS</span></td></tr>
-          <tr><td><code>highres_brokerage_2048px.png</code></td><td>2048&times;2560 &rarr; 819&times;1024 PNG</td><td>1 &rarr; 1</td><td>1</td><td>1</td><td>25</td><td><code>funding, investment</code></td><td>19.22s</td><td><span class="pill-pass">PASS</span></td></tr>
-          <tr><td><code>sample_brokerage_iphone.heic</code></td><td>Apple HEIC &rarr; 819&times;1024</td><td>1 &rarr; 1</td><td>1 (0.75s)</td><td>1</td><td>25</td><td><code>funding, investment</code></td><td>18.51s</td><td><span class="pill-pass">PASS</span></td></tr>
-          <tr><td><code>sample_brokerage_clip.webm</code></td><td>WebM keyframe &rarr; 819&times;1024</td><td>1 &rarr; 1</td><td>1 (0.57s)</td><td>1</td><td>25</td><td><code>funding, investment</code></td><td>18.16s</td><td><span class="pill-pass">PASS</span></td></tr>
-          <tr><td><code>personal_wealth_multisheet.xlsx</code></td><td>4-sheet cell-only Excel</td><td>4 &rarr; 4</td><td>0 (Qwen3.8 only)</td><td>1</td><td>45</td><td><code>bank, funding, insurance, investment</code></td><td>28.50s</td><td><span class="pill-pass">PASS</span></td></tr>
-          <tr><td><code>equitable_sample_insurance_policy.pdf</code></td><td>Web real 57p insurance PDF</td><td>57 &rarr; 12</td><td>1</td><td>4</td><td>3</td><td><code>insurance</code></td><td>13.42s</td><td><span class="pill-pass">PASS</span></td></tr>
-          <tr><td><code>scanned_insurance_65pages.pdf</code></td><td>65p pure scanned PDF</td><td>65 &rarr; 4</td><td>65 (16.6s)</td><td>1</td><td>35</td><td><code>insurance</code></td><td>36.80s</td><td><span class="pill-pass">PASS</span></td></tr>
-          <tr><td><code>schwab_sample_investment_statement.pdf</code></td><td>Web real 19p Schwab PDF</td><td>19 &rarr; 8</td><td>0</td><td>2</td><td>58</td><td><code>bank_statement, investment</code></td><td>43.58s</td><td><span class="pill-pass">PASS</span></td></tr>
-          <tr><td><code>ubs_sample_portfolio.pdf</code></td><td>Web real 13p UBS PDF</td><td>13 &rarr; 8</td><td>0</td><td>2</td><td>34</td><td><code>investment</code></td><td>48.51s</td><td><span class="pill-pass">PASS</span></td></tr>
+          <tr><td><code>builders_bank_sample_statement.pdf</code></td><td>pdf</td><td>2 &rarr; 2</td><td>0</td><td>1</td><td><code>markdown_table:2</code></td><td>11</td><td><span class="pill-pass">11/11</span></td><td>1 (0 mis)</td><td>16.61s</td><td><code>bank_statement</code></td></tr>
+          <tr><td><code>carson_bank_sample_statement.pdf</code></td><td>pdf</td><td>6 &rarr; 6</td><td>0</td><td>2</td><td><code>markdown_table:5, sorted_text:1</code></td><td>42</td><td><span class="pill-pass">42/42</span></td><td>1 (0 mis)</td><td>50.74s</td><td><code>bank_statement, liability</code></td></tr>
+          <tr><td><code>equitable_sample_insurance_policy.pdf</code></td><td>pdf</td><td>57 &rarr; 8</td><td>1</td><td>2</td><td><code>markdown_table:2, sorted_text:6</code></td><td>2</td><td><span class="pill-pass">2/2</span></td><td>0</td><td>45.00s</td><td><code>insurance</code></td></tr>
+          <tr><td><code>greateastern_sample_insurance_policy.pdf</code></td><td>pdf</td><td>9 &rarr; 9</td><td>0</td><td>3</td><td><code>sorted_text:9</code></td><td>10</td><td><span class="pill-warn">9/10</span></td><td>0</td><td>28.68s</td><td><code>insurance</code></td></tr>
+          <tr><td><code>mixed_financial_bundle.pdf</code></td><td>pdf</td><td>4 &rarr; 4</td><td>0</td><td>1</td><td><code>markdown_table:4</code></td><td>25</td><td><span class="pill-pass">25/25</span></td><td>2 (0 mis)</td><td>43.10s</td><td><code>bank, funding, insurance, investment</code></td></tr>
+          <tr><td><code>scanned_insurance_65pages.pdf</code></td><td>pdf</td><td>65 &rarr; 4</td><td>65</td><td>1</td><td><code>paddle_ocr:4</code></td><td>30</td><td><span class="pill-pass">30/30</span></td><td>0</td><td>45.63s</td><td><code>insurance</code></td></tr>
+          <tr><td><code>schwab_sample_investment_statement.pdf</code></td><td>pdf</td><td>19 &rarr; 8</td><td>0</td><td>3</td><td><code>markdown_table:7, sorted_text:1</code></td><td>78</td><td><span class="pill-pass">78/78</span></td><td>3 (1 mis)</td><td>93.86s</td><td><code>bank_statement, investment</code></td></tr>
+          <tr><td><code>ubs_sample_portfolio.pdf</code></td><td>pdf</td><td>13 &rarr; 8</td><td>0</td><td>3</td><td><code>markdown_table:8</code></td><td>93</td><td><span class="pill-pass">93/93</span></td><td>12 (4 mis)</td><td>104.99s</td><td><code>investment</code></td></tr>
+          <tr><td><code>personal_wealth_multisheet.xlsx</code></td><td>excel</td><td>4 &rarr; 4</td><td>0</td><td>1</td><td><code>excel_table:4</code></td><td>40</td><td><span class="pill-pass">40/40</span></td><td>6 (1 mis)</td><td>42.15s</td><td><code>bank, funding, investment</code></td></tr>
+          <tr><td><code>messy_mixed_tables_single_sheet.xlsx</code></td><td>excel</td><td>2 &rarr; 2</td><td>0</td><td>1</td><td><code>excel_multi_table:2</code></td><td>48</td><td><span class="pill-pass">48/48</span></td><td>0</td><td>46.42s</td><td><code>bank, funding, tax, ins, inv, liab</code></td></tr>
+          <tr><td><code>sg_wealth_srs_tbill_private_fund.xlsx</code></td><td>excel</td><td>1 &rarr; 1</td><td>0</td><td>1</td><td><code>excel_multi_table:1</code></td><td>32</td><td><span class="pill-pass">32/32</span></td><td>2 (0 mis)</td><td>91.84s</td><td><code>bank, funding, insurance, investment</code></td></tr>
+          <tr><td><code>highres_brokerage_2048px.png</code></td><td>image</td><td>1 &rarr; 1</td><td>1</td><td>1</td><td><code>OCR + Vision</code></td><td>30</td><td><span class="pill-pass">30/30</span></td><td>6 (1 mis)</td><td>41.09s</td><td><code>funding, investment</code></td></tr>
+          <tr><td><code>sample_brokerage_iphone.heic</code></td><td>image</td><td>1 &rarr; 1</td><td>1</td><td>1</td><td><code>OCR + Vision</code></td><td>30</td><td><span class="pill-pass">30/30</span></td><td>6 (1 mis)</td><td>44.09s</td><td><code>funding, investment</code></td></tr>
+          <tr><td><code>sample_brokerage_clip.webm</code></td><td>image</td><td>1 &rarr; 1</td><td>1</td><td>1</td><td><code>OCR + Vision</code></td><td>30</td><td><span class="pill-pass">30/30</span></td><td>6 (1 mis)</td><td>45.46s</td><td><code>funding, investment</code></td></tr>
+          <tr><td><code>sample_brokerage_photo.jpg</code></td><td>image</td><td>1 &rarr; 1</td><td>1</td><td>1</td><td><code>OCR + Vision</code></td><td>30</td><td><span class="pill-pass">30/30</span></td><td>6 (1 mis)</td><td>44.43s</td><td><code>funding, investment</code></td></tr>
+          <tr><td><code>sample_brokerage_web.webp</code></td><td>image</td><td>1 &rarr; 1</td><td>1</td><td>1</td><td><code>OCR + Vision</code></td><td>30</td><td><span class="pill-pass">30/30</span></td><td>6 (1 mis)</td><td>45.03s</td><td><code>funding, investment</code></td></tr>
         </tbody>
       </table>
-      <p class="muted" style="margin-top:12px;">
-        <strong>Batch Run (<code>batch_run.py --workers 4</code>):</strong> 4 mixed modalities processed under a single global 4-worker Qwen3.8 semaphore &rarr; <strong>4/4 succeeded, 99 deduplicated CSV rows in 66.57s</strong>.
-      </p>
+
+      <div class="note-box">
+        <strong>Sync API SLA vs Batch Mode:</strong> The table above was collected under <code>batch_run.py --workers 2</code> (where 2 concurrent workers share a single local Qwen3.8 slot, so per-file wall time includes queue wait and uses <code>batch.per_file_timeout_sec: 180.0</code>). In synchronous API mode (<code>POST /extract</code>), <code>llm.max_concurrent_calls: 1</code> and <code>server.sla_timeout_sec: 50.0</code> (4s soft margin) enforce hard deadline cutoffs and return partial records gathered before timeout with <code>X-Partial-Due-To-SLA: true</code> if exceeded. Notice also that dense 8-page PDFs (Schwab, UBS) split into 3 LLM calls because chunking obeys both <code>pages_per_call: 4</code> and <code>max_chars_per_call: 12000</code>.
+      </div>
     </section>
 
+    <!-- SECTION 2: DETERMINISTIC VERIFIER & RESPONSE HEADERS -->
     <div class="grid-2">
       <section class="card">
-        <h3>1. Local PaddleOCR Microservice (Port 8866)</h3>
+        <h2>2. Deterministic Verifier (<code>solutions/verifier.py</code>)</h2>
+        <p class="muted">Runs automatically after deduplication in &lt;2ms with zero LLM calls, updating <code>record.confidence</code> and populating <code>stats.verification</code>:</p>
+        <table>
+          <thead><tr><th>Check Stage</th><th>Logic &amp; Calibration</th></tr></thead>
+          <tbody>
+            <tr><td><strong>Verbatim Source Grounding</strong></td><td>Normalizes numeric tokens (incl. K/M/B shorthands) and checks source text:<br>&bull; Same page/sheet match: <code>0.94</code> (<code>0.96</code> with entity, capped <code>0.98</code>)<br>&bull; Cross-unit match: <code>0.88</code><br>&bull; Pure vision (no OCR text): <code>0.78</code><br>&bull; Ungrounded candidate: <code>0.35</code> (non-numeric miss: <code>0.45</code>)</td></tr>
+            <tr><td><strong>Bank Balance</strong></td><td><code>beginning_balance + total_deposits - total_withdrawals == ending_balance</code> (0.5% / $1 tol)</td></tr>
+            <tr><td><strong>Position Math</strong></td><td><code>shares &times; market_price == market_value</code> per ticker (2% / $2 tol)</td></tr>
+            <tr><td><strong>Unrealized P&amp;L</strong></td><td><code>market_value - cost_basis == unrealized_pl</code> per ticker (2% / $2 tol)</td></tr>
+            <tr><td><strong>Portfolio Sum</strong></td><td><code>&Sigma; holding market_value + cash_sweep == total_portfolio_value</code> (2% / $5 tol)</td></tr>
+            <tr><td><strong>Fund Commitment</strong></td><td><code>called_capital + uncalled_capital == commitment</code> per private fund (1% / $2 tol)</td></tr>
+          </tbody>
+        </table>
+      </section>
+
+      <section class="card">
+        <h2>3. <code>POST /extract</code> Telemetry Headers</h2>
+        <p class="muted">Every CSV or JSON extraction response includes live routing, tier, SLA, and persistence headers:</p>
+        <table>
+          <thead><tr><th>Header</th><th>Meaning</th></tr></thead>
+          <tbody>
+            <tr><td><code>X-Elapsed-Sec</code></td><td>End-to-end wall-clock seconds</td></tr>
+            <tr><td><code>X-Within-SLA</code></td><td><code>true</code> if elapsed &le; <code>sla_timeout_sec</code> (50.0s)</td></tr>
+            <tr><td><code>X-Partial-Due-To-SLA</code></td><td><code>true</code> if pending LLM chunks were cancelled at SLA</td></tr>
+            <tr><td><code>X-Records-Count</code></td><td>Deduplicated extracted row count</td></tr>
+            <tr><td><code>X-Total-Units</code></td><td>Total pages (PDF) or worksheets (Excel)</td></tr>
+            <tr><td><code>X-Large-PDF-Triage</code></td><td><code>true</code> when PDF exceeded 9 pages</td></tr>
+            <tr><td><code>X-OCR-Pages</code></td><td>Count of pages/images sent to PaddleOCR</td></tr>
+            <tr><td><code>X-LLM-Calls</code></td><td>Count of chunked Qwen3.8 calls executed</td></tr>
+            <tr><td><code>X-Table-Tiers</code></td><td>Per-tier unit counts (e.g. <code>markdown_table:5,sorted_text:1</code>)</td></tr>
+            <tr><td><code>X-Detected-Types</code></td><td>Comma-separated detected <code>document_type</code> values</td></tr>
+            <tr><td><code>X-Run-Id</code> / <code>X-File-Id</code></td><td>Persisted run &amp; file IDs under <code>runs/</code> (when <code>persist_api_extracts: true</code>)</td></tr>
+          </tbody>
+        </table>
+      </section>
+    </div>
+
+    <!-- SECTION 3: FULL API & REVIEW WORKBENCH ENDPOINTS -->
+    <section class="card" style="overflow-x:auto;">
+      <h2>4. Full FastAPI &amp; 3-Pane Review / Labeling UI Endpoints (<code>app.py</code> v1.1.0)</h2>
+      <p class="muted">Opening <code>http://127.0.0.1:8000/</code> redirects to the 3-pane Review &amp; Labeling Workbench (<code>/ui</code>), backed by persistent run storage in <code>runs/</code> (<code>utils/run_store.py</code>).</p>
+      <table>
+        <thead>
+          <tr><th>Method</th><th>Endpoint</th><th>Purpose</th></tr>
+        </thead>
+        <tbody>
+          <tr><td><span class="method m-get">GET</span></td><td><code>/</code> &rarr; <code>/ui</code></td><td>Minimalist 3-pane Review &amp; Labeling Workbench (<code>ui/index.html</code>)</td></tr>
+          <tr><td><span class="method m-get">GET</span></td><td><code>/health</code></td><td>Checks local Qwen3.8 (<code>:8081</code>), PaddleOCR (<code>:8866</code>), and active SLA/guardrail config</td></tr>
+          <tr><td><span class="method m-get">GET</span></td><td><code>/schema</code></td><td>Returns live <code>extraction_schema.yaml</code> (8 doc types, 65 keys, 10 glossary entries)</td></tr>
+          <tr><td><span class="method m-get">GET</span></td><td><code>/prompts</code></td><td>Previews compiled system prompt, <code>solution_contexts</code>, and <code>domain_glossary_terms</code> (optional <code>?document_type=</code>)</td></tr>
+          <tr><td><span class="method m-post">POST</span></td><td><code>/extract</code></td><td>Upload <code>name</code> + <code>file</code> (+ optional <code>document_type</code>) &rarr; CSV (default) or JSON (<code>?format=json</code>); auto-persists to <code>runs/</code></td></tr>
+          <tr><td><span class="method m-post">POST</span></td><td><code>/extract/json</code></td><td>Same upload, always returns JSON envelope with <code>run_id</code>, <code>file_id</code>, <code>result</code>, and <code>csv</code></td></tr>
+          <tr><td><span class="method m-get">GET</span></td><td><code>/api/meta</code></td><td>UI taxonomy metadata (valid <code>document_types</code>, <code>keys_by_type</code>, <code>label_statuses</code>, <code>issue_tags</code>)</td></tr>
+          <tr><td><span class="method m-get">GET</span></td><td><code>/api/runs</code></td><td>List persisted API, UI, and batch runs with review progress</td></tr>
+          <tr><td><span class="method m-get">GET</span></td><td><code>/api/runs/{run_id}</code></td><td>Fetch run manifest and file queue</td></tr>
+          <tr><td><span class="method m-post">POST</span></td><td><code>/api/runs/upload</code></td><td>Upload 1..N files directly from <code>/ui</code> into a new or existing persisted run</td></tr>
+          <tr><td><span class="method m-del">DELETE</span></td><td><code>/api/runs/{run_id}</code></td><td>Delete a persisted run directory from <code>runs/</code></td></tr>
+          <tr><td><span class="method m-get">GET</span></td><td><code>/api/runs/{run_id}/files/{file_id}</code></td><td>Raw extraction, verification report, human labels, effective rows, and preview metadata</td></tr>
+          <tr><td><span class="method m-put">PUT</span></td><td><code>/api/runs/{run_id}/files/{file_id}/labels</code></td><td>Save human verdict, ground-truth types, issue tags, notes, and inline row edits</td></tr>
+          <tr><td><span class="method m-get">GET</span></td><td><code>/api/runs/{run_id}/files/{file_id}/source</code></td><td>Serve original uploaded source document</td></tr>
+          <tr><td><span class="method m-get">GET</span></td><td><code>/api/runs/{run_id}/files/{file_id}/preview</code></td><td>Render PDF page PNG (<code>?page=1</code>), normalized image JPEG, or Excel sheet JSON tables</td></tr>
+          <tr><td><span class="method m-get">GET</span></td><td><code>/api/runs/{run_id}/export/csv</code></td><td>Export verified/effective 15-col CSV (<code>?approved_only=true|false</code>)</td></tr>
+          <tr><td><span class="method m-get">GET</span></td><td><code>/api/runs/{run_id}/export/golden</code></td><td>Export Golden Eval JSONL (<code>?approved_only=true|false</code>) for regression benchmarking</td></tr>
+        </tbody>
+      </table>
+    </section>
+
+    <!-- SECTION 4: STARTUP & CLI -->
+    <div class="grid-2">
+      <section class="card">
+        <h3>5. Local PaddleOCR Microservice (Port 8866)</h3>
         <p class="muted">Hosts official PaddleOCR PP-OCR ONNX models (<code>rapidocr</code>) with HEIC/HEIF/WebM/JPG/PNG/WEBP decoding. Switchable to native <code>paddleocr</code> or Ollama <code>MedAIBase/PaddleOCR-VL:0.9b</code> in <code>config.yaml</code>.</p>
-        <pre>cd your-finanical-plan
-.venv/bin/python -m solutions.paddle_ocr_server
+        <pre>cd your-financial-plan
+.venv/bin/python -m utils.paddle_ocr_server
 curl http://127.0.0.1:8866/health</pre>
       </section>
       <section class="card">
-        <h3>2. FastAPI Sync Extraction Server (Port 8000)</h3>
-        <p class="muted">Connects directly to local Qwen3.8 (<code>:8081/v1</code>) and local PaddleOCR (<code>:8866</code>).</p>
-        <pre>cd your-finanical-plan
+        <h3>6. FastAPI Extraction Server &amp; Review UI (Port 8000)</h3>
+        <p class="muted">Connects to local Qwen3.8 (<code>:8081/v1</code>) and local PaddleOCR (<code>:8866</code>). Open <code>http://127.0.0.1:8000/ui</code> for visual review &amp; labeling.</p>
+        <pre>cd your-financial-plan
 .venv/bin/python app.py
 curl http://127.0.0.1:8000/health</pre>
       </section>
     </div>
 
     <section class="card">
-      <h2>API &amp; Batch CLI Examples</h2>
-      <pre># Sync API — CSV output (only name + file required; supports PDF, XLSX, HEIC, WEBM, JPG, PNG, WEBP)
+      <h2>7. API &amp; Batch CLI Examples</h2>
+      <pre># Sync API — CSV output (only name + file required; auto-persists to runs/ with X-Run-Id header)
 curl -X POST "http://127.0.0.1:8000/extract" \
   -F "name=Kent Chiu" \
   -F "file=@dataset/sample_brokerage_iphone.heic" \
   -o extracted.csv
 
-# Sync API — JSON envelope with optional document_type hint
+# Sync API — JSON envelope with optional document_type hint + verification summary
 curl -X POST "http://127.0.0.1:8000/extract?format=json" \
   -F "name=Kent Chiu" \
   -F "document_type=insurance" \
   -F "file=@dataset/scanned_insurance_65pages.pdf"
 
-# Batch CLI — workers strictly bounded to 1..4 concurrent local Qwen3.8 calls
+# Batch CLI — workers bounded to 1..4 concurrent local Qwen3.8 calls; also persists a run for /ui review
 .venv/bin/python batch_run.py \
   --input-dir dataset \
   --output-dir outputs/run1 \
   --name "Kent Chiu" \
-  --workers 4</pre>
+  --workers 2</pre>
     </section>
 
-    <footer>your-finanical-plan &middot; Executive Editorial Theme aligned with wealthy_data_insight v2</footer>
+    <footer>your-financial-plan &middot; Aligned with <code>app.py</code> v1.1.0, <code>config.yaml</code> &amp; <code>extraction_schema.yaml</code></footer>
   </main>
 </body>
 </html>

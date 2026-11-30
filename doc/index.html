@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1" />
-  <title>your-finanical-plan — Architecture Walkthrough</title>
+  <title>your-financial-plan — Architecture Walkthrough</title>
   <style>
     * { box-sizing: border-box; }
     body {
@@ -344,13 +344,13 @@
 <body>
   <header>
     <div class="left">
-      <b>your-finanical-plan</b>
-      <span>Local Financial Extraction &middot; &lt;50s SLA</span>
+      <b>your-financial-plan</b>
+      <span>Local Financial Extraction &middot; &lt;50s SLA &middot; Verifier &amp; Review UI</span>
     </div>
     <nav>
       <a href="index.html" class="active">Architecture Walkthrough</a>
       <a href="prompts_and_schema.html">Prompts &amp; Key Schema</a>
-      <a href="api_and_ops.html">API &amp; Benchmarks</a>
+      <a href="api_and_ops.html">API, UI &amp; Benchmarks</a>
     </nav>
   </header>
 
@@ -373,11 +373,11 @@
         <div class="step-list" id="stepList">
           <button class="step-item" onclick="go(0)">
             <span class="step-num">01</span>
-            <span class="step-body"><b>Intake &amp; 50s SLA</b><span>name + file &middot; config.yaml</span></span>
+            <span class="step-body"><b>Intake &amp; 50s SLA</b><span>name + file &middot; YAML schema</span></span>
           </button>
           <button class="step-item" onclick="go(1)">
             <span class="step-num">02</span>
-            <span class="step-body"><b>Excel Parser</b><span>Cell-only &middot; 0 OCR &middot; Qwen3.8</span></span>
+            <span class="step-body"><b>Excel Parser</b><span>2D table split &middot; 0 OCR</span></span>
           </button>
           <button class="step-item" onclick="go(2)">
             <span class="step-num">03</span>
@@ -385,7 +385,7 @@
           </button>
           <button class="step-item" onclick="go(3)">
             <span class="step-num">04</span>
-            <span class="step-body"><b>Large PDF (&gt; 9p Triage)</b><span>60&ndash;100p &middot; PaddleOCR scorer</span></span>
+            <span class="step-body"><b>Large PDF (&gt; 9p Triage)</b><span>Doc-aware score &rarr; 8&ndash;12p MD</span></span>
           </button>
           <button class="step-item" onclick="go(4)">
             <span class="step-num">05</span>
@@ -393,11 +393,11 @@
           </button>
           <button class="step-item" onclick="go(5)">
             <span class="step-num">06</span>
-            <span class="step-body"><b>Local Qwen3.8 Chunks</b><span>3&ndash;5p/call &middot; --workers 1..4</span></span>
+            <span class="step-body"><b>Local Qwen3.8 Chunks</b><span>Density-aware &middot; Glossary</span></span>
           </button>
           <button class="step-item" onclick="go(6)">
             <span class="step-num">07</span>
-            <span class="step-body"><b>Standardized CSV</b><span>15 cols &middot; dedup &middot; &lt;50s SLA</span></span>
+            <span class="step-body"><b>Verify, Persist &amp; CSV</b><span>Grounding &middot; Math &middot; /ui</span></span>
           </button>
         </div>
 
@@ -406,9 +406,9 @@
 
       <!-- RIGHT PANEL: 2D Interactive SVG Diagram + Caption -->
       <section class="stage">
-        <svg class="diagram" viewBox="0 0 960 640" role="img" aria-labelledby="dt dd">
+        <svg class="diagram" viewBox="0 0 960 656" role="img" aria-labelledby="dt dd">
           <title id="dt">Layered financial extraction pipeline architecture</title>
-          <desc id="dd">Incoming documents enter a 50-second SLA router, branch into four specialized modality parsers (Excel, small PDF, large PDF with PaddleOCR triage, and images/WebM), converge into chunked local Qwen3.8 inference, and output standardized CSV.</desc>
+          <desc id="dd">Incoming documents enter a 50-second SLA router, branch into four specialized modality parsers (Excel with 2D table segmentation, small PDF with table-aware Markdown and scan OCR, large PDF with PyMuPDF/PaddleOCR triage and top-8 selection, and images/WebM), converge into chunked local Qwen3.8 inference with on-demand domain glossary injection, pass through deterministic grounding and arithmetic verification, and output 15-column CSV plus persisted Review UI runs.</desc>
 
           <defs>
             <marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
@@ -424,9 +424,9 @@
 
           <!-- TOP INPUT NODE -->
           <g id="input" class="part" onclick="go(0)">
-            <rect class="box" x="285" y="10" width="390" height="46" rx="10" />
+            <rect class="box" x="255" y="10" width="450" height="46" rx="10" />
             <text class="label" x="480" y="31" text-anchor="middle">Client Upload: name + file</text>
-            <text class="sublabel" x="480" y="47" text-anchor="middle">document_type optional &middot; POST /extract or batch_run.py</text>
+            <text class="sublabel" x="480" y="47" text-anchor="middle">POST /extract, /api/runs/upload (UI), or batch_run.py</text>
           </g>
 
           <!-- LANE 01: INTAKE & CONTROL -->
@@ -436,9 +436,9 @@
           <path id="w_in" class="wire part" d="M480 56 V96" />
 
           <g id="router" class="part" onclick="go(0)">
-            <rect class="box" x="220" y="100" width="520" height="54" rx="10" />
-            <text class="label" x="480" y="124" text-anchor="middle">Format Router + 50s DeadlineBudget</text>
-            <text class="sublabel" x="480" y="143" text-anchor="middle">config.yaml (no config.py) &middot; extraction_schema.yaml (8 doc types, 61 keys)</text>
+            <rect class="box" x="180" y="100" width="600" height="54" rx="10" />
+            <text class="label" x="480" y="124" text-anchor="middle">Format Router + 50s DeadlineBudget (4s soft margin)</text>
+            <text class="sublabel" x="480" y="143" text-anchor="middle">config.yaml (no config.py) &middot; extraction_schema.yaml (8 doc types, 65 keys, 10 glossary terms)</text>
           </g>
 
           <!-- BRANCHING WIRES FROM ROUTER TO 4 SOLUTIONS -->
@@ -456,10 +456,10 @@
             <rect class="box" x="32" y="218" width="200" height="146" rx="10" />
             <text class="label" x="132" y="242" text-anchor="middle">Excel Parser</text>
             <text class="sublabel" x="132" y="260" text-anchor="middle">.xlsx / .xlsm · cell-only</text>
-            <text class="sublabel" x="132" y="278" text-anchor="middle">openpyxl (no images)</text>
-            <g id="c_xl1" class="chip"><rect x="48" y="294" width="78" height="24" rx="5" /><text x="87" y="310" text-anchor="middle">Sheets</text></g>
-            <g id="c_xl2" class="chip"><rect x="134" y="294" width="82" height="24" rx="5" /><text x="175" y="310" text-anchor="middle">0 OCR</text></g>
-            <text class="sublabel" x="132" y="346" text-anchor="middle">Direct to Qwen3.8 only</text>
+            <text class="sublabel" x="132" y="278" text-anchor="middle">2D connected table split</text>
+            <g id="c_xl1" class="chip"><rect x="46" y="294" width="84" height="24" rx="5" /><text x="88" y="310" text-anchor="middle">2D Split</text></g>
+            <g id="c_xl2" class="chip"><rect x="138" y="294" width="78" height="24" rx="5" /><text x="177" y="310" text-anchor="middle">0 OCR</text></g>
+            <text class="sublabel" x="132" y="346" text-anchor="middle">Stacked/side-by-side · Qwen</text>
           </g>
 
           <!-- Solution B: Small PDF (Table-Aware Markdown + Scan OCR) -->
@@ -478,24 +478,24 @@
           <g id="s_lpdf" class="part" onclick="go(3)">
             <rect class="box" x="496" y="218" width="200" height="146" rx="10" />
             <text class="label" x="596" y="242" text-anchor="middle">Large PDF (&gt;9p)</text>
-            <text class="sublabel" x="596" y="260" text-anchor="middle">60&ndash;100p · PaddleOCR (:8866)</text>
-            <text class="sublabel" x="596" y="278" text-anchor="middle">Score financial density</text>
+            <text class="sublabel" x="596" y="260" text-anchor="middle">Text probe + scan OCR (:8866)</text>
+            <text class="sublabel" x="596" y="278" text-anchor="middle">Doc-aware score &rarr; 8&ndash;12p</text>
             <g id="c_lp1" class="chip"><rect x="510" y="294" width="34" height="24" rx="5" /><text x="527" y="310" text-anchor="middle">P1</text></g>
             <g id="c_lp2" class="chip"><rect x="549" y="294" width="34" height="24" rx="5" /><text x="566" y="310" text-anchor="middle">P2</text></g>
             <g id="c_lp_drop" class="chip"><rect x="588" y="294" width="44" height="24" rx="5" /><text x="610" y="310" text-anchor="middle">T&amp;C</text></g>
-            <g id="c_lp3" class="chip"><rect x="637" y="294" width="44" height="24" rx="5" /><text x="659" y="310" text-anchor="middle">P60</text></g>
-            <text class="sublabel" x="596" y="346" text-anchor="middle">Drop legal · keep top-K</text>
+            <g id="c_lp3" class="chip"><rect x="637" y="294" width="44" height="24" rx="5" /><text x="659" y="310" text-anchor="middle">MD</text></g>
+            <text class="sublabel" x="596" y="346" text-anchor="middle">Drop legal · MD on digital top-K</text>
           </g>
 
           <!-- Solution D: Images & WebM -->
           <g id="s_img" class="part" onclick="go(4)">
             <rect class="box" x="728" y="218" width="200" height="146" rx="10" />
             <text class="label" x="828" y="242" text-anchor="middle">Images &amp; WebM</text>
-            <text class="sublabel" x="828" y="260" text-anchor="middle">HEIC · WEBM · JPG · PNG</text>
+            <text class="sublabel" x="828" y="260" text-anchor="middle">HEIC · WEBM · JPG · PNG · WEBP</text>
             <text class="sublabel" x="828" y="278" text-anchor="middle">Clamp longest edge &le;1024px</text>
             <g id="c_im1" class="chip"><rect x="744" y="294" width="80" height="24" rx="5" /><text x="784" y="310" text-anchor="middle">1024px</text></g>
             <g id="c_im2" class="chip"><rect x="832" y="294" width="80" height="24" rx="5" /><text x="872" y="310" text-anchor="middle">OCR+VL</text></g>
-            <text class="sublabel" x="828" y="346" text-anchor="middle">PaddleOCR + Qwen Vision</text>
+            <text class="sublabel" x="828" y="346" text-anchor="middle">Row-aligned OCR + Qwen VL</text>
           </g>
 
           <!-- CONVERGING WIRES INTO INFERENCE LANE -->
@@ -505,30 +505,31 @@
           <path id="w_m_img" class="wire part" d="M828 364 V392 H480 V418" />
 
           <!-- LANE 03: LOCAL INFERENCE -->
-          <rect class="lane" x="14" y="400" width="932" height="162" rx="12" />
-          <text class="lane-title" x="32" y="422">03 / LOCAL QWEN3.8 INFERENCE (BOUNDED CONTEXT &amp; CONCURRENCY)</text>
+          <rect class="lane" x="14" y="400" width="932" height="154" rx="12" />
+          <text class="lane-title" x="32" y="422">03 / LOCAL QWEN3.8 INFERENCE (BOUNDED CONTEXT, GLOSSARY &amp; CONCURRENCY)</text>
 
           <g id="qwen" class="part" onclick="go(5)">
-            <rect class="box" x="72" y="432" width="816" height="114" rx="10" />
-            <text class="label" x="96" y="462">Local Qwen3.8</text>
-            <text class="sublabel" x="96" y="482">127.0.0.1:8081/v1</text>
-            <text class="sublabel" x="96" y="502">enable_thinking: false</text>
-            <text class="sublabel" x="96" y="522">--workers 1..4 semaphore</text>
+            <rect class="box" x="62" y="432" width="836" height="110" rx="10" />
+            <text class="label" x="84" y="460">Local Qwen3.8</text>
+            <text class="sublabel" x="84" y="479">127.0.0.1:8081/v1</text>
+            <text class="sublabel" x="84" y="498">enable_thinking: false</text>
+            <text class="sublabel" x="84" y="517">Sync: 1 slot · Batch: 1..4</text>
 
-            <text class="sublabel" x="302" y="458" font-weight="700">CHUNK WINDOW (3&ndash;5 PAGES / CALL)</text>
-            <g id="ck1" class="chip"><rect x="302" y="468" width="112" height="32" rx="6" /><text x="358" y="489" text-anchor="middle">Chunk 1 (4p)</text></g>
-            <g id="ck2" class="chip"><rect x="424" y="468" width="112" height="32" rx="6" /><text x="480" y="489" text-anchor="middle">Chunk 2 (4p)</text></g>
-            <g id="ck3" class="chip"><rect x="546" y="468" width="142" height="32" rx="6" /><text x="617" y="489" text-anchor="middle">YAML Key Prompt</text></g>
-            <g id="ck4" class="chip"><rect x="698" y="468" width="166" height="32" rx="6" /><text x="781" y="489" text-anchor="middle">{"r":[[...]]}</text></g>
-            <text class="sublabel" x="302" y="524">Per-row mixed doc_type tagging &middot; compact JSON cuts output tokens ~75%</text>
+            <text class="sublabel" x="284" y="456" font-weight="700">DENSITY-AWARE CHUNKING (SPARSE: 1 CALL &le;12p · DENSE: &le;4p &amp; &le;300 NUMS)</text>
+            <g id="ck1" class="chip"><rect x="284" y="466" width="122" height="32" rx="6" /><text x="345" y="487" text-anchor="middle">Smart Chunk</text></g>
+            <g id="ck2" class="chip"><rect x="416" y="466" width="144" height="32" rx="6" /><text x="488" y="487" text-anchor="middle">YAML 65 Keys</text></g>
+            <g id="ck3" class="chip"><rect x="570" y="466" width="152" height="32" rx="6" /><text x="646" y="487" text-anchor="middle">Match Glossary</text></g>
+            <g id="ck4" class="chip"><rect x="732" y="466" width="148" height="32" rx="6" /><text x="806" y="487" text-anchor="middle">{"r":[[...]]}</text></g>
+            <text class="sublabel" x="284" y="520">On-demand glossary injects only terms seen in chunk (0 bloat) &middot; compact JSON cuts tokens ~75%</text>
           </g>
 
           <!-- OUTPUT WIRE & NODE -->
-          <path id="w_out" class="wire part" d="M480 546 V576" />
+          <path id="w_out" class="wire part" d="M480 542 V570" />
           <g id="output" class="part" onclick="go(6)">
-            <rect class="box" x="220" y="580" width="520" height="48" rx="10" />
-            <text class="label" x="480" y="601" text-anchor="middle">Standardized Key-Value Financial CSV</text>
-            <text class="sublabel" x="480" y="618" text-anchor="middle">15 columns · numeric parsing + dedup · X-Within-SLA: true</text>
+            <rect class="box" x="108" y="574" width="744" height="72" rx="10" />
+            <text class="label" x="480" y="597" text-anchor="middle">Deterministic Verifier + 15-Col CSV + Persisted Review UI (/ui)</text>
+            <text class="sublabel" x="480" y="616" text-anchor="middle">Numeric parsing &amp; dedup &rarr; Verbatim grounding (confidence 0.35&ndash;0.98) + 5 financial math checks (&lt;2ms, 0 LLM)</text>
+            <text class="sublabel" x="480" y="633" text-anchor="middle">Persists to runs/ (X-Run-Id, X-Table-Tiers) &rarr; 3-pane Review &amp; Labeling Workbench + Golden Eval JSONL</text>
           </g>
         </svg>
 
@@ -543,29 +544,29 @@
     </div>
 
     <p class="takeaway">
-      <b>PaddleOCR</b> filters large scans &amp; reads images in seconds. <b>Local Qwen3.8</b> extracts every financial key-value pair cleanly within the 50s SLA.
+      <b>Specialized parsers + PaddleOCR</b> normalize messy Excel, large PDFs, and mobile media; <b>Local Qwen3.8</b> extracts with on-demand glossary context; <b>Deterministic Verifier</b> grounds &amp; reconciles every row before CSV and <code>/ui</code> review.
     </p>
 
     <section class="summary-grid">
       <div class="mini-card">
         <small>Single Config Source</small>
         <strong><code>config.yaml</code> + <code>extraction_schema.yaml</code></strong>
-        <p>No redundant <code>config.py</code>. Edit YAML to tune SLA, 1024px clamp, 3&ndash;5 page chunks, or add new document keys.</p>
+        <p>No redundant <code>config.py</code>. Governs SLA, 1024px clamp, 8 document types, 65 standardized keys, and 10 on-demand APAC/US glossary terms.</p>
       </div>
       <div class="mini-card">
-        <small>Self-Hosted OCR</small>
-        <strong>PaddleOCR on <code>:8866</code></strong>
-        <p>Runs PP-OCR ONNX at ~3.9 pages/sec (65-page scanned insurance PDF triaged in 16.6s, full API in 36.8s).</p>
+        <small>Deterministic Verifier</small>
+        <strong><code>solutions/verifier.py</code> (&lt;2ms, 0 LLM)</strong>
+        <p>Checks verbatim source grounding to calibrate confidence (<code>0.35&ndash;0.98</code>) and runs 5 cross-field financial math checks (560/561 grounded across 16-file batch).</p>
       </div>
       <div class="mini-card">
-        <small>Multi-Format Media</small>
-        <strong>HEIC · WEBM · JPG · PNG · WEBP</strong>
-        <p>Apple HEIC via <code>pillow-heif</code>, WebM sharpest keyframe via OpenCV, all clamped to <code>&le;1024px</code>.</p>
+        <small>Self-Hosted OCR &amp; Media</small>
+        <strong>PaddleOCR <code>:8866</code> + 1024px Clamp</strong>
+        <p>PP-OCR ONNX (<code>rapidocr</code>, switchable to <code>paddleocr</code> / Ollama VL) plus Apple HEIC (<code>pillow-heif</code>) and WebM sharpest keyframe (OpenCV).</p>
       </div>
       <div class="mini-card">
-        <small>Batch Concurrency</small>
-        <strong><code>batch_run.py --workers 1..4</code></strong>
-        <p>One global semaphore caps simultaneous Qwen3.8 calls across all files and chunks.</p>
+        <small>Review UI &amp; Batch CLI</small>
+        <strong><code>/ui</code> Workbench + <code>batch_run.py</code></strong>
+        <p>Persists API &amp; batch extractions to <code>runs/</code> for 3-pane visual review, inline edits, and Golden Eval JSONL export; <code>--workers 1..4</code> semaphore.</p>
       </div>
     </section>
   </main>
@@ -574,49 +575,49 @@
     const frames = [
       {
         title: 'Receive minimal client input and start the 50s SLA clock.',
-        message: 'Only name and file are required (document_type is optional). DeadlineBudget tracks wall-clock time while config.yaml and extraction_schema.yaml configure routing and keys.',
+        message: 'Only name and file are required (document_type is optional) across POST /extract, the /ui uploader, and batch_run.py. DeadlineBudget tracks the 50s hard SLA (4s soft margin) while config.yaml and extraction_schema.yaml configure routing, 65 keys, and 10 glossary terms.',
         focus: ['w_in', 'router'],
         past: ['input'],
         chips: {}
       },
       {
-        title: 'Solution A — Personal Excel: cell-only multi-sheet parser (Qwen3.8 only).',
-        message: 'openpyxl(data_only=True) reads every sheet without embedded images, strips blank rows, and formats pipe-delimited tables straight to local Qwen3.8 with zero OCR calls.',
+        title: 'Solution A — Personal Excel: 2D connected-region table segmentation (Qwen3.8 only).',
+        message: 'openpyxl(data_only=True) reads cells only (0 OCR, no embedded images). _find_table_regions() runs 4-connected component + bounding-box merging to separate stacked or side-by-side tables on a single sheet (excel_table / excel_multi_table), tagging each block with sheet coordinates (e.g. A1:F10).',
         focus: ['w_xl', 's_excel'],
         past: ['input', 'w_in', 'router'],
         chips: { c_xl1: 'active', c_xl2: 'keep' }
       },
       {
         title: 'Solution B — Small PDF (<= 9 pages): Markdown table extraction + scan OCR.',
-        message: 'Digital pages use PyMuPDF find_tables() to lock columns into Markdown tables (falling back to visual sort=True text when unruled). Scanned pages (<60 chars) route to local PaddleOCR — fast, deterministic, and zero vision-token bloat.',
+        message: 'Digital pages use PyMuPDF find_tables() to lock columns into compact Markdown tables (falling back to visual sort=True text when unruled). Only scanned pages (<60 embedded chars) route to local PaddleOCR — fast, deterministic, and zero vision-token bloat.',
         focus: ['w_spdf', 's_spdf'],
         past: ['input', 'w_in', 'router'],
         chips: { c_sp1: 'keep', c_sp2: 'keep', c_sp3: 'active' }
       },
       {
-        title: 'Solution C — Large PDF (> 9 pages, 60–100p insurance): PaddleOCR triage.',
-        message: 'Local PaddleOCR (:8866) scans pages bounded to <=1024px; YAML keyword scoring keeps high-signal schedules & cash-value tables (P1, P2, P60) and drops legal boilerplate.',
+        title: 'Solution C — Large PDF (> 9 pages): doc-aware triage + adaptive 8–12p selection + Markdown.',
+        message: 'Fast PyMuPDF probe inspects all pages first; scanned pages (<60 chars, or all pages when force_paddle_ocr_for_large_pdf=true) run through PaddleOCR (:8866, <=1024px) with front-10/back-8/stride priority order and a 48% soft-budget guard. Document-type-aware YAML + word-boundary glossary scoring damps running headers/footers and caps glossary prose walls, keeping top-8 (adaptively up to dense_max_selected_pages=12 when SLA headroom >=30s and score >=18.0) and applying find_tables() Markdown to selected digital pages.',
         focus: ['w_lpdf', 's_lpdf'],
         past: ['input', 'w_in', 'router'],
         chips: { c_lp1: 'keep', c_lp2: 'keep', c_lp_drop: 'drop', c_lp3: 'keep' }
       },
       {
-        title: 'Solution D — Images & WebM: universal decode + 1024px clamp.',
-        message: 'Decodes HEIC/HEIF (pillow-heif), WebM sharpest keyframe (OpenCV), JPG, PNG, WEBP, and TIFF. Clamps longest side to <=1024px, then fuses row-aligned PaddleOCR with Qwen3.8 Vision.',
+        title: 'Solution D — Images & WebM: universal decode + 1024px clamp + OCR/Vision fusion.',
+        message: 'Decodes HEIC/HEIF (pillow-heif), WebM sharpest keyframe (OpenCV Laplacian variance), JPG, PNG, WEBP, TIFF, BMP, GIF, and AVIF. Clamps longest edge to <=1024px JPEG, then pairs row-aligned PaddleOCR (y/14px buckets joined by " | ") with Qwen3.8 Vision cross-checking.',
         focus: ['w_img', 's_img'],
         past: ['input', 'w_in', 'router'],
         chips: { c_im1: 'active', c_im2: 'keep' }
       },
       {
-        title: 'Bounded local Qwen3.8 inference (3–5 pages/call, compact JSON).',
-        message: 'All lanes converge through the global concurrency semaphore (--workers 1..4). Disabling thinking tokens and emitting compact {"r":[[...]]} rows cuts output tokens ~75% to stay under 50s.',
+        title: 'Density-aware local Qwen3.8 inference with on-demand Domain Glossary & compact JSON.',
+        message: 'Text-only sparse PDFs (<=30 numeric tokens, <=22k chars) merge up to 12 pages into 1 fast call, while dense holdings tables chunk by pages_per_call (4), max_chars_per_call (12k), and max_numeric_tokens_per_call (300) so outputs never overflow max_tokens (1536). match_glossary_terms() injects only terms seen in the chunk, and enable_thinking=false + {"r":[[...]]} cuts output tokens ~75%.',
         focus: ['w_m_xl', 'w_m_spdf', 'w_m_lpdf', 'w_m_img', 'qwen'],
         past: ['input', 'w_in', 'router', 's_excel', 's_spdf', 's_lpdf', 's_img'],
         chips: { ck1: 'keep', ck2: 'keep', ck3: 'active', ck4: 'active', c_lp1: 'keep', c_lp2: 'keep', c_lp_drop: 'drop', c_lp3: 'keep' }
       },
       {
-        title: 'Return standardized, deduplicated financial CSV within 50 seconds.',
-        message: 'Deterministic Python numeric parsing (-$4,923.16 -> -4923.16) and cross-chunk deduplication produce a clean 15-column CSV with SLA telemetry headers.',
+        title: 'Deterministic verification, 15-column CSV, and persisted Review & Labeling UI.',
+        message: 'parse_numeric_value() and deduplicate_and_number() clean rows before solutions/verifier.py (<2ms, 0 LLM) checks verbatim source grounding (calibrating confidence 0.35-0.98) and 5 financial math equations. Results return as 15-column CSV/JSON with SLA + tier telemetry headers and persist to runs/ for the 3-pane /ui Review Workbench and Golden Eval JSONL export.',
         focus: ['w_out', 'output'],
         past: ['input', 'w_in', 'router', 'w_xl', 'w_spdf', 'w_lpdf', 'w_img', 's_excel', 's_spdf', 's_lpdf', 's_img', 'w_m_xl', 'w_m_spdf', 'w_m_lpdf', 'w_m_img', 'qwen'],
         chips: { ck1: 'keep', ck2: 'keep', ck3: 'keep', ck4: 'keep', c_xl2: 'keep', c_lp1: 'keep', c_lp2: 'keep', c_lp_drop: 'drop', c_lp3: 'keep', c_im2: 'keep' }

@@ -8,7 +8,7 @@ from typing import Dict, List, Tuple
 
 import httpx
 
-from solutions import ConfigNode
+from utils import ConfigNode
 
 logger = logging.getLogger(__name__)
 

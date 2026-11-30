@@ -11,8 +11,18 @@ from unittest.mock import patch
 from fastapi.testclient import TestClient
 
 import app as api_app
-from solutions.models import ExtractedRecord, ExtractionResult, PageUnit, ProcessingStats
-from solutions.run_store import (
+from solutions.page_triage import (
+    _analyze_document_triage_profile,
+    _compact_sorted_text,
+    _load_schema_keywords,
+    _load_schema_keywords_by_category,
+    score_financial_page,
+)
+from solutions.qwen_client import build_user_prompt, chunk_units_for_llm
+from solutions.verifier import verify_extraction
+from utils import load_extraction_schema
+from utils.models import ExtractedRecord, ExtractionResult, PageUnit, ProcessingStats
+from utils.run_store import (
     create_run,
     delete_run,
     export_golden_jsonl,
@@ -27,7 +37,6 @@ from solutions.run_store import (
     save_file_labels,
     save_file_result,
 )
-from solutions.verifier import verify_extraction
 
 
 def _sample_result(filename: str) -> ExtractionResult:
@@ -140,6 +149,164 @@ class TestVerifierAndUI(unittest.TestCase):
         self.assertEqual(checks["Bank balance (Checking)"]["delta"], -301.0)
         self.assertEqual(checks["Fund commitment (Sequoia Fund X)"]["status"], "pass")
         self.assertEqual(summary["mismatch_count"], 1)
+
+    def test_verifier_portfolio_sum_respects_currency_boundaries(self) -> None:
+        units = [PageUnit(unit_id="s1", page_number=1, section_or_sheet="Investments", text="60000 70000 10000 140000 513600 80000 593600")]
+        records = [
+            ExtractedRecord(record_id=1, document_type="investment", page_number=1, entity_or_ticker="NVDA", metric_key="market_value", value_raw="$60,000", value_numeric=60000, currency="USD"),
+            ExtractedRecord(record_id=2, document_type="investment", page_number=1, entity_or_ticker="MSFT", metric_key="market_value", value_raw="$70,000", value_numeric=70000, currency="USD"),
+            ExtractedRecord(record_id=3, document_type="investment", page_number=1, entity_or_ticker="Sweep", metric_key="cash_sweep", value_raw="$10,000", value_numeric=10000, currency="USD"),
+            ExtractedRecord(record_id=4, document_type="investment", page_number=1, entity_or_ticker="US_Portfolio", metric_key="total_portfolio_value", value_raw="$140,000", value_numeric=140000, currency="USD"),
+            ExtractedRecord(record_id=5, document_type="investment", page_number=1, entity_or_ticker="0700.HK", metric_key="market_value", value_raw="HK$513,600", value_numeric=513600, currency="HKD"),
+            ExtractedRecord(record_id=6, document_type="investment", page_number=1, entity_or_ticker="9988.HK", metric_key="market_value", value_raw="HK$80,000", value_numeric=80000, currency="HKD"),
+            ExtractedRecord(record_id=7, document_type="investment", page_number=1, entity_or_ticker="HK_Portfolio", metric_key="total_portfolio_value", value_raw="HK$593,600", value_numeric=593600, currency="HKD"),
+        ]
+        _, summary = verify_extraction(records, units)
+        checks = {c["name"]: c for c in summary["checks"]}
+        self.assertEqual(checks["Portfolio sum (US_Portfolio, USD)"]["status"], "pass")
+        self.assertEqual(checks["Portfolio sum (HK_Portfolio, HKD)"]["status"], "pass")
+        self.assertEqual(summary["mismatch_count"], 0)
+
+        # Currency-less total must not sum explicitly mixed-currency holdings
+        ambiguous_records = [
+            ExtractedRecord(record_id=1, document_type="investment", page_number=1, entity_or_ticker="NVDA", metric_key="market_value", value_raw="$60,000", value_numeric=60000, currency="USD"),
+            ExtractedRecord(record_id=2, document_type="investment", page_number=1, entity_or_ticker="0700.HK", metric_key="market_value", value_raw="HK$513,600", value_numeric=513600, currency="HKD"),
+            ExtractedRecord(record_id=3, document_type="investment", page_number=1, entity_or_ticker="All", metric_key="total_portfolio_value", value_raw="140,000", value_numeric=140000, currency=""),
+        ]
+        _, amb_summary = verify_extraction(ambiguous_records, units)
+        self.assertEqual(amb_summary["checks"], [])
+
+    def test_page_triage_word_boundary_prevents_short_acronym_false_hits(self) -> None:
+        kws = _load_schema_keywords(load_extraction_schema())
+        # Prose containing substrings 'irr' (irrevocable), 'apr' (April), 'nav' (navigation), 'srs' (users), 'safe' (safeguard)
+        prose = (
+            "In April, users should safeguard irrevocable beneficiary notices via portal navigation "
+            "without disclosing confidential policy details."
+        )
+        score_prose, sigs_prose = score_financial_page(prose, keywords=kws)
+        self.assertEqual(score_prose, 0.0)
+        self.assertEqual(sigs_prose, [])
+
+        # Genuine standalone acronyms & T-Bill prefix code BS26110T must still match
+        real = "Net IRR 14.2%, NAV $250,000, SRS BS26110T."
+        score_real, sigs_real = score_financial_page(real, keywords=kws)
+        self.assertGreater(score_real, 10.0)
+        self.assertIn("irr", sigs_real)
+        self.assertIn("nav", sigs_real)
+        self.assertIn("srs", sigs_real)
+        self.assertIn("bs2", sigs_real)
+
+    def test_page_triage_doc_type_profile_running_header_and_glossary_wall(self) -> None:
+        schema = load_extraction_schema()
+        kw_by_cat = _load_schema_keywords_by_category(schema)
+
+        # Simulate a 10-page brokerage PDF where 'illustration' appears in every page footer,
+        # p9 is a genuine bank summary page (mixed-doc safety), and p10 is a 3000-char glossary wall.
+        pages = []
+        for i in range(1, 9):
+            pages.append(
+                PageUnit(
+                    unit_id=f"p{i}",
+                    page_number=i,
+                    section_or_sheet=f"Page {i}",
+                    text=f"Portfolio Summary Market Value $120,000 Cost Basis $95,000 Equities 100 Shares\nFor illustration purposes only.",
+                )
+            )
+        pages.append(
+            PageUnit(
+                unit_id="p9",
+                page_number=9,
+                section_or_sheet="Page 9",
+                text="Account Summary Beginning Balance $10,000.00 Ending Balance $15,000.00 Total Deposits $5,000.00\nFor illustration purposes only.",
+            )
+        )
+        glossary_wall = (
+            "Glossary of Terms: Market value means current price. Cost basis means original purchase price. "
+            "Unrealized gain or loss refers to paper return. Asset allocation describes holdings mix. "
+            + ("Standard disclosure language describing brokerage terms without figures. " * 45)
+        )
+        pages.append(PageUnit(unit_id="p10", page_number=10, section_or_sheet="Page 10", text=glossary_wall))
+
+        dominant, repeated = _analyze_document_triage_profile(pages, kw_by_cat)
+        self.assertIn("investment", dominant)
+        self.assertIn("illustration", repeated)
+
+        # Mixed-doc safety: bank page p9 still scores strongly despite 'investment' being dominant
+        sc_bank, sigs_bank = score_financial_page(
+            pages[8].text,
+            keywords_by_cat=kw_by_cat,
+            dominant_doc_types=dominant,
+            repeated_keywords=repeated,
+        )
+        self.assertGreater(sc_bank, 15.0)
+        self.assertNotIn("illustration", sigs_bank)
+
+        # Glossary prose wall (>2500 chars, 0 numbers) is capped below min_page_signal_score (2.0)
+        sc_wall, _ = score_financial_page(
+            pages[9].text,
+            keywords_by_cat=kw_by_cat,
+            dominant_doc_types=dominant,
+            repeated_keywords=repeated,
+        )
+        self.assertLessEqual(sc_wall, 1.5)
+
+    def test_compact_sorted_text_removes_padding_while_keeping_columns(self) -> None:
+        raw = "   \n   NVDA Corp        420        $141.80        $59,556.00   \n\n   Total Portfolio               $59,556.00\n"
+        compacted = _compact_sorted_text(raw)
+        self.assertEqual(compacted, "NVDA Corp | 420 | $141.80 | $59,556.00\nTotal Portfolio | $59,556.00")
+
+    def test_density_aware_text_chunking_merges_sparse_and_splits_dense(self) -> None:
+        # 9 sparse insurance pages (~1800 chars each, 0-1 numbers) -> 1 single text-only call
+        sparse_units = [
+            PageUnit(
+                unit_id=f"p{i}",
+                page_number=i,
+                section_or_sheet=f"Page {i}",
+                text=("Policy benefit clause without figures. " * 45) + ("Sum Assured $500,000" if i == 1 else ""),
+            )
+            for i in range(1, 10)
+        ]
+        sparse_chunks = chunk_units_for_llm(
+            sparse_units,
+            pages_per_call=4,
+            max_chars_per_call=12000,
+            use_vision=False,
+        )
+        self.assertEqual(len(sparse_chunks), 1)
+        self.assertEqual(len(sparse_chunks[0]), 9)
+
+        # Prompt builder preserves full sparse chunk without truncating pages
+        prompt = build_user_prompt(
+            chunk=sparse_chunks[0],
+            client_name="Kent",
+            source_file="policy.pdf",
+            doc_type_hint=None,
+            solution_mode="large_pdf_triage",
+            schema=load_extraction_schema(),
+            use_vision=False,
+            max_chars_per_call=12000,
+        )
+        self.assertNotIn("...[truncated]", prompt)
+        self.assertIn("### [Page 9 | page=9]", prompt)
+
+        # Vision mode must still obey pages_per_call=4 strictly even on sparse pages
+        vision_chunks = chunk_units_for_llm(sparse_units, pages_per_call=4, max_chars_per_call=12000, use_vision=True)
+        self.assertEqual([len(c) for c in vision_chunks], [4, 4, 1])
+
+        # Dense holdings pages (200 numbers per page, small char size) split by max_numeric_tokens_per_call=300
+        dense_page = " ".join(f"$1,{i:03d}.00" for i in range(200))
+        dense_units = [
+            PageUnit(unit_id=f"d{i}", page_number=i, section_or_sheet=f"Page {i}", text=dense_page)
+            for i in range(1, 4)
+        ]
+        dense_chunks = chunk_units_for_llm(
+            dense_units,
+            pages_per_call=4,
+            max_chars_per_call=12000,
+            use_vision=False,
+            max_numeric_tokens_per_call=300,
+        )
+        self.assertEqual(len(dense_chunks), 3)
 
     def test_run_store_lifecycle_labeling_and_exports(self) -> None:
         with tempfile.TemporaryDirectory() as td:

@@ -13,14 +13,16 @@ from __future__ import annotations
 
 import logging
 import re
-from typing import Any, List, Optional, Tuple
+from collections import defaultdict
+from functools import lru_cache
+from typing import Any, Dict, List, Optional, Set, Tuple
 
 import pymupdf
 
-from solutions import ConfigNode, load_extraction_schema
-from solutions.image_utils import render_pdf_page_to_jpeg
-from solutions.models import DeadlineBudget, PageUnit
 from solutions.ocr_client import PaddleOCRClient
+from utils import ConfigNode, load_extraction_schema
+from utils.image_utils import render_pdf_page_to_jpeg
+from utils.models import DeadlineBudget, PageUnit, normalize_doc_type
 
 logger = logging.getLogger(__name__)
 
@@ -119,26 +121,112 @@ _BOILERPLATE_PENALTIES: List[Tuple[str, float]] = [
 ]
 
 
-def _load_schema_keywords(schema: Optional[dict[str, Any]]) -> List[Tuple[str, float]]:
-    """Read triage keyword weights + glossary aliases from extraction_schema.yaml."""
+def _load_schema_keywords_by_category(
+    schema: Optional[dict[str, Any]],
+) -> Dict[str, List[Tuple[str, float]]]:
+    """Load triage keyword weights + glossary aliases grouped by document_type."""
     if not schema:
-        return _HIGH_VALUE_KEYWORDS
-    merged: dict[str, float] = {}
-    for spec in (schema.get("document_types") or {}).values():
+        return {"other": _HIGH_VALUE_KEYWORDS}
+    grouped: Dict[str, Dict[str, float]] = defaultdict(dict)
+    for dt, spec in (schema.get("document_types") or {}).items():
+        if not isinstance(spec, dict):
+            continue
         for kw, wt in (spec.get("triage_keywords") or {}).items():
-            merged[str(kw).lower()] = max(merged.get(str(kw).lower(), 0.0), float(wt))
+            k = str(kw).strip().lower()
+            if k:
+                grouped[dt][k] = max(grouped[dt].get(k, 0.0), float(wt))
     for entry in schema.get("domain_glossary") or []:
+        dt = str(entry.get("document_type") or "other").strip().lower()
         for alias in entry.get("aliases") or []:
             a = str(alias).strip().lower()
             if len(a) >= 3:
-                merged[a] = max(merged.get(a, 0.0), 2.5)
+                grouped[dt][a] = max(grouped[dt].get(a, 0.0), 2.5)
+    return {dt: list(kmap.items()) for dt, kmap in grouped.items() if kmap} or {"other": _HIGH_VALUE_KEYWORDS}
+
+
+def _load_schema_keywords(schema: Optional[dict[str, Any]]) -> List[Tuple[str, float]]:
+    """Read flattened triage keyword weights + glossary aliases from extraction_schema.yaml."""
+    if not schema:
+        return _HIGH_VALUE_KEYWORDS
+    merged: dict[str, float] = {}
+    for kws in _load_schema_keywords_by_category(schema).values():
+        for kw, wt in kws:
+            merged[kw] = max(merged.get(kw, 0.0), wt)
     return list(merged.items()) if merged else _HIGH_VALUE_KEYWORDS
+
+
+@lru_cache(maxsize=256)
+def _word_boundary_pattern(term: str) -> re.Pattern[str]:
+    return re.compile(rf"\b{re.escape(term)}\b")
+
+
+def _keyword_matches(kw: str, lower_text: str) -> bool:
+    """Use word-boundary matching for short alphabetic terms (<=4 chars) to avoid false hits like 'irr' in 'irrevocable'."""
+    if len(kw) <= 4 and kw.isalpha():
+        return bool(_word_boundary_pattern(kw).search(lower_text))
+    return kw in lower_text
+
+
+def _analyze_document_triage_profile(
+    pages: List[PageUnit],
+    keywords_by_cat: Dict[str, List[Tuple[str, float]]],
+    doc_type_hint: Optional[str] = None,
+) -> Tuple[Set[str], Set[str]]:
+    """
+    Document-level pre-pass for large PDFs:
+      1. Identify running-header/footer keywords appearing on >=70% of non-empty pages
+         (when doc has >=6 non-empty pages) so boilerplate footers like 'illustration' or
+         'statement period' are damped instead of inflating every page.
+      2. Infer dominant document_type(s) (honoring explicit doc_type_hint unless 'mixed')
+         while preserving minority categories on pages that carry genuine multi-keyword + numeric evidence.
+    """
+    non_empty_lowers = [u.text.lower() for u in pages if u.text and len(u.text.strip()) >= 15]
+    n_pages = len(non_empty_lowers)
+
+    all_kws: Set[str] = {kw for kws in keywords_by_cat.values() for kw, _ in kws}
+    repeated_kws: Set[str] = set()
+    if n_pages >= 6:
+        threshold = max(5, int(n_pages * 0.70))
+        for kw in all_kws:
+            hits = sum(1 for low in non_empty_lowers if _keyword_matches(kw, low))
+            if hits >= threshold:
+                repeated_kws.add(kw)
+
+    hint_norm = normalize_doc_type(doc_type_hint) if doc_type_hint else None
+    if hint_norm and hint_norm not in ("other", "mixed"):
+        return {hint_norm}, repeated_kws
+
+    cat_totals: Dict[str, float] = defaultdict(float)
+    for low in non_empty_lowers:
+        for dt, kws in keywords_by_cat.items():
+            for kw, wt in kws:
+                if kw in repeated_kws:
+                    continue
+                if _keyword_matches(kw, low):
+                    cat_totals[dt] += wt
+
+    total_mass = sum(cat_totals.values())
+    dominant: Set[str] = set()
+    if total_mass >= 15.0:
+        ranked_cats = sorted(cat_totals.items(), key=lambda x: -x[1])
+        top_dt, top_mass = ranked_cats[0]
+        if top_mass / total_mass >= 0.55:
+            dominant.add(top_dt)
+            # Keep genuine secondary category (e.g., bank_statement inside brokerage report)
+            for dt, mass in ranked_cats[1:]:
+                if mass / total_mass >= 0.20:
+                    dominant.add(dt)
+
+    return dominant, repeated_kws
 
 
 def score_financial_page(
     text: str,
     doc_type_hint: Optional[str] = None,
     keywords: Optional[List[Tuple[str, float]]] = None,
+    keywords_by_cat: Optional[Dict[str, List[Tuple[str, float]]]] = None,
+    dominant_doc_types: Optional[Set[str]] = None,
+    repeated_keywords: Optional[Set[str]] = None,
 ) -> Tuple[float, List[str]]:
     """
     Compute a transparent financial relevance score for a single page's text.
@@ -164,14 +252,35 @@ def score_financial_page(
         score += min(4.0, len(pcts) * 0.6)
         signals.append(f"pct:{len(pcts)}")
 
-    # 3. Domain keywords (driven dynamically from extraction_schema.yaml)
+    # 3. Domain keywords (document-type-aware with running-header damping & mixed-doc safety)
+    rep = repeated_keywords or set()
     kw_hits = 0
-    for kw, weight in (keywords if keywords is not None else _HIGH_VALUE_KEYWORDS):
-        if kw in lower:
-            score += weight
-            kw_hits += 1
-            if len(signals) < 8:
-                signals.append(kw)
+    if keywords_by_cat is not None:
+        seen_kws: Set[str] = set()
+        for dt, kws in keywords_by_cat.items():
+            matched_in_cat = [(kw, wt) for kw, wt in kws if kw not in seen_kws and _keyword_matches(kw, lower)]
+            if not matched_in_cat:
+                continue
+            non_rep_hits = [kw for kw, _ in matched_in_cat if kw not in rep]
+            # Keep full weight for dominant types OR when an off-domain page has genuine multi-keyword + numeric evidence
+            if not dominant_doc_types or dt in dominant_doc_types or (len(non_rep_hits) >= 2 and len(amounts) >= 2):
+                cat_mult = 1.0
+            else:
+                cat_mult = 0.35
+            for kw, weight in matched_in_cat:
+                seen_kws.add(kw)
+                eff_wt = weight * (0.25 if kw in rep else 1.0) * cat_mult
+                score += eff_wt
+                kw_hits += 1
+                if kw not in rep and len(signals) < 8:
+                    signals.append(kw)
+    else:
+        for kw, weight in (keywords if keywords is not None else _HIGH_VALUE_KEYWORDS):
+            if _keyword_matches(kw, lower):
+                score += weight * (0.25 if kw in rep else 1.0)
+                kw_hits += 1
+                if kw not in rep and len(signals) < 8:
+                    signals.append(kw)
 
     # Extra boost if user hinted a specific document type
     if doc_type_hint:
@@ -201,8 +310,10 @@ def score_financial_page(
             eff_pen = pen if len(amounts) < 6 else pen * 0.35
             score += eff_pen
 
-    # Dense prose penalty: long text with almost no numbers is almost certainly legal T&C
-    if len(text) > 1200 and len(amounts) <= 1 and kw_hits <= 1:
+    # Dense prose / glossary wall guard: long text with almost no numbers is definitions/disclosures, not a data table
+    if len(text) > 2500 and len(amounts) <= 1 and len(pcts) <= 1 and numeric_lines == 0:
+        score = min(score, 1.5)
+    elif len(text) > 1200 and len(amounts) <= 1 and kw_hits <= 1:
         score -= 3.0
 
     return round(max(0.0, score), 2), signals
@@ -239,6 +350,9 @@ def _priority_scan_order(indices: List[int]) -> List[int]:
     return ordered
 
 
+_MULTI_SPACE_RE = re.compile(r"[ \t]{2,}")
+
+
 def _clean_markdown_table(md: str) -> str:
     """Compact PyMuPDF Markdown tables so tokens stay lean and cell values stay on one row."""
     cleaned_lines: List[str] = []
@@ -249,11 +363,21 @@ def _clean_markdown_table(md: str) -> str:
     return "\n".join(cleaned_lines)
 
 
+def _compact_sorted_text(raw: str) -> str:
+    """Collapse visual-layout multi-space padding from PyMuPDF sort=True into ' | ' column separators."""
+    lines: List[str] = []
+    for ln in (raw or "").splitlines():
+        stripped = ln.strip()
+        if stripped:
+            lines.append(_MULTI_SPACE_RE.sub(" | ", stripped))
+    return "\n".join(lines)
+
+
 def _extract_table_aware_digital_page(page: pymupdf.Page) -> Tuple[str, str]:
     """
     Minimal table-aware extractor for digital PDF pages:
       - If ruled tables exist (`page.find_tables()`): column-locked Markdown tables + non-table text.
-      - Otherwise: visual reading-order `page.get_text("text", sort=True)`.
+      - Otherwise: visual reading-order `page.get_text("text", sort=True)` compacted to pipe-delimited columns.
     """
     valid_tables = []
     try:
@@ -289,7 +413,7 @@ def _extract_table_aware_digital_page(page: pymupdf.Page) -> Tuple[str, str]:
             sections.append("\n\n".join(md_blocks))
         return "\n\n".join(sections).strip(), "markdown_table"
 
-    return (page.get_text("text", sort=True) or "").strip(), "sorted_text"
+    return _compact_sorted_text(page.get_text("text", sort=True) or ""), "sorted_text"
 
 
 async def extract_and_triage_pdf_pages(
@@ -385,15 +509,29 @@ async def extract_and_triage_pdf_pages(
                 logger.warning("PaddleOCR batch failed: %s", exc)
                 break
 
-    # Step 3: Score all pages using YAML-configured keywords & select top-K if > 9 pages
-    schema_keywords = _load_schema_keywords(schema or load_extraction_schema(cfg))
+    # Step 3: Score all pages (doc-type-aware + running-header damping) & adaptively select top-K if > 9 pages
+    active_schema = schema or load_extraction_schema(cfg)
+    keywords_by_cat = _load_schema_keywords_by_category(active_schema)
+    dominant_doc_types: Set[str] = set()
+    repeated_keywords: Set[str] = set()
+    if is_large_pdf:
+        dominant_doc_types, repeated_keywords = _analyze_document_triage_profile(
+            pages, keywords_by_cat, doc_type_hint=doc_type_hint
+        )
+
     for unit in pages:
-        score, sigs = score_financial_page(unit.text, doc_type_hint=doc_type_hint, keywords=schema_keywords)
+        score, sigs = score_financial_page(
+            unit.text,
+            doc_type_hint=doc_type_hint,
+            keywords_by_cat=keywords_by_cat,
+            dominant_doc_types=dominant_doc_types,
+            repeated_keywords=repeated_keywords,
+        )
         unit.signal_score = score
         unit.matched_signals = sigs
 
     if is_large_pdf:
-        # Select highest-signal pages up to max_selected_pages while preserving document order
+        # Select highest-signal pages with adaptive expansion for dense multi-page reports when SLA headroom allows
         ranked = sorted(pages, key=lambda u: (-u.signal_score, u.page_number or 0))
         qualified = [u for u in ranked if u.signal_score >= cfg.pdf.min_page_signal_score]
         if not qualified:
@@ -401,7 +539,14 @@ async def extract_and_triage_pdf_pages(
             qualified = [u for u in ranked if u.text.strip()][:3]
             warnings.append("No pages exceeded signal threshold; fell back to top non-empty pages.")
 
-        selected = qualified[: cfg.pdf.max_selected_pages]
+        base_cap = int(cfg.pdf.max_selected_pages)
+        dense_cap = max(base_cap, int(cfg.pdf.get("dense_max_selected_pages", base_cap)))
+        dense_min_score = float(cfg.pdf.get("dense_page_signal_score", 18.0))
+
+        selected = list(qualified[:base_cap])
+        if dense_cap > base_cap and budget.remaining_soft >= 30.0:
+            extras = [u for u in qualified[base_cap:dense_cap] if u.signal_score >= dense_min_score]
+            selected.extend(extras)
         selected.sort(key=lambda u: u.page_number or 0)
     else:
         # Small PDF (<= 9 pages): keep all non-empty pages

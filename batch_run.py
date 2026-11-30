@@ -22,10 +22,10 @@ import time
 from pathlib import Path
 from typing import List, Optional
 
-from solutions import load_config, load_extraction_schema
-from solutions.models import ExtractedRecord, deduplicate_and_number, records_to_csv
 from solutions.pipeline import EXCEL_EXTS, IMAGE_EXTS, PDF_EXTS, process_document_with_units
-from solutions.run_store import create_run, finalize_run, resolve_runs_dir, save_file_result
+from utils import load_config, load_extraction_schema
+from utils.models import ExtractedRecord, deduplicate_and_number, records_to_csv
+from utils.run_store import create_run, finalize_run, resolve_runs_dir, save_file_result
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(message)s")
 logger = logging.getLogger("batch_run")

@@ -8,7 +8,7 @@ real web-downloaded public financial PDFs so every system constraint is verified
   4. scanned_insurance_65pages.pdf     -> 65-page scanned image-only insurance PDF (tests PaddleOCR triage <50s)
 
 Run:
-  .venv/bin/python -m solutions.dataset_builder
+  .venv/bin/python scripts/dataset_builder.py
 """
 
 from __future__ import annotations

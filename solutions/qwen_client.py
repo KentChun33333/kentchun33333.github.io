@@ -15,9 +15,9 @@ from typing import Any, List, Optional
 
 import httpx
 
-from solutions import ConfigNode, load_extraction_schema
-from solutions.image_utils import bytes_to_data_url
-from solutions.models import (
+from utils import ConfigNode, load_extraction_schema
+from utils.image_utils import bytes_to_data_url
+from utils.models import (
     DeadlineBudget,
     ExtractedRecord,
     PageUnit,
@@ -147,11 +147,13 @@ def build_user_prompt(
 
     text_sections.append('Extract key financial numbers from ALL sections below into compact JSON {"r":[[...]]}:')
 
-    per_unit_char_cap = max(1500, max_chars_per_call // max(1, len(chunk)))
+    total_body_chars = sum(len((u.text or "").strip()) for u in chunk)
+    effective_char_budget = max(max_chars_per_call, total_body_chars) if len(chunk) > 1 and total_body_chars <= max_chars_per_call * 2 else max_chars_per_call
+    per_unit_char_cap = max(1500, effective_char_budget // max(1, len(chunk)))
     for unit in chunk:
         header = f"\n### [{unit.section_or_sheet} | page={unit.page_number or 1}]"
         body = (unit.text or "").strip()
-        if len(body) > per_unit_char_cap:
+        if len(body) > per_unit_char_cap and total_body_chars > effective_char_budget:
             body = body[:per_unit_char_cap] + "\n...[truncated]"
         text_sections.append(header)
         if body:
@@ -162,32 +164,78 @@ def build_user_prompt(
     return "\n".join(text_sections)
 
 
+_NUMERIC_SIGNAL_RE = re.compile(
+    r"(?:US\$|HK\$|SG\$|CA\$|AU\$|NT\$|RMB|CNY|USD|HKD|SGD|CAD|EUR|GBP|JPY|[\$€£¥])\s*[-+]?\d[\d,]*(?:\.\d+)?"
+    r"|\b\d{1,3}(?:,\d{3})+(?:\.\d{1,4})?\b"
+    r"|\b\d+(?:\.\d+)?\s*%",
+    re.IGNORECASE,
+)
+
+
+def count_numeric_tokens(text: str) -> int:
+    """Count currency amounts, comma-formatted numbers, and percentages to estimate JSON output density."""
+    if not text:
+        return 0
+    return len(_NUMERIC_SIGNAL_RE.findall(text))
+
+
 def chunk_units_for_llm(
     units: List[PageUnit],
     pages_per_call: int,
     max_chars_per_call: int,
+    *,
+    use_vision: bool = False,
+    sparse_max_pages_per_call: int = 12,
+    sparse_max_chars_per_call: int = 22000,
+    sparse_numeric_threshold: int = 30,
+    max_numeric_tokens_per_call: int = 300,
 ) -> List[List[PageUnit]]:
     """
-    Group PageUnits into LLM-sized batches obeying BOTH:
-      - At most `pages_per_call` (3-5) pages per single Qwen3.8 call
-      - At most `max_chars_per_call` text characters per single Qwen3.8 call
+    Group PageUnits into LLM-sized batches using density-aware text chunking:
+      - Vision calls (`use_vision=True`): strictly enforce `pages_per_call` and `max_chars_per_call`.
+      - Sparse text-only calls (`<= sparse_numeric_threshold` total numeric signals): merge up to
+        `sparse_max_pages_per_call` pages / `sparse_max_chars_per_call` chars into a single fast call.
+      - Dense text-only tables: enforce `pages_per_call`, `max_chars_per_call`, AND
+        `max_numeric_tokens_per_call` so dense holdings pages never overflow `max_tokens`.
     """
     chunks: List[List[PageUnit]] = []
     current: List[PageUnit] = []
     current_chars = 0
+    current_nums = 0
 
     for unit in units:
         unit_chars = len(unit.text)
-        exceeds_pages = len(current) >= pages_per_call
-        exceeds_chars = bool(current) and (current_chars + unit_chars > max_chars_per_call)
+        unit_nums = 0 if use_vision else count_numeric_tokens(unit.text)
 
-        if exceeds_pages or exceeds_chars:
+        if not current:
+            current = [unit]
+            current_chars = unit_chars
+            current_nums = unit_nums
+            continue
+
+        if use_vision:
+            exceeds = (len(current) >= pages_per_call) or (current_chars + unit_chars > max_chars_per_call)
+        else:
+            cand_chars = current_chars + unit_chars
+            cand_nums = current_nums + unit_nums
+            if cand_nums <= sparse_numeric_threshold:
+                exceeds = (len(current) >= sparse_max_pages_per_call) or (cand_chars > sparse_max_chars_per_call)
+            else:
+                exceeds = (
+                    len(current) >= pages_per_call
+                    or cand_chars > max_chars_per_call
+                    or cand_nums > max_numeric_tokens_per_call
+                )
+
+        if exceeds:
             chunks.append(current)
             current = [unit]
             current_chars = unit_chars
+            current_nums = unit_nums
         else:
             current.append(unit)
             current_chars += unit_chars
+            current_nums += unit_nums
 
     if current:
         chunks.append(current)
