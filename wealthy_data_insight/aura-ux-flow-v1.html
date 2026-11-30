@@ -1,0 +1,420 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width,initial-scale=1"/>
+<title>AURA UX Flow v1</title>
+<style>
+:root{
+  --bg:#f5f6f5; --paper:#fff; --ink:#152636; --muted:#687780; --line:#dce2e5;
+  --navy:#142434; --red:#c52c2c; --green:#449675; --blue:#3f6d95; --amber:#a56c13;
+  --soft-red:#fff2f2; --soft-green:#eef8f3; --soft-blue:#eef5fb; --soft-amber:#fff7e8;
+}
+*{box-sizing:border-box} html,body{height:100%;margin:0}
+body{font-family:Inter,system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;background:var(--bg);color:var(--ink);overflow:hidden}
+button{font:inherit}
+.app{height:100%;display:grid;grid-template-rows:68px 1fr}
+header{display:grid;grid-template-columns:auto 1fr auto;gap:18px;align-items:center;padding:0 24px;background:#fff;border-bottom:1px solid var(--line)}
+.brand{display:flex;align-items:center;gap:10px}.mark{width:34px;height:34px;border-radius:9px;background:var(--navy);color:#fff;display:grid;place-items:center;font-weight:800;font-size:12px}.brand b{display:block;font-size:14px}.brand small{display:block;color:var(--muted);font-size:8px;letter-spacing:.12em;text-transform:uppercase}
+.tabs{display:flex;justify-content:center;gap:7px;flex-wrap:wrap}.tab{border:1px solid var(--line);background:#fff;border-radius:999px;padding:8px 12px;font-size:9px;font-weight:800;color:#5f6d77;cursor:pointer}.tab.active{background:var(--navy);border-color:var(--navy);color:#fff}.mode{color:var(--muted);font-size:8px;letter-spacing:.1em;text-transform:uppercase;white-space:nowrap}
+main{padding:20px;overflow:auto}.shell{max-width:1380px;margin:auto}.page{display:none}.page.active{display:block}
+.hgroup{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:18px;align-items:end;margin-bottom:14px}.eyebrow{color:var(--red);font-size:8px;font-weight:800;letter-spacing:.14em;text-transform:uppercase}h1{margin:6px 0;font-size:30px;line-height:1.05;letter-spacing:-.02em}.intro{margin:0;max-width:860px;color:var(--muted);font-size:12px;line-height:1.55}.question{background:var(--navy);color:#fff;border-radius:12px;padding:14px}.question small{display:block;color:#b8c4cd;font-size:8px;letter-spacing:.1em;text-transform:uppercase}.question b{display:block;margin-top:4px;font-size:13px;line-height:1.45}
+.workspace{display:grid;grid-template-columns:280px minmax(0,1fr);gap:14px;transition:grid-template-columns .28s ease}.workspace.folded{grid-template-columns:56px minmax(0,1fr)}
+.sidebar,.stage{background:var(--paper);border:1px solid var(--line);border-radius:16px}.sidebar{padding:12px;min-width:0;overflow:hidden}.workspace.folded .sidebar{padding:8px}.fold-toggle{width:100%;display:flex;align-items:center;justify-content:space-between;gap:10px;border:0;background:#f1f4f6;border-radius:10px;padding:10px 12px;font-size:11px;font-weight:800;color:var(--ink);cursor:pointer}.workspace.folded .fold-toggle{justify-content:center;padding:10px}.workspace.folded .fold-label{display:none}.walk-body{margin-top:12px}.workspace.folded .walk-body{display:none}
+.panel-title{display:flex;justify-content:space-between;align-items:center;margin:0 0 10px}.panel-title b{font-size:12px}.mini-btn{border:1px solid var(--line);background:#fff;border-radius:8px;padding:6px 8px;font-size:9px;font-weight:800;cursor:pointer}.mini-btn.primary{background:var(--navy);border-color:var(--navy);color:#fff}.mini-btn[aria-pressed=true]{background:#eaf2fc;border-color:#9fc0de}.readout{font:700 10px ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--muted);min-width:44px;text-align:center}
+.steps{display:grid;gap:8px}.step{width:100%;border:1px solid var(--line);background:#fff;border-radius:12px;padding:10px;display:grid;grid-template-columns:36px 1fr;gap:8px;text-align:left;cursor:pointer}.step-num{width:36px;height:36px;border-radius:10px;background:#f3f5f6;color:#5d6c76;display:grid;place-items:center;font:700 11px/1 ui-monospace,SFMono-Regular,Menlo,monospace}.step-body b{display:block;font-size:11px}.step-body span{display:block;margin-top:2px;color:var(--muted);font-size:9px;line-height:1.4}.step.active{border-color:#e8b2b2;background:#fff8f8}.step.active .step-num{background:#b72828;color:#fff}.step.done{background:#f7fbf8}.step.done .step-num{background:#dff1e8;color:#17684d}
+.detail,.cards{margin-top:12px}.detail{border:1px solid var(--line);background:#fafbfb;border-radius:12px;padding:12px}.detail small{display:block;color:var(--muted);font-size:7px;letter-spacing:.1em;text-transform:uppercase}.detail b{display:block;margin-top:5px;font-size:12px}.detail p{margin:6px 0 0;color:#5a6570;font-size:9px;line-height:1.55}.cards{display:grid;gap:8px}.card{border:1px solid var(--line);border-radius:12px;padding:10px;background:#fff}.card small{display:block;color:var(--muted);font-size:8px;text-transform:uppercase;letter-spacing:.08em}.card strong{display:block;margin-top:4px;font-size:11px}.card p{margin:4px 0 0;color:var(--muted);font-size:9px;line-height:1.45}
+.stage{padding:14px;min-width:0}.stage-head{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:10px;flex-wrap:wrap}.stage-head b{font-size:12px}.zoom-bar{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.canvas{border-radius:12px;background:linear-gradient(#f6f7f7 1px,transparent 1px),linear-gradient(90deg,#f6f7f7 1px,transparent 1px),#fff;background-size:26px 26px;overflow:auto;padding:8px}.diagram{display:block;width:100%;min-width:1060px;max-height:none}
+svg{overflow:visible}.lane{fill:#fbfcfc;stroke:var(--line);stroke-width:1.2}.sub-lane{fill:#fff;stroke:#e6eaed;stroke-width:1.1}.screen{fill:#fff;stroke:#b7c5d0;stroke-width:1.5}.panel{fill:#f8fafb;stroke:#d6dee4;stroke-width:1.1}.input{fill:#fff;stroke:#d6dee4;stroke-width:1}.button{fill:#142434}.button-text{font-size:10px;fill:#fff;font-weight:700}.ghost-button{fill:#f1f4f6;stroke:#d6dee4}.ghost-text{font-size:10px;fill:#49606e;font-weight:700}.chip{fill:#eef5fb;stroke:#b8d0e6}.chip.amber{fill:#fff5df;stroke:#dfbf80}.chip.green{fill:#e4f3eb;stroke:#95cfb4}.focus .screen,.focus .panel,.focus .box,.focus .chip,.focus .input{stroke:var(--red)!important;stroke-width:1.8}.past .screen,.past .panel,.past .box,.past .chip,.past .input{stroke:var(--green)!important;stroke-width:1.4}.muted{opacity:.32}.wire{stroke:#c1c9cf;stroke-width:2.2;fill:none}.focus.wire{stroke:var(--red);stroke-width:3}.past.wire{stroke:var(--green)}.label{font-size:15px;font-weight:700;fill:var(--ink)}.sublabel{font-size:11px;fill:var(--muted)}.lane-title{font-size:11px;letter-spacing:.12em;text-transform:uppercase;fill:#6f7c86;font-weight:800}.mini{font-size:10px;fill:#6f7c86}.mono{font:600 10px ui-monospace,SFMono-Regular,Menlo,monospace;fill:#364d60}.icon{stroke:#526b7e;fill:none;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+@media (max-width:980px){body{overflow:auto}.app{height:auto;min-height:100vh}.hgroup,.workspace{grid-template-columns:1fr}.diagram{min-width:1100px}.mode{display:none}}
+</style>
+</head>
+<body>
+<div class="app">
+<header>
+  <div class="brand"><div class="mark">AU</div><div><b>AURA UX Flow</b><small>case journey · agentic knowledge bridge · report delivery</small></div></div>
+  <nav class="tabs">
+    <button class="tab active" data-page="0">01 · Case entry</button>
+    <button class="tab" data-page="1">02 · Query refinement</button>
+    <button class="tab" data-page="2">03 · Insight delivery</button>
+  </nav>
+  <div class="mode">skill-aligned technical walkthrough</div>
+</header>
+<main><div class="shell">
+
+<section class="page active" id="page0">
+  <div class="hgroup">
+    <div>
+      <div class="eyebrow">page 1 · case entry and async notification</div>
+      <h1>Case entry starts the job, not the waiting.</h1>
+      <p class="intro">The first page should make the user experience simple: enter the case question, attach optional files, submit the job, and leave. AURA acknowledges the request immediately, then uses asynchronous notification while background agents retrieve, resolve, and prepare the next review-ready state.</p>
+    </div>
+    <aside class="question"><small>ux objective</small><b>How do we reduce waiting friction while still making the case feel actively in progress?</b></aside>
+  </div>
+  <section class="workspace" id="workspace0">
+    <aside class="sidebar">
+      <button class="fold-toggle" data-fold="0" aria-expanded="true"><span class="fold-label">Walkthrough controls</span><span id="foldGlyph0">«</span></button>
+      <div class="walk-body" id="walkBody0">
+        <div class="panel-title"><b>Step navigator</b><span id="count0" class="readout">1 / 5</span></div>
+        <div class="steps" id="steps0"></div>
+        <div class="detail"><small>current step</small><b id="detailTitle0"></b><p id="detailText0"></p></div>
+        <div class="cards" id="summary0"></div>
+      </div>
+    </aside>
+    <section class="stage" id="view0">
+      <div class="stage-head"><b>User experience flow · case entry</b><div class="zoom-bar"><button class="mini-btn" data-prev="0">← Prev</button><button class="mini-btn primary" data-play="0">Play</button><button class="mini-btn" data-next="0">Next →</button><button class="mini-btn" data-focus="0" aria-pressed="false">Focus step</button><button class="mini-btn" data-zoomout="0">−</button><span class="readout" id="zoomReadout0">100%</span><button class="mini-btn" data-zoomin="0">＋</button><button class="mini-btn" data-fit="0">Fit</button></div></div>
+      <div class="canvas">
+        <svg class="diagram" viewBox="0 0 1120 720" role="img" aria-label="Case entry and async notification flow">
+          <defs>
+            <marker id="p0a0" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0L8 4L0 8Z" fill="#c1c9cf"/></marker>
+            <marker id="p0a1" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0L8 4L0 8Z" fill="#c52c2c"/></marker>
+            <marker id="p0a2" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0L8 4L0 8Z" fill="#449675"/></marker>
+          </defs>
+          <style>#view0 .wire{marker-end:url(#p0a0)} #view0 .focus.wire{marker-end:url(#p0a1)} #view0 .past.wire{marker-end:url(#p0a2)}</style>
+          <rect class="lane" x="12" y="12" width="1096" height="158" rx="14"/><text class="lane-title" x="30" y="37">01 / USER ENTRY SURFACE</text><rect class="sub-lane" x="30" y="52" width="1060" height="98" rx="12"/>
+          <rect class="lane" x="12" y="192" width="1096" height="200" rx="14"/><text class="lane-title" x="30" y="217">02 / AURA BACKGROUND ORCHESTRATION</text><rect class="sub-lane" x="30" y="232" width="1060" height="140" rx="12"/>
+          <rect class="lane" x="12" y="414" width="1096" height="294" rx="14"/><text class="lane-title" x="30" y="439">03 / ASYNC STATUS + RE-ENTRY</text><rect class="sub-lane" x="30" y="454" width="1060" height="234" rx="12"/>
+
+          <g id="e_screen" class="part">
+            <rect class="screen" x="58" y="74" width="520" height="56" rx="12"/>
+            <text class="label" x="318" y="97" text-anchor="middle">Case entry screen</text>
+            <text class="sublabel" x="318" y="116" text-anchor="middle">Question box · optional attachments · request metadata</text>
+          </g>
+          <g id="e_input" class="part">
+            <rect class="input" x="88" y="92" width="328" height="20" rx="6"/>
+            <text class="mini" x="252" y="106" text-anchor="middle">"Find connected-client opportunity around Company X in ASEAN"</text>
+          </g>
+          <g id="e_attach" class="part">
+            <rect class="ghost-button" x="430" y="92" width="66" height="20" rx="6"/>
+            <text class="ghost-text" x="463" y="106" text-anchor="middle">Attach</text>
+          </g>
+          <g id="e_submit" class="part">
+            <rect class="button" x="508" y="88" width="52" height="28" rx="8"/>
+            <text class="button-text" x="534" y="106" text-anchor="middle">Start</text>
+          </g>
+
+          <g id="e_ack" class="part">
+            <rect class="panel" x="666" y="72" width="380" height="62" rx="12"/>
+            <text class="label" x="856" y="95" text-anchor="middle">Immediate acknowledgement</text>
+            <text class="sublabel" x="856" y="115" text-anchor="middle">Case ID AURA-2026-104 · job accepted · user can leave</text>
+          </g>
+          <path id="ew1" class="wire part" d="M578 102 H666"/>
+
+          <g id="e_job" class="part">
+            <rect class="panel" x="72" y="266" width="236" height="82" rx="12"/>
+            <text class="label" x="190" y="289" text-anchor="middle">Case job envelope</text>
+            <text class="sublabel" x="190" y="308" text-anchor="middle">Case ID · user prompt · attached refs</text>
+            <text class="mono" x="190" y="328" text-anchor="middle">priority=normal · state=queued</text>
+          </g>
+          <g id="e_agents" class="part">
+            <rect class="panel" x="352" y="266" width="356" height="82" rx="12"/>
+            <text class="label" x="530" y="289" text-anchor="middle">Background agentic workflow</text>
+            <text class="sublabel" x="530" y="308" text-anchor="middle">Plan → retrieve → resolve entities → build draft graph</text>
+            <text class="mono" x="530" y="328" text-anchor="middle">CRM · FileNet · T24 · external signals</text>
+          </g>
+          <g id="e_state" class="part">
+            <rect class="panel" x="752" y="266" width="286" height="82" rx="12"/>
+            <text class="label" x="895" y="289" text-anchor="middle">Case state store</text>
+            <text class="sublabel" x="895" y="308" text-anchor="middle">progress, missing evidence, next action</text>
+            <text class="mono" x="895" y="328" text-anchor="middle">state=preparing refinement step</text>
+          </g>
+          <path id="ew2" class="wire part" d="M856 134 V220 H190 V266"/>
+          <path id="ew3" class="wire part" d="M308 307 H352"/>
+          <path id="ew4" class="wire part" d="M708 307 H752"/>
+
+          <g id="e_notify" class="part">
+            <rect class="panel" x="86" y="490" width="294" height="84" rx="12"/>
+            <text class="label" x="233" y="514" text-anchor="middle">Async notification</text>
+            <text class="sublabel" x="233" y="533" text-anchor="middle">“Your case is ready for refinement review”</text>
+            <text class="mono" x="233" y="553" text-anchor="middle">email · in-app inbox · push badge</text>
+          </g>
+          <g id="e_inbox" class="part">
+            <rect class="screen" x="428" y="474" width="610" height="156" rx="14"/>
+            <text class="label" x="733" y="499" text-anchor="middle">AURA workspace re-entry</text>
+            <text class="sublabel" x="733" y="518" text-anchor="middle">Resume case → see retrieved data footprint → refine direction</text>
+            <rect class="chip" x="464" y="538" width="124" height="24" rx="12"/><text class="mono" x="526" y="554" text-anchor="middle">case=AURA-104</text>
+            <rect class="chip amber" x="604" y="538" width="160" height="24" rx="12"/><text class="mono" x="684" y="554" text-anchor="middle">needs user refinement</text>
+            <rect class="chip green" x="780" y="538" width="206" height="24" rx="12"/><text class="mono" x="883" y="554" text-anchor="middle">7 sources linked · draft graph ready</text>
+          </g>
+          <path id="ew5" class="wire part" d="M895 348 V396 H233 V490"/>
+          <path id="ew6" class="wire part" d="M380 532 H428"/>
+        </svg>
+      </div>
+    </section>
+  </section>
+</section>
+
+<section class="page" id="page1">
+  <div class="hgroup">
+    <div>
+      <div class="eyebrow">page 2 · bridge the gap with agentic knowledge</div>
+      <h1>Show the data footprint, then let the user refine the direction.</h1>
+      <p class="intro">The second page bridges user intent and available knowledge. AURA reveals what the agentic knowledge base already found, where coverage is strong or weak, and which refinement levers the user can adjust next — such as region, AUM segment, opportunity vs risk focus, or missing documents to include.</p>
+    </div>
+    <aside class="question"><small>ux objective</small><b>How do we turn “what data do we have?” into a better, more directed next query?</b></aside>
+  </div>
+  <section class="workspace" id="workspace1">
+    <aside class="sidebar">
+      <button class="fold-toggle" data-fold="1" aria-expanded="true"><span class="fold-label">Walkthrough controls</span><span id="foldGlyph1">«</span></button>
+      <div class="walk-body" id="walkBody1">
+        <div class="panel-title"><b>Step navigator</b><span id="count1" class="readout">1 / 5</span></div>
+        <div class="steps" id="steps1"></div>
+        <div class="detail"><small>current step</small><b id="detailTitle1"></b><p id="detailText1"></p></div>
+        <div class="cards" id="summary1"></div>
+      </div>
+    </aside>
+    <section class="stage" id="view1">
+      <div class="stage-head"><b>User experience flow · query refinement</b><div class="zoom-bar"><button class="mini-btn" data-prev="1">← Prev</button><button class="mini-btn primary" data-play="1">Play</button><button class="mini-btn" data-next="1">Next →</button><button class="mini-btn" data-focus="1" aria-pressed="false">Focus step</button><button class="mini-btn" data-zoomout="1">−</button><span class="readout" id="zoomReadout1">100%</span><button class="mini-btn" data-zoomin="1">＋</button><button class="mini-btn" data-fit="1">Fit</button></div></div>
+      <div class="canvas">
+        <svg class="diagram" viewBox="0 0 1120 740" role="img" aria-label="Data bridge and refinement flow">
+          <defs>
+            <marker id="p1a0" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0L8 4L0 8Z" fill="#c1c9cf"/></marker>
+            <marker id="p1a1" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0L8 4L0 8Z" fill="#c52c2c"/></marker>
+            <marker id="p1a2" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0L8 4L0 8Z" fill="#449675"/></marker>
+          </defs>
+          <style>#view1 .wire{marker-end:url(#p1a0)} #view1 .focus.wire{marker-end:url(#p1a1)} #view1 .past.wire{marker-end:url(#p1a2)}</style>
+          <rect class="lane" x="12" y="12" width="1096" height="154" rx="14"/><text class="lane-title" x="30" y="37">01 / RETRIEVED KNOWLEDGE FOOTPRINT</text><rect class="sub-lane" x="30" y="52" width="1060" height="94" rx="12"/>
+          <rect class="lane" x="12" y="188" width="1096" height="238" rx="14"/><text class="lane-title" x="30" y="213">02 / REFINEMENT WORKSPACE</text><rect class="sub-lane" x="30" y="228" width="1060" height="178" rx="12"/>
+          <rect class="lane" x="12" y="448" width="1096" height="270" rx="14"/><text class="lane-title" x="30" y="473">03 / REFINED DIRECTION → UPDATED ANALYSIS PLAN</text><rect class="sub-lane" x="30" y="488" width="1060" height="210" rx="12"/>
+
+          <g id="r_data" class="part">
+            <rect class="screen" x="70" y="72" width="980" height="54" rx="12"/>
+            <text class="label" x="560" y="94" text-anchor="middle">Modern agentic knowledge base snapshot</text>
+            <text class="sublabel" x="560" y="113" text-anchor="middle">Connected entities · retrieved documents · current coverage · unresolved gaps</text>
+          </g>
+          <g id="r_sources" class="part">
+            <rect class="chip green" x="106" y="88" width="122" height="22" rx="11"/><text class="mono" x="167" y="103" text-anchor="middle">CRM linked</text>
+            <rect class="chip green" x="242" y="88" width="132" height="22" rx="11"/><text class="mono" x="308" y="103" text-anchor="middle">T24 balances</text>
+            <rect class="chip green" x="388" y="88" width="140" height="22" rx="11"/><text class="mono" x="458" y="103" text-anchor="middle">FileNet docs</text>
+            <rect class="chip amber" x="542" y="88" width="178" height="22" rx="11"/><text class="mono" x="631" y="103" text-anchor="middle">External signals partial</text>
+            <rect class="chip amber" x="734" y="88" width="186" height="22" rx="11"/><text class="mono" x="827" y="103" text-anchor="middle">Gaps: North Asia docs</text>
+          </g>
+
+          <g id="r_canvas" class="part">
+            <rect class="screen" x="56" y="250" width="674" height="132" rx="14"/>
+            <text class="label" x="393" y="274" text-anchor="middle">Insight preview canvas</text>
+            <text class="sublabel" x="393" y="293" text-anchor="middle">AURA shows what it already sees before asking the user to refine direction.</text>
+            <rect class="panel" x="92" y="312" width="142" height="44" rx="10"/><text class="mono" x="163" y="331" text-anchor="middle">GCNA</text><text class="mini" x="163" y="347" text-anchor="middle">2 related groups</text>
+            <rect class="panel" x="248" y="312" width="142" height="44" rx="10"/><text class="mono" x="319" y="331" text-anchor="middle">ASEAN</text><text class="mini" x="319" y="347" text-anchor="middle">4 related groups</text>
+            <rect class="panel" x="404" y="312" width="142" height="44" rx="10"/><text class="mono" x="475" y="331" text-anchor="middle">North Asia</text><text class="mini" x="475" y="347" text-anchor="middle">1 group + gap</text>
+            <rect class="panel" x="560" y="312" width="134" height="44" rx="10"/><text class="mono" x="627" y="331" text-anchor="middle">South Asia</text><text class="mini" x="627" y="347" text-anchor="middle">0 groups</text>
+          </g>
+
+          <g id="r_controls" class="part">
+            <rect class="screen" x="764" y="246" width="286" height="162" rx="14"/>
+            <text class="label" x="907" y="270" text-anchor="middle">Refinement controls</text>
+            <text class="sublabel" x="907" y="289" text-anchor="middle">Let the user redirect the next pass.</text>
+            <rect class="panel" x="790" y="304" width="234" height="24" rx="8"/><text class="mini" x="907" y="320" text-anchor="middle">Region = ASEAN</text>
+            <rect class="panel" x="790" y="334" width="234" height="24" rx="8"/><text class="mini" x="907" y="350" text-anchor="middle">AUM bucket = 10M+</text>
+            <rect class="panel" x="790" y="364" width="234" height="24" rx="8"/><text class="mini" x="907" y="380" text-anchor="middle">Task focus = opportunity</text>
+          </g>
+          <path id="rw1" class="wire part" d="M560 126 V188 H393 V250"/>
+          <path id="rw2" class="wire part" d="M730 316 H764"/>
+
+          <g id="r_prompt" class="part">
+            <rect class="panel" x="72" y="548" width="434" height="84" rx="12"/>
+            <text class="label" x="289" y="572" text-anchor="middle">User refinement prompt</text>
+            <text class="sublabel" x="289" y="591" text-anchor="middle">"Focus on ASEAN client groups above 10M AUM and show connected-client upsell opportunity."</text>
+            <text class="mono" x="289" y="612" text-anchor="middle">direction version = v2</text>
+          </g>
+          <g id="r_plan" class="part">
+            <rect class="panel" x="548" y="528" width="490" height="126" rx="12"/>
+            <text class="label" x="793" y="552" text-anchor="middle">Updated analysis plan</text>
+            <text class="sublabel" x="793" y="571" text-anchor="middle">Filter graph, rerank client groups, pull evidence for selected region and task focus.</text>
+            <rect class="chip green" x="592" y="592" width="132" height="24" rx="12"/><text class="mono" x="658" y="607" text-anchor="middle">region=ASEAN</text>
+            <rect class="chip green" x="738" y="592" width="142" height="24" rx="12"/><text class="mono" x="809" y="607" text-anchor="middle">aum≥10M</text>
+            <rect class="chip green" x="894" y="592" width="108" height="24" rx="12"/><text class="mono" x="948" y="607" text-anchor="middle">opp focus</text>
+          </g>
+          <path id="rw3" class="wire part" d="M907 408 V468 H289 V548"/>
+          <path id="rw4" class="wire part" d="M506 590 H548"/>
+        </svg>
+      </div>
+    </section>
+  </section>
+</section>
+
+<section class="page" id="page2">
+  <div class="hgroup">
+    <div>
+      <div class="eyebrow">page 3 · report delivery with insight and evidence</div>
+      <h1>Deliver an answer, but keep the evidence inspectable.</h1>
+      <p class="intro">The final page is the report view. It should summarize the recommendation set, surface the main insights, and keep the evidence chain close enough that the user can validate why each conclusion appears. This is where the UX moves from search and refinement to a decision-ready output.</p>
+    </div>
+    <aside class="question"><small>ux objective</small><b>How do we make the final report feel complete, grounded, and easy to trust?</b></aside>
+  </div>
+  <section class="workspace" id="workspace2">
+    <aside class="sidebar">
+      <button class="fold-toggle" data-fold="2" aria-expanded="true"><span class="fold-label">Walkthrough controls</span><span id="foldGlyph2">«</span></button>
+      <div class="walk-body" id="walkBody2">
+        <div class="panel-title"><b>Step navigator</b><span id="count2" class="readout">1 / 5</span></div>
+        <div class="steps" id="steps2"></div>
+        <div class="detail"><small>current step</small><b id="detailTitle2"></b><p id="detailText2"></p></div>
+        <div class="cards" id="summary2"></div>
+      </div>
+    </aside>
+    <section class="stage" id="view2">
+      <div class="stage-head"><b>User experience flow · insight delivery</b><div class="zoom-bar"><button class="mini-btn" data-prev="2">← Prev</button><button class="mini-btn primary" data-play="2">Play</button><button class="mini-btn" data-next="2">Next →</button><button class="mini-btn" data-focus="2" aria-pressed="false">Focus step</button><button class="mini-btn" data-zoomout="2">−</button><span class="readout" id="zoomReadout2">100%</span><button class="mini-btn" data-zoomin="2">＋</button><button class="mini-btn" data-fit="2">Fit</button></div></div>
+      <div class="canvas">
+        <svg class="diagram" viewBox="0 0 1120 740" role="img" aria-label="Delivery page with insight and evidence">
+          <defs>
+            <marker id="p2a0" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0L8 4L0 8Z" fill="#c1c9cf"/></marker>
+            <marker id="p2a1" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0L8 4L0 8Z" fill="#c52c2c"/></marker>
+            <marker id="p2a2" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0L8 4L0 8Z" fill="#449675"/></marker>
+          </defs>
+          <style>#view2 .wire{marker-end:url(#p2a0)} #view2 .focus.wire{marker-end:url(#p2a1)} #view2 .past.wire{marker-end:url(#p2a2)}</style>
+          <rect class="lane" x="12" y="12" width="1096" height="170" rx="14"/><text class="lane-title" x="30" y="37">01 / REPORT SUMMARY</text><rect class="sub-lane" x="30" y="52" width="1060" height="110" rx="12"/>
+          <rect class="lane" x="12" y="204" width="1096" height="244" rx="14"/><text class="lane-title" x="30" y="229">02 / INSIGHT BODY + PRIORITIZED CLIENTS</text><rect class="sub-lane" x="30" y="244" width="1060" height="184" rx="12"/>
+          <rect class="lane" x="12" y="470" width="1096" height="248" rx="14"/><text class="lane-title" x="30" y="495">03 / EVIDENCE CHAIN + USER ACTIONS</text><rect class="sub-lane" x="30" y="510" width="1060" height="188" rx="12"/>
+
+          <g id="d_summary" class="part">
+            <rect class="screen" x="58" y="74" width="1004" height="64" rx="12"/>
+            <text class="label" x="560" y="98" text-anchor="middle">Final report header</text>
+            <text class="sublabel" x="560" y="117" text-anchor="middle">“ASEAN connected-client opportunity view — 3 high-potential client groups”</text>
+          </g>
+          <g id="d_pillars" class="part">
+            <rect class="chip green" x="106" y="146" width="178" height="22" rx="11"/><text class="mono" x="195" y="161" text-anchor="middle">3 opportunities selected</text>
+            <rect class="chip" x="300" y="146" width="166" height="22" rx="11"/><text class="mono" x="383" y="161" text-anchor="middle">7 evidence sources</text>
+            <rect class="chip amber" x="482" y="146" width="198" height="22" rx="11"/><text class="mono" x="581" y="161" text-anchor="middle">1 unresolved evidence gap</text>
+          </g>
+
+          <g id="d_clients" class="part">
+            <rect class="screen" x="56" y="268" width="424" height="136" rx="14"/>
+            <text class="label" x="268" y="293" text-anchor="middle">Prioritized client set</text>
+            <rect class="panel" x="84" y="312" width="368" height="24" rx="8"/><text class="mini" x="268" y="328" text-anchor="middle">#1 Eleanor Tan · Tan–Koh connected group · S$18M est. unallocated</text>
+            <rect class="panel" x="84" y="344" width="368" height="24" rx="8"/><text class="mini" x="268" y="360" text-anchor="middle">#2 Adrian Lim · Lim family cluster · S$12M cross-sell adjacency</text>
+            <rect class="panel" x="84" y="376" width="368" height="24" rx="8"/><text class="mini" x="268" y="392" text-anchor="middle">#3 Mei Ong · Ong corporate-owner bridge · S$9M latent wallet share</text>
+          </g>
+          <g id="d_graph" class="part">
+            <rect class="screen" x="522" y="268" width="520" height="136" rx="14"/>
+            <text class="label" x="782" y="293" text-anchor="middle">Cross-source relationship view</text>
+            <circle cx="620" cy="352" r="22" fill="#eef5fb" stroke="#83a2b6"/><text class="mono" x="620" y="356" text-anchor="middle">C01</text>
+            <circle cx="742" cy="332" r="22" fill="#e1f3e9" stroke="#83a2b6"/><text class="mono" x="742" y="336" text-anchor="middle">X01</text>
+            <circle cx="878" cy="352" r="22" fill="#eef5fb" stroke="#83a2b6"/><text class="mono" x="878" y="356" text-anchor="middle">A01</text>
+            <path d="M642 348 H720" stroke="#627381" fill="none" stroke-width="1.5"/><path d="M764 336 H856" stroke="#627381" fill="none" stroke-width="1.5"/>
+            <text class="mini" x="681" y="340" text-anchor="middle">OWNS</text><text class="mini" x="810" y="328" text-anchor="middle">HAS_ACCT</text>
+            <rect class="chip" x="688" y="372" width="196" height="20" rx="10"/><text class="mono" x="786" y="386" text-anchor="middle">FileNet memo + CRM note support link</text>
+          </g>
+          <path id="dw1" class="wire part" d="M560 138 V204 H268 V268"/>
+          <path id="dw2" class="wire part" d="M560 138 V204 H782 V268"/>
+
+          <g id="d_answer" class="part">
+            <rect class="screen" x="62" y="532" width="464" height="132" rx="14"/>
+            <text class="label" x="294" y="557" text-anchor="middle">Answer to the original query</text>
+            <text class="sublabel" x="294" y="577" text-anchor="middle">The strongest opportunity cluster is in ASEAN Team coverage, where connected personal and corporate relationships</text>
+            <text class="sublabel" x="294" y="594" text-anchor="middle">suggest share-of-wallet expansion around Company X. Three client groups are recommended first.</text>
+            <text class="mono" x="294" y="620" text-anchor="middle">Recommendation rationale = relationship depth + AUM + evidence strength</text>
+          </g>
+          <g id="d_evidence" class="part">
+            <rect class="screen" x="560" y="532" width="478" height="132" rx="14"/>
+            <text class="label" x="799" y="557" text-anchor="middle">Reasoning & evidence chain</text>
+            <rect class="panel" x="586" y="578" width="426" height="22" rx="8"/><text class="mini" x="799" y="593" text-anchor="middle">[CRM] RM owner · household mapping · last engagement</text>
+            <rect class="panel" x="586" y="606" width="426" height="22" rx="8"/><text class="mini" x="799" y="621" text-anchor="middle">[FileNet] memo D17 p.4 · beneficial-owner mention · source link</text>
+            <rect class="panel" x="586" y="634" width="426" height="22" rx="8"/><text class="mini" x="799" y="649" text-anchor="middle">[T24] account A01 · balance band · product adjacency</text>
+          </g>
+          <path id="dw3" class="wire part" d="M268 404 V470 H294 V532"/>
+          <path id="dw4" class="wire part" d="M782 404 V470 H799 V532"/>
+        </svg>
+      </div>
+    </section>
+  </section>
+</section>
+
+</div></main></div>
+
+<script>
+const pages=[
+  {
+    frames:[
+      ['User enters a case question','Simple start','The first touchpoint is intentionally light: the user states the question and optionally attaches material.',['e_screen','e_input','e_attach','e_submit']],
+      ['AURA returns an immediate acknowledgement','No waiting trap','A case ID and quick acknowledgement confirm that the request is accepted before deep processing begins.',['ew1','e_ack']],
+      ['The job moves into background orchestration','Async work begins','The system packages the case request, runs retrieval and graph-building work, and tracks the preparation state.',['ew2','e_job','ew3','e_agents','ew4','e_state']],
+      ['The user is notified only when there is a useful next step','Re-entry trigger','A notification should point to progress with a clear purpose, not just say that computation happened.',['ew5','e_notify']],
+      ['The user re-enters into a prepared workspace','Bridge to page 2','Instead of returning to a blank state, the user lands in a workspace with retrieved data and a refinement-ready context.',['ew6','e_inbox']]
+    ],
+    summary:[
+      ['UX principle','Submit once, do not wait','Case entry should feel immediate even if the deeper analysis is asynchronous.'],
+      ['System role','Background preparation','Agents retrieve, resolve, and package the next meaningful interaction point.'],
+      ['Design goal','Progress with purpose','Notifications should invite a useful action, not force the user to poll.']
+    ]
+  },
+  {
+    frames:[
+      ['Show what knowledge is already available','Data footprint first','Before asking the user to refine direction, AURA should reveal which sources are already connected and where the gaps are.',['r_data','r_sources']],
+      ['Preview the current analytical view','Bridge the mental gap','The preview canvas shows the shape of the current answer so the user can see why refinement matters.',['rw1','r_canvas']],
+      ['Expose refinement controls','User steers the next pass','Region, AUM, task focus, and similar levers let the user reshape the next analysis run.',['rw2','r_controls']],
+      ['Capture the refined prompt and direction','Intent becomes explicit','The refinement prompt records what the user really wants the next pass to optimize for.',['rw3','r_prompt']],
+      ['Translate refinement into a new analysis plan','Page 3 setup','The system converts the refined direction into a concrete retrieval and ranking plan for the delivery page.',['rw4','r_plan']]
+    ],
+    summary:[
+      ['UX principle','Bridge, do not obscure','The user should see what the system knows before being asked to redirect it.'],
+      ['System role','Knowledge-aware refinement','The modern agentic knowledge base is valuable because it informs better follow-up questions.'],
+      ['Design goal','Directed iteration','Refinement should tighten the answer, not restart the work from zero.']
+    ]
+  },
+  {
+    frames:[
+      ['Summarize the report at the top','Fast orientation','The report header should tell the user what this run is about and what scale of recommendation or issue was found.',['d_summary','d_pillars']],
+      ['Show the prioritized recommendation set','Actionable first','The user needs a concise, rank-ordered set of recommended clients or relationship groups.',['dw1','d_clients']],
+      ['Keep the relationship view near the insight','Visual trust','A relationship graph helps the user see that the recommendation is cross-source rather than single-source guessing.',['dw2','d_graph']],
+      ['Answer the original question directly','Narrative output','The report should clearly state the conclusion and the reasoning basis in business language.',['dw3','d_answer']],
+      ['Expose the evidence chain and source links','Inspectable trust','Evidence should be near the answer so the user can validate where the conclusion came from.',['dw4','d_evidence']]
+    ],
+    summary:[
+      ['UX principle','Answer + evidence','The report must feel useful immediately while remaining inspectable.'],
+      ['System role','Grounded delivery','The system turns graph insights and source evidence into a decision-ready report.'],
+      ['Design goal','Trustworthy output','Evidence proximity and clear structure make the final page easier to trust.']
+    ]
+  }
+];
+const states=pages.map(()=>({s:0,timer:null,zoom:1,focus:false}));
+const q=id=>document.getElementById(id);
+const svgs=[...document.querySelectorAll('svg.diagram')];
+const baseViews=svgs.map(svg=>svg.getAttribute('viewBox').split(/\s+/).map(Number));
+function stop(i){if(states[i].timer){clearInterval(states[i].timer); states[i].timer=null;}}
+function activePage(){return [...document.querySelectorAll('.page')].findIndex(p=>p.classList.contains('active'));}
+function render(i){
+  const st=states[i], frame=pages[i].frames[st.s];
+  q('steps'+i).replaceChildren(...pages[i].frames.map((v,idx)=>{const b=document.createElement('button');b.className='step'+(idx===st.s?' active':idx<st.s?' done':'');const n=document.createElement('span');n.className='step-num';n.textContent=String(idx+1).padStart(2,'0');const body=document.createElement('span');body.className='step-body';const bb=document.createElement('b');bb.textContent=v[0];const s=document.createElement('span');s.textContent=v[1];body.append(bb,s);b.append(n,body);b.onclick=()=>{stop(i);states[i].s=idx;render(i)};return b}));
+  const past=new Set(pages[i].frames.slice(0,st.s).flatMap(v=>v[3]));
+  q('view'+i).querySelectorAll('.part').forEach(el=>{el.classList.remove('muted','past','focus');el.classList.add(frame[3].includes(el.id)?'focus':past.has(el.id)?'past':'muted')});
+  q('count'+i).textContent=(st.s+1)+' / '+pages[i].frames.length;
+  q('detailTitle'+i).textContent=frame[0]; q('detailText'+i).textContent=frame[2];
+  q('summary'+i).replaceChildren(...pages[i].summary.map(v=>{const e=document.createElement('article');e.className='card';['small','strong','p'].forEach((tag,j)=>{const el=document.createElement(tag); el.textContent=v[j]; e.append(el)}); return e;}));
+  document.querySelector('[data-play="'+i+'"]').textContent=st.timer?'Pause':'Play';
+  q('zoomReadout'+i).textContent=Math.round(st.zoom*100)+'%';
+  document.querySelector('[data-focus="'+i+'"]').setAttribute('aria-pressed', String(st.focus));
+  applyZoom(i);
+}
+function go(i,delta){stop(i); const st=states[i]; st.s=Math.max(0,Math.min(pages[i].frames.length-1,st.s+delta)); render(i);}
+function applyZoom(i){
+  const st=states[i], svg=svgs[i], base=baseViews[i], ids=pages[i].frames[st.s][3];
+  let view=base.slice();
+  if(st.focus){
+    const boxes=ids.map(id=>q(id)).filter(el=>el&&el.tagName.toLowerCase()==='g').map(el=>el.getBBox());
+    if(boxes.length){
+      const left=Math.min(...boxes.map(v=>v.x)), top=Math.min(...boxes.map(v=>v.y)), right=Math.max(...boxes.map(v=>v.x+v.width)), bottom=Math.max(...boxes.map(v=>v.y+v.height));
+      const w=Math.min(base[2], Math.max(base[2]*.5, (right-left)+120));
+      const h=Math.min(base[3], Math.max(base[3]*.5, (bottom-top)+120));
+      const x=Math.max(base[0], Math.min(base[0]+base[2]-w, (left+right-w)/2));
+      const y=Math.max(base[1], Math.min(base[1]+base[3]-h, (top+bottom-h)/2));
+      view=[x,y,w,h];
+    }
+  }
+  const w=view[2]/st.zoom, h=view[3]/st.zoom, x=view[0]+(view[2]-w)/2, y=view[1]+(view[3]-h)/2;
+  svg.setAttribute('viewBox',[x,y,w,h].join(' '));
+}
+document.querySelectorAll('.tab').forEach(tab=>tab.onclick=()=>{const idx=Number(tab.dataset.page);states.forEach((_,i)=>stop(i));document.querySelectorAll('.tab').forEach((t,i)=>t.classList.toggle('active',i===idx));document.querySelectorAll('.page').forEach((p,i)=>p.classList.toggle('active',i===idx));render(idx)});
+document.querySelectorAll('[data-fold]').forEach(btn=>btn.onclick=()=>{const i=Number(btn.dataset.fold); const folded=q('workspace'+i).classList.toggle('folded'); btn.setAttribute('aria-expanded', String(!folded)); q('foldGlyph'+i).textContent=folded?'»':'«';});
+document.querySelectorAll('[data-prev]').forEach(btn=>btn.onclick=()=>go(Number(btn.dataset.prev),-1));
+document.querySelectorAll('[data-next]').forEach(btn=>btn.onclick=()=>go(Number(btn.dataset.next),1));
+document.querySelectorAll('[data-play]').forEach(btn=>btn.onclick=()=>{const i=Number(btn.dataset.play), st=states[i]; if(st.timer){stop(i); render(i); return;} if(st.s===pages[i].frames.length-1) st.s=0; st.timer=setInterval(()=>{st.s++; if(st.s===pages[i].frames.length-1) stop(i); render(i);}, 4200); render(i);});
+document.querySelectorAll('[data-zoomin]').forEach(btn=>btn.onclick=()=>{const i=Number(btn.dataset.zoomin); states[i].zoom=Math.min(1.8, +(states[i].zoom+.2).toFixed(1)); render(i);});
+document.querySelectorAll('[data-zoomout]').forEach(btn=>btn.onclick=()=>{const i=Number(btn.dataset.zoomout); states[i].zoom=Math.max(.8, +(states[i].zoom-.2).toFixed(1)); render(i);});
+document.querySelectorAll('[data-fit]').forEach(btn=>btn.onclick=()=>{const i=Number(btn.dataset.fit); states[i].zoom=1; states[i].focus=false; render(i);});
+document.querySelectorAll('[data-focus]').forEach(btn=>btn.onclick=()=>{const i=Number(btn.dataset.focus); states[i].focus=!states[i].focus; states[i].zoom=1; render(i);});
+document.addEventListener('keydown',e=>{const i=activePage(); if(i<0) return; if(['ArrowRight','ArrowDown'].includes(e.key)){e.preventDefault(); go(i,1)} if(['ArrowLeft','ArrowUp'].includes(e.key)){e.preventDefault(); go(i,-1)} if(e.key===' '){e.preventDefault(); document.querySelector('[data-play="'+i+'"]').click();}});
+render(0); render(1); render(2); document.querySelectorAll('.page').forEach((p,i)=>p.classList.toggle('active',i===0));
+</script>
+</body>
+</html>
