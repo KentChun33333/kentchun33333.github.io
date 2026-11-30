@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 
 from kentc_agent.adapters.llm import Reply, Usage
-from kentc_agent.fsm_workflow import BUNDLED, Runner, WorkflowError, load, resolve_inputs
+from kentc_agent.fsm_workflow import BUNDLED, NeedsAnswer, Runner, WorkflowError, load, resolve_inputs
 
 from .conftest import FakeLLM
 
@@ -53,7 +53,7 @@ states:
 def test_all_bundled_workflows_load_cleanly():
     files = sorted(BUNDLED.glob("*.yaml"))
     names = {f.stem for f in files}
-    assert {"coding-loop", "case-review", "docs-first-insight", "web-first-insight", "pdf-brief"} == names
+    assert {"coding-loop", "case-review", "docs-first-insight", "web-first-insight", "pdf-brief", "paper-research"} == names
     for f in files:
         wf = load(f)
         assert wf.entry in wf.states
@@ -309,6 +309,154 @@ states:
     assert "BETA_SKILL_BODY" in systems[1] and "ALPHA_SKILL_BODY" not in systems[1]
 
 
+def test_skipped_final_state_commits_done_checkpoint(make_ctx, tmp_path: Path):
+    workflow = tmp_path / "skipped.yaml"
+    workflow.write_text(
+        "name: skipped\nstates:\n  skip:\n    prompt: never run\n    when: 'false'\n    routes: {default: DONE}\n",
+        encoding="utf-8",
+    )
+    llm = FakeLLM()
+    run_dir = tmp_path / "run"
+    runner = Runner(load(workflow), make_ctx(llm), {}, run_dir)
+    try:
+        runner.run()
+    finally:
+        runner.close()
+    checkpoint = json.loads((run_dir / "state.json").read_text(encoding="utf-8"))
+    assert checkpoint["status"] == checkpoint["current_state"] == "DONE"
+    assert checkpoint["in_flight"] is None
+    assert llm.requests == []
+
+
+@pytest.mark.parametrize(("crash_state", "expected_status", "can_resume"), [
+    ("missing", "interrupted", False),
+    ("running", "interrupted", True),
+    ("waiting", "waiting_human", True),
+    ("legacy_waiting", "waiting_human", True),
+    ("DONE", "ok", False),
+    ("legacy_done", "ok", False),
+    ("PAUSE", "paused", False),
+])
+def test_scheduler_restart_reconciles_only_its_exact_checkpoint(
+    tmp_path: Path, monkeypatch, crash_state, expected_status, can_resume,
+):
+    from kentc_agent.config import STATE_DIR, Settings
+    from kentc_breezeman.runtime import Runtime
+
+    workflow = tmp_path / "workflows" / "restart.yaml"
+    workflow.parent.mkdir()
+    workflow.write_text(
+        "name: restart\nstates:\n  decide:\n    ask: Approve?\n    options: [approve, reject]\n"
+        "    routes: {approve: DONE, reject: PAUSE}\n",
+        encoding="utf-8",
+    )
+    rt = Runtime(tmp_path, Settings(), FakeLLM())
+    task = rt.create_task("Crash Recovery")
+    tid, key = task["id"], task["chat_key"]
+    chat = rt.chat(key)
+    saved = rt.update_task(tid, schedule={"enabled": True, "interval_min": 10, "workflow": "restart"})
+    due = saved["schedule"]["next_run"]
+    assert saved["schedule"]["workflow"] == str(workflow.resolve())
+
+    # Model an older pending schedule which hasn't yet been bound to a YAML.
+    tasks = rt._read_tasks()
+    tasks[0]["schedule"]["workflow"] = "restart"
+    rt._write_tasks(tasks)
+
+    def crash_at_checkpoint(path, inputs, *, prompt, run_dir, on_complete):
+        sched = rt._read_tasks()[0]["schedule"]
+        assert sched["last_status"] == "running"
+        assert sched["scheduled_for"] == due
+        assert sched["active_run_id"] == run_dir.name
+        assert sched["last_run_dir"] == str(run_dir)
+        assert path == workflow.resolve() and sched["workflow"] == str(path)
+        assert run_dir.parent == chat.workspace / STATE_DIR / "runs"
+        assert run_dir.is_dir()
+        if crash_state == "missing":
+            return
+        answer = "reject" if crash_state == "PAUSE" else "approve"
+        answers = {} if crash_state in ("waiting", "legacy_waiting") else {"decide": answer}
+        runner = Runner(load(path), chat.ctx, inputs, run_dir, prompt=prompt, answers=answers)
+        try:
+            if crash_state == "running":
+                runner.state["in_flight"] = {"execution_id": "exec-0001", "state": "decide"}
+                runner.save()
+            elif crash_state in ("waiting", "legacy_waiting"):
+                with pytest.raises(NeedsAnswer):
+                    runner.run()
+            else:
+                runner.run()
+                if crash_state == "legacy_done":
+                    runner.state["status"] = "running"
+                    runner.save()
+        finally:
+            runner.close()
+        # The worker never reaches on_complete.
+
+    monkeypatch.setattr(chat, "run_workflow", crash_at_checkpoint)
+    assert rt.tick_schedules(now=due) == [tid]
+    claim = rt._read_tasks()[0]["schedule"]
+    run_id = claim["active_run_id"]
+    if crash_state == "legacy_waiting":
+        tasks = rt._read_tasks()
+        legacy = tasks[0]["schedule"]
+        old_dir = Path(legacy["last_run_dir"])
+        legacy_dir = old_dir.with_name("20260101-000000-restart-abcd")
+        old_dir.rename(legacy_dir)
+        run_id = legacy_dir.name
+        for field in ("active_run_id", "scheduled_for", "resumable_run_id"):
+            legacy.pop(field)
+        legacy.update(last_status="waiting_human", enabled=False, next_run=None,
+                      last_run_dir=str(legacy_dir), settled_run_id="old-unrelated-token", workflow="restart")
+        rt._write_tasks(tasks)
+    rt.close()
+
+    restarted = Runtime(tmp_path, Settings(), FakeLLM())
+    recovered = restarted._read_tasks()[0]["schedule"]
+    assert recovered["last_status"] == expected_status
+    assert recovered["settled_run_id"] == run_id
+    assert recovered["active_run_id"] is None
+    assert recovered["resumable_run_id"] == (run_id if can_resume else None)
+    assert recovered["workflow"] == str(workflow.resolve())
+    assert restarted.tick_schedules(now=due) == []
+    if expected_status in ("waiting_human", "paused"):
+        assert not recovered["enabled"]
+        assert recovered["next_run"] is None
+    else:
+        assert recovered["enabled"]
+        assert recovered["next_run"] == due + 600
+
+    if crash_state == "PAUSE":
+        with pytest.raises(ValueError, match="recorded resumable"):
+            restarted.run_task_workflow(tid, resume=run_id)
+    if crash_state in ("missing", "running", "legacy_waiting"):
+        from threading import Event
+
+        restored_chat = restarted.chat(key)
+        finished = Event()
+        original_publish = restored_chat.publish
+
+        def publish(event):
+            original_publish(event)
+            if event.get("run") == "workflow" and event["type"] in ("done", "paused", "error"):
+                finished.set()
+
+        monkeypatch.setattr(restored_chat, "publish", publish)
+        if crash_state == "missing":
+            # An unproven occurrence is not replayed, but the next normal one still runs.
+            assert restarted.tick_schedules(now=due + 600) == [tid]
+            assert finished.wait(timeout=3)
+            assert restarted._read_tasks()[0]["schedule"]["last_status"] == "waiting_human"
+        else:
+            restarted.run_task_workflow(tid, resume=run_id, answers={"decide": "approve"})
+            assert finished.wait(timeout=3)
+            resumed = restarted._read_tasks()[0]["schedule"]
+            assert resumed["last_status"] == "ok"
+            assert resumed["settled_run_id"] == run_id
+            assert resumed["next_run"] == recovered["next_run"]
+    restarted.close()
+
+
 def test_breezeman_scheduler_and_api_promptloop_integration(tmp_path: Path):
     import time as _time
     from fastapi.testclient import TestClient
@@ -379,13 +527,18 @@ states:
                 "schedule": {
                     "enabled": True,
                     "interval_min": 10,
-                    "workflow": str(wf_dir / "gated-loop.yaml"),
+                    "workflow": "gated-loop",
                     "inputs": {"topic": "Q4"},
                     "prompt": "Focus strictly on Q4 liquidity metrics.",
                 }
             },
         )
         assert ok.status_code == 200
+        workflow_path = (wf_dir / "gated-loop.yaml").resolve()
+        assert ok.json()["schedule"]["workflow"] == str(workflow_path)
+        shadow = chat.workspace / "workflows" / workflow_path.name
+        shadow.parent.mkdir()
+        shadow.write_text("name: invalid-shadow", encoding="utf-8")
         due = ok.json()["schedule"]["next_run"] + 1
         assert rt.tick_schedules(now=due) == [tid]
 
@@ -401,21 +554,45 @@ states:
         assert sched["consecutive_errors"] == 0
         assert sched["enabled"] is False
         assert sched["last_run_dir"] is not None
+        run_id = sched["resumable_run_id"]
+        assert run_id == sched["settled_run_id"]
+        state_path = Path(sched["last_run_dir"]) / "state.json"
+        assert state_path.parent.name == run_id
         # Global memory hint and optional task prompt were injected into the fresh PromptLoop state
         assert str((tmp_path / "memory" / "INDEX.md").resolve()) in seen_systems[0]
         assert "Focus strictly on Q4 liquidity metrics." in seen_systems[0]
         # Compact summary appended to task Chat.session (visible to UI & Dreaming)
         assert any("[FSM Workflow · gated-loop] status=waiting_human" in str(m["content"]) for m in chat.session.messages)
 
-        # 4. Resume via API with human answer -> completes to DONE and appends DONE summary
-        r_res = client.post(
-            f"/api/tasks/{tid}/workflow/run",
-            json={"resume": "latest", "answers": {"approve": "approve"}},
-        )
+        # 4. An unrelated newer manual run may exist, but only this exact recorded run is resumable.
+        endpoint = f"/api/tasks/{tid}/workflow/run"
+        manual = client.post(endpoint, json={
+            "workflow": str(workflow_path), "inputs": {"topic": "Q1"}, "answers": {"approve": "reject"},
+        })
+        assert manual.status_code == 200
+        deadline = _time.monotonic() + 3.0
+        while chat.busy and _time.monotonic() < deadline:
+            _time.sleep(0.01)
+        assert not chat.busy
+        newer, = (path for path in state_path.parent.parent.glob("*/state.json") if path != state_path)
+        assert json.loads(newer.read_text(encoding="utf-8"))["status"] == "PAUSE"
+        for invalid in ("latest", str(state_path.parent), newer.parent.name):
+            assert client.post(endpoint, json={"resume": invalid}).status_code == 400
+
+        r_res = client.post(endpoint, json={"resume": run_id, "answers": {"approve": "approve"}})
         assert r_res.status_code == 200
         deadline = _time.monotonic() + 3.0
-        while _time.monotonic() < deadline and chat.busy:
+        while chat.busy and _time.monotonic() < deadline:
             _time.sleep(0.01)
+        assert not chat.busy
+        assert json.loads(state_path.read_text(encoding="utf-8"))["status"] == "DONE"
+        assert json.loads(newer.read_text(encoding="utf-8"))["status"] == "PAUSE"
+        resumed = rt.list_tasks()[0]["schedule"]
+        assert resumed["last_status"] == "ok"
+        assert resumed["settled_run_id"] == run_id
+        assert resumed["scheduled_for"] == sched["scheduled_for"]
+        assert resumed["resumable_run_id"] is None
+        assert not resumed["enabled"] and resumed["next_run"] is None
         assert any("[FSM Workflow · gated-loop] status=DONE" in str(m["content"]) for m in chat.session.messages)
 
         # 5. PromptLoop YAML Setting Zone API: GET / PUT (validate & save) / DELETE
@@ -473,4 +650,239 @@ states:
     assert state["status"] == "DONE"
     assert state["prompt"] == "Audit API latency"
     assert "Execute objective: Audit API latency" in seen_user[0]
+
+
+def test_paper_research_fsm_end_to_end_and_revision_loop(make_ctx, tmp_path: Path):
+    wf = load(BUNDLED / "paper-research.yaml")
+    assert list(wf.states.keys()) == [
+        "search_papers",
+        "review_papers",
+        "explain_concepts",
+        "propose_decisions",
+        "exit_gate",
+    ]
+    assert wf.entry == "search_papers"
+
+    papers = [
+        {"rank": 1, "slug": "flash-attn", "title": "FlashAttention", "local_pdf": "papers/1-flash-attn.pdf"},
+        {"rank": 2, "slug": "ring-attn", "title": "Ring Attention", "local_pdf": "papers/2-ring-attn.pdf"},
+        {"rank": 3, "slug": "paged-attn", "title": "PagedAttention", "local_pdf": "papers/3-paged-attn.pdf"},
+    ]
+    seen_system_prompts: list[str] = []
+    seen_user_prompts: list[str] = []
+    call_idx = 0
+
+    def script(messages, tools):
+        nonlocal call_idx
+        call_idx += 1
+        seen_system_prompts.append(str(messages[0]["content"]))
+        seen_user_prompts.append("\n".join(str(m.get("content", "")) for m in messages[1:]))
+
+        if call_idx == 1:
+            # State 1: search_papers -> write manifest.json and 3 valid PDFs
+            pdir = tmp_path / "papers"
+            pdir.mkdir(parents=True, exist_ok=True)
+            for p in papers:
+                (tmp_path / p["local_pdf"]).write_bytes(b"%PDF-1.7\n% mock paper\n")
+            (pdir / "manifest.json").write_text(
+                json.dumps({"topic": "long-context attention", "top_k": 3, "papers": papers}),
+                encoding="utf-8",
+            )
+            return Reply(
+                content=json.dumps({
+                    "status": "ready",
+                    "topic": "long-context attention",
+                    "papers": [
+                        {**p, "pdf_url": f"https://arxiv.org/pdf/{p['slug']}.pdf", "code_url": "", "rationale": "top"}
+                        for p in papers
+                    ],
+                }),
+                finish="stop",
+            )
+
+        if call_idx in (2, 4):
+            # State 2: review_papers (initial + revision after explain_concepts feedback)
+            out = tmp_path / "reports" / "papers"
+            out.mkdir(parents=True, exist_ok=True)
+            links = []
+            for p in papers:
+                fname = f"{p['rank']}-{p['slug']}.html"
+                links.append(f'<a href="{fname}">{p["title"]}</a>')
+                (out / fname).write_text(
+                    f"<!doctype html><html><body><h1>{p['title']}</h1><svg></svg><script>const ok=true;</script></body></html>",
+                    encoding="utf-8",
+                )
+            (out / "index.html").write_text(
+                f"<!doctype html><html><body>{''.join(links)}</body></html>",
+                encoding="utf-8",
+            )
+            return Reply(
+                content=json.dumps({
+                    "index_html": "reports/papers/index.html",
+                    "reviewed_papers": [
+                        {
+                            "rank": p["rank"],
+                            "slug": p["slug"],
+                            "title": p["title"],
+                            "html_path": f"reports/papers/{p['rank']}-{p['slug']}.html",
+                            "core_algorithms": ["tiled softmax"],
+                            "key_components": ["SRAM buffer"],
+                            "code_refs": ["https://github.com/example/repo"],
+                        }
+                        for p in papers
+                    ],
+                }),
+                finish="stop",
+            )
+
+        if call_idx == 3:
+            # State 3: explain_concepts (first pass requests HTML revision)
+            out = tmp_path / "reports" / "papers"
+            (out / "concept-guide.md").write_text("# Concept Guide v1\n", encoding="utf-8")
+            return Reply(
+                content=json.dumps({
+                    "html_quality": "needs_revision",
+                    "revision_notes": ["Add complexity table to 2-ring-attn.html"],
+                    "concept_guide_path": "reports/papers/concept-guide.md",
+                    "papers_covered": 3,
+                    "summary": "Needs one clarification pass.",
+                }),
+                finish="stop",
+            )
+
+        if call_idx == 5:
+            # State 3: explain_concepts (second pass approves clarity)
+            out = tmp_path / "reports" / "papers"
+            (out / "concept-guide.md").write_text("# Concept Guide v2\n", encoding="utf-8")
+            return Reply(
+                content=json.dumps({
+                    "html_quality": "clear",
+                    "revision_notes": [],
+                    "concept_guide_path": "reports/papers/concept-guide.md",
+                    "papers_covered": 3,
+                    "summary": "All 3 HTML reviews are clear and verified.",
+                }),
+                finish="stop",
+            )
+
+        if call_idx == 6:
+            # State 4: propose_decisions
+            out = tmp_path / "reports" / "papers"
+            (out / "limitations-and-decisions.md").write_text("# Limitations & Decision Points\n", encoding="utf-8")
+            return Reply(
+                content=json.dumps({
+                    "decision_brief_path": "reports/papers/limitations-and-decisions.md",
+                    "limitations_count": 4,
+                    "decision_points_count": 3,
+                    "verdict": "ready_for_exit",
+                    "summary": "Documented 4 limitations and 3 conflict decision points.",
+                }),
+                finish="stop",
+            )
+
+        raise AssertionError(f"unexpected LLM call #{call_idx}")
+
+    inputs = resolve_inputs(wf, {})
+    runner = Runner(wf, make_ctx(FakeLLM(script, window=16000)), inputs, tmp_path / "run", prompt="long-context attention")
+    state = runner.run()
+    runner.close()
+
+    assert state["status"] == "DONE"
+    assert [(h["from"], h["event"], h["to"]) for h in state["history"]] == [
+        ("search_papers", "passed", "review_papers"),
+        ("review_papers", "passed", "explain_concepts"),
+        ("explain_concepts", "needs_revision", "review_papers"),
+        ("review_papers", "passed", "explain_concepts"),
+        ("explain_concepts", "clear", "propose_decisions"),
+        ("propose_decisions", "ready_for_exit", "exit_gate"),
+        ("exit_gate", "passed", "DONE"),
+    ]
+    # Verify pure, domain-reusable per-state skills were loaded into each fresh agent's system prompt
+    assert "## Skill: academic-paper-triage" in seen_system_prompts[0]
+    assert "## Skill: paper-technical-dissection" in seen_system_prompts[1]
+    assert "## Skill: blog-interactive-2d-html" in seen_system_prompts[1]
+    assert "## Skill: technical-concept-synthesis" in seen_system_prompts[2]
+    assert "## Skill: decision-tradeoff-analysis" in seen_system_prompts[5]
+    # Verify Skill vs. Workflow boundary: pure skills do not hardcode workflow paths or route keys
+    skills_root = Path(__file__).resolve().parents[1] / "skills"
+    for skill_name in (
+        "academic-paper-triage",
+        "paper-technical-dissection",
+        "blog-interactive-2d-html",
+        "technical-concept-synthesis",
+        "decision-tradeoff-analysis",
+    ):
+        body = (skills_root / f"{skill_name}.md").read_text(encoding="utf-8")
+        for forbidden in ("manifest.json", "needs_revision", "concept-guide.md", "limitations-and-decisions.md"):
+            assert forbidden not in body, f"{skill_name}.md leaked workflow contract token {forbidden!r}"
+    # Verify revision notes were handed off on the second review_papers pass
+    assert "Add complexity table to 2-ring-attn.html" in seen_user_prompts[3]
+
+
+def test_self_retry_preserves_previous_failure_evidence(make_ctx, tmp_path: Path):
+    wf_path = tmp_path / "self_retry.yaml"
+    wf_path.write_text(
+        r"""
+name: self-retry-test
+entry: fetch
+runtime:
+  max_cycles: 6
+  max_retries_per_state: 3
+  no_progress_limit: 2
+tools: []
+states:
+  fetch:
+    prompt: "Produce artifact.txt{% if last_failure %} (prev attempt={{ last_failure.attempt }}){% endif %}"
+    validators:
+      - name: artifact_present
+        file_exists: "artifact.txt"
+      - name: content_check
+        command: "python3 -c 'import pathlib, sys; sys.exit(0 if pathlib.Path(\"artifact.txt\").is_file() and \"VALID\" in pathlib.Path(\"artifact.txt\").read_text() else sys.exit(\"MISSING_VALID_TOKEN\"))'"
+    routes:
+      passed: exit_gate
+      failed: fetch
+  exit_gate:
+    gate: true
+    validators:
+      - name: final_artifact
+        file_exists: "artifact.txt"
+    routes:
+      passed: DONE
+      failed: fetch
+""",
+        encoding="utf-8",
+    )
+
+    seen_messages: list[str] = []
+    call_idx = 0
+
+    def script(messages, tools):
+        nonlocal call_idx
+        call_idx += 1
+        seen_messages.append("\n".join(str(m.get("content", "")) for m in messages[1:]))
+        if call_idx == 1:
+            # First attempt forgets to write artifact.txt -> both validators fail
+            return Reply(content="attempted once", finish="stop")
+        # Second attempt sees the exact failure evidence and fixes it
+        (tmp_path / "artifact.txt").write_text("VALID payload\n", encoding="utf-8")
+        return Reply(content="fixed artifact", finish="stop")
+
+    wf = load(wf_path)
+    runner = Runner(wf, make_ctx(FakeLLM(script)), {}, tmp_path / "run")
+    state = runner.run()
+    runner.close()
+
+    assert state["status"] == "DONE"
+    assert state["last_failure"] is None
+    assert [(h["from"], h["event"], h["to"]) for h in state["history"]] == [
+        ("fetch", "failed", "fetch"),
+        ("fetch", "passed", "exit_gate"),
+        ("exit_gate", "passed", "DONE"),
+    ]
+    # Attempt 2 must receive previous failure evidence automatically AND via last_failure template var
+    assert "[Previous validation failure · state=fetch · attempt=1]" in seen_messages[1]
+    assert "MISSING_VALID_TOKEN" in seen_messages[1]
+    assert "(prev attempt=1)" in seen_messages[1]
+
+
 

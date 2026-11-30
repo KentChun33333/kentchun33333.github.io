@@ -19,12 +19,12 @@
 <main id="topic" data-slug="breezeman-long-horizon">
 <article class="topic">
 <section class="card" id="breezeman-long-horizon" aria-labelledby="bm-title">
-  <p class="eyebrow">B1 · Breezeman 排程核心與長程韌性</p>
+  <p class="eyebrow">B1 · Breezeman 排程核心 · 非同步結算、熔斷與防漂移</p>
   <h2 id="bm-title">非同步 Worker 結算、指數退避與防壓縮震盪</h2>
   <div class="psd">
-    <div class="psd-item problem"><span>問題</span><p>排程在背景跑數週會遇到五種真實失效：只看同步派發漏接 worker 內的 LLM／超限失敗；失敗重試把相同 <code>user</code> prompt 疊滿 session；大系統提示觸發每次強制壓縮震盪；跨午夜日期過期；進程重啟留下殭屍 <code>running</code> 狀態。</p></div>
-    <div class="psd-item idea"><span>核心想法</span><p>將派發（<code>running</code>）與結算（<code>on_complete</code> + <code>settled_run_id</code>）分離，讓 worker 故障真正觸發指數退避與熔斷；預壓縮改算動態剩餘視窗；重試去重尾端未回覆提示；重啟自動標記 <code>interrupted</code>。</p></div>
-    <div class="psd-item data"><span>依據</span><p>實作於 <code>runtime.py</code>、<code>app.py</code> 與 <code>agent/loop.py</code>，由 <code>test_breezeman_dream.py</code> 新增的 5 組長程回歸測試完整覆蓋。</p></div>
+    <div class="psd-item problem"><span>問題</span><p>重啟可能讓同一輪被重派或跳過；舊 worker 可能覆寫新排程；人工關卡若用最新目錄續跑，可能把答案送錯輪。</p></div>
+    <div class="psd-item idea"><span>核心想法</span><p>派發前持久化 <code>active_run_id</code> 與預定時間，只接受現行認領的結算。重啟核對指定 checkpoint；不確定的輪次不自動重播。</p></div>
+    <div class="psd-item data"><span>依據</span><p>回歸測試覆蓋過期結算、重啟、精準續跑與鎖順序（見 ⑥）。</p></div>
   </div>
 
   <h3 class="part problem" id="problem" data-step="1">問題：為什麼「失敗了下一輪重跑一樣」在長程代理不成立</h3>
@@ -36,7 +36,7 @@
   </ul>
 
   <h3 class="part idea" id="settlement" data-step="2">核心想法一：非同步派發與無競態結算（run_id 護欄）</h3>
-  <p class="sub">排程器不再「派發即結案」，而是把每次派發綁上唯一 <code>run_id</code>，由 <code>Chat._worker</code> 跑完後透過 <code>on_complete</code> 回寫最終結果；即使 worker 在 1 毫秒內極快結束，也不會被派發段的鎖覆寫狀態：</p>
+  <p class="sub">在 <code>tasks.json</code> 寫入 <code>active_run_id</code>、<code>scheduled_for</code> 與 <code>running</code> 後才啟動 worker。FSM 先綁定確切的 run 目錄；工作完成時只結算 ID 仍相符的認領。</p>
 
   <div class="diagram-box">
     <svg viewBox="0 0 860 330" width="860" height="330" role="img" aria-label="非同步排程派發與 Worker 結算時序圖" style="font-family:var(--sans)">
@@ -69,16 +69,15 @@
 
       <!-- Step 1: Pick due[0], align skill & requirements -->
       <line x1="735" y1="80" x2="132" y2="80" stroke="#334155" stroke-width="1.5" marker-end="url(#sq-arr)"/>
-      <text x="430" y="73" text-anchor="middle" font-size="11.5" fill="#334155">1. 取最早到期 due[0]（對齊 skill 與 pinned requirements，產生 run_id）</text>
+      <text x="430" y="73" text-anchor="middle" font-size="11.5" fill="#334155">1. 取最早到期的任務並產生 run_id</text>
 
-      <!-- Step 2: chat.send with on_complete -->
-      <line x1="125" y1="116" x2="423" y2="116" stroke="#334155" stroke-width="1.5" marker-end="url(#sq-arr)"/>
-      <text x="275" y="109" text-anchor="middle" font-size="11.5" font-weight="600" fill="#20272e">2. chat.send(prompt, pre_compact_ratio=0.5, on_complete)</text>
+      <!-- Step 2: Persist claim -->
+      <line x1="125" y1="116" x2="728" y2="116" stroke="#334155" stroke-width="1.5" marker-end="url(#sq-arr)"/>
+      <text x="430" y="109" text-anchor="middle" font-size="11.5" font-weight="600" fill="#20272e">2. 落盤 active_run_id / scheduled_for / running</text>
 
-      <!-- Step 3: Dispatch write -->
-      <line x1="125" y1="154" x2="728" y2="154" stroke="#334155" stroke-width="1.5" marker-end="url(#sq-arr)"/>
-      <rect x="205" y="138" width="465" height="22" rx="4" fill="#fff"/>
-      <text x="437" y="153" text-anchor="middle" font-size="11" fill="#334155">3. 若 settled_run_id != run_id → 標記 running、暫推 next_run（不歸零錯誤數）+ 錯開其餘任務</text>
+      <!-- Step 3: Launch the worker -->
+      <line x1="125" y1="154" x2="423" y2="154" stroke="#334155" stroke-width="1.5" marker-end="url(#sq-arr)"/>
+      <text x="275" y="147" text-anchor="middle" font-size="11" fill="#334155">3. 啟動 chat 或 workflow worker</text>
 
       <!-- Step 4: Worker runs Agent.run() -->
       <rect x="342" y="176" width="176" height="44" rx="7" fill="#fff5de" stroke="#f59e0b" stroke-width="1.2"/>
@@ -87,13 +86,13 @@
 
       <!-- Step 5a: Success -->
       <line x1="430" y1="246" x2="728" y2="246" stroke="#08724f" stroke-width="1.6" marker-end="url(#sq-green)"/>
-      <text x="580" y="239" text-anchor="middle" font-size="11" font-weight="600" fill="#08724f">5a. done → ok / max_turns，errs = 0，寫 settled_run_id</text>
+      <text x="580" y="239" text-anchor="middle" font-size="11" font-weight="600" fill="#08724f">5a. done → 驗證 active_run_id → ok / max_turns</text>
 
       <!-- Step 5b: Error -->
       <line x1="430" y1="284" x2="728" y2="284" stroke="#c92330" stroke-width="1.6" marker-end="url(#sq-red)"/>
       <text x="580" y="277" text-anchor="middle" font-size="11" font-weight="600" fill="#c92330">5b. error → errs += 1，指數退避或 paused_error 熔斷</text>
     </svg>
-    <p class="diagram-cap">圖 B1-1：派發與結算分離。透過 <code>settled_run_id == run_id</code> 檢查，無論是慢 worker 或 1ms 秒敗 worker，都不會互相覆寫 <code>next_run</code> 與 <code>last_status</code>。</p>
+    <p class="diagram-cap">圖 B1-1：編輯排程後，舊結算不能改寫新排程。這個護欄不取消已派發的工作，也不保證外部副作用恰好發生一次。</p>
   </div>
 
   <h3 class="part idea" id="state-machine" data-step="3">核心想法二：排程完整狀態機與熔斷策略</h3>
@@ -131,7 +130,7 @@
       <!-- Restart Interrupted -->
       <rect x="218" y="212" width="132" height="54" rx="10" fill="#f2eefb" stroke="#6548a6" stroke-width="1.4"/>
       <text x="284" y="235" text-anchor="middle" font-size="12" font-weight="700" fill="#6548a6">interrupted</text>
-      <text x="284" y="252" text-anchor="middle" font-size="10.5" fill="#596570">重啟自動恢復標記</text>
+      <text x="284" y="252" text-anchor="middle" font-size="10.5" fill="#596570">結果不明，不自動重播</text>
       <line x1="284" y1="164" x2="284" y2="210" stroke="#6548a6" stroke-width="1.4" stroke-dasharray="4 3" marker-end="url(#sm-arr)"/>
       <text x="292" y="191" font-size="10" fill="#6548a6">進程重啟</text>
 
@@ -166,6 +165,7 @@
       <text x="643" y="224" text-anchor="middle" font-size="10.5" font-weight="700" fill="#c92330">errs ≥ 5</text>
     </svg>
     <p class="diagram-cap">圖 B1-2：排程狀態轉換與熔斷機制。瞬斷給 4 次指數退避自癒機會，連續失敗 5 次自動停用避免空轉燒算力。</p>
+    <p class="diagram-cap">重啟遇到可確認的終態或人工關卡，按已記錄的 checkpoint 結算；有可恢復 checkpoint 時才提供精準續跑。</p>
   </div>
 
   <h3 class="part idea" id="protections" data-step="4">長程防漂移四道護欄</h3>
@@ -216,24 +216,24 @@ if dynamic_tokens &gt; floor(dynamic_window * 0.5):
       <!-- Layer 2 -->
       <rect x="16" y="114" width="828" height="68" rx="10" fill="#edf3fd" stroke="#245db2" stroke-width="1.5"/>
       <text x="32" y="137" font-size="12.5" font-weight="700" fill="#1e3a8a">Layer 2 · 跨多次排程的 Task 長程對話（Chat.session · .kentc-agent/sessions/&lt;key&gt;.jsonl）</text>
-      <text x="32" y="157" font-size="11.5" fill="#334155">• 只承載每輪 1 筆摘要與使用者插話，跨週累積後由 Task 自己的前景壓縮＋LSM topic notes 有界收斂。</text>
-      <text x="32" y="173" font-size="11" fill="#596570">• UI 對話流直接可見每次排程成果，可透過 Schedule 面板 Resume workflow 帶 answers 續跑人工門。</text>
+      <text x="32" y="156" font-size="11.5" fill="#334155">• 記錄每輪結案摘要與使用者插話；結案摘要供 UI 顯示，不作為 Dreaming 的驗證來源。</text>
+      <text x="32" y="173" font-size="11.5" fill="#596570">• Resume 對準已記錄的原 run；續完只結算此輪，不自動重新啟用排程。</text>
 
       <line x1="220" y1="182" x2="220" y2="206" stroke="#08724f" stroke-width="1.5" marker-end="url(#bp-green)"/>
-      <text x="232" y="198" font-size="10.5" fill="#08724f">Dreaming O(1) stat 快篩蒸餾 → 注入下次每個 Finite-State Workflow 階段（memory_hint）</text>
+      <text x="232" y="198" font-size="10.5" fill="#08724f">Dreaming 從聊天增量與 FSM checkpoint 抽取可追溯證據</text>
 
       <!-- Layer 3 -->
       <rect x="16" y="208" width="828" height="56" rx="10" fill="#e9f5ef" stroke="#08724f" stroke-width="1.5"/>
       <text x="32" y="231" font-size="12.5" font-weight="700" fill="#08724f">Layer 3 · 跨所有 Task 的全域記憶（&lt;root&gt;/memory/INDEX.md · Fact / Pattern / SIM）</text>
       <text x="32" y="251" font-size="11.5" fill="#334155">• 每次排程啟動 Finite-State Workflow 時自動將 memory_hint() 與選填 task prompt 注入 wf.instructions。</text>
     </svg>
-    <p class="diagram-cap">圖 B1-3：排程多次執行 N 階段 Finite-State Workflow 時的三層記憶邊界——各層皆 O(1) 有界、零噪音外溢。</p>
+    <p class="diagram-cap">圖 B1-3：單輪 FSM checkpoint、跨輪對話和全域知識分工；全域記憶提示是索引入口，不是續跑依據。</p>
   </div>
 
   <h3 class="part data" id="data" data-step="6">依據：程式對照與回歸測試</h3>
   <div class="tablewrap"><table><caption>排程韌性機制與驗證對照表</caption><thead><tr><th scope="col">能力</th><th scope="col">實作位置</th><th scope="col">回歸測試</th></tr></thead><tbody>
     <tr><td>排程與 API 整合 Finite-State Workflow（含 <code>waiting_human</code> 續跑與 YAML 設定專區）</td><td><code>runtime.py</code>（<code>Chat.run_workflow</code>、<code>save_workflow</code>）、<code>app.py</code></td><td><code>test_fsm_workflow.py::test_breezeman_scheduler_and_api_promptloop_integration</code></td></tr>
-    <tr><td>非同步 worker 結算、退避、熔斷與恢復</td><td><code>runtime.py</code>（<code>_on_schedule_complete</code>、<code>settled_run_id</code>、<code>_worker</code>）</td><td><code>test_async_worker_failure_triggers_backoff_circuit_breaker_and_recovery</code></td></tr>
+    <tr><td>先認領再派發；拒絕過期 worker 結算</td><td><code>runtime.py</code>（<code>active_run_id</code>、<code>_on_schedule_complete</code>）</td><td><code>test_stale_schedule_completion_cannot_settle_a_replacement_claim</code>、<code>test_async_worker_failure_triggers_backoff_circuit_breaker_and_recovery</code></td></tr>
     <tr><td>同步派發錯誤退避與熔斷</td><td><code>runtime.py</code>（<code>_apply_schedule_error</code>、<code>tick_schedules</code>）</td><td><code>test_schedule_exponential_backoff_and_circuit_breaker</code></td></tr>
     <tr><td>動態視窗預壓縮（防大 fixed_tokens 震盪）</td><td><code>runtime.py</code>（<code>Chat._chat</code>）</td><td><code>test_tick_schedules_pre_compacts_above_half_window</code></td></tr>
     <tr><td>重啟中斷任務自動標記 <code>interrupted</code></td><td><code>runtime.py</code>（<code>_recover_interrupted_tasks</code>）</td><td><code>test_runtime_recovers_interrupted_running_tasks_on_restart</code></td></tr>

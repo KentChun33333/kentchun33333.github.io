@@ -40,6 +40,39 @@ blocks, never agent-written HTML. See *Agentic Studio* below.
 
 ## Install and run
 
+### Compiled Linux ARM64 CLI (Nuitka, no uv)
+
+The compiled ZIP contains `kentc-agent`, its runtime libraries, and the bundled
+workflows and skills. It does not include Studio, Breezeman, or the agent's
+Python source. Build the CLI in a Debian 12 ARM64 container:
+
+```sh
+docker run --rm --platform linux/arm64 -v "$PWD:/project" -w /project \
+  python:3.11-slim-bookworm bash -ec \
+  'apt-get update && apt-get install -y --no-install-recommends build-essential patchelf
+   python scripts/build_linux_arm64.py --compiled-cli'
+```
+
+Copy `dist/kentc-agent-0.1.0-linux-arm64-compiled.zip` to the target. Unzip it
+and keep the executable and its adjacent files together. The target does not
+need Python, Conda, or uv. HTTPS relies on the target's system CA trust store
+(for example, Debian's `ca-certificates` package). Tools invoked by workflows,
+such as Git or `pytest`, are separate from the CLI runtime.
+
+```sh
+unzip kentc-agent-0.1.0-linux-arm64-compiled.zip
+cd kentc-agent-0.1.0-linux-arm64-compiled
+./kentc-agent --workspace /path/to/workspace --provider openrouter --prompt-api-key
+```
+
+`--workspace` (`-w`) defaults to the current directory. `--provider` also
+accepts `openai` (OpenAI-compatible endpoints, use `--base-url` as needed) and
+`qwen38` (see *LLM servers*). `--prompt-api-key` reads the key without echoing
+or saving it; non-interactive runs may use `KENTC_AGENT_API_KEY` instead.
+Do not embed an upstream provider key in a customer build. Before distributing
+a closed-source build, resolve the
+[PyMuPDF licensing requirements](https://pymupdf.readthedocs.io/en/latest/about.html).
+
 ### Portable Linux ARM64 ZIP (no uv)
 
 Build on glibc-based ARM64 Linux with Miniforge and `conda-pack`.

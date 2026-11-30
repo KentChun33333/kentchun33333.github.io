@@ -143,6 +143,7 @@ class MemoryNode:
     related: list[str] = field(default_factory=list)
     verified_sessions: list[str] = field(default_factory=list)
     updated_at: str = field(default_factory=today_iso)
+    evidence: list[str] = field(default_factory=list)
 
     def __post_init__(self) -> None:
         if self.type not in MEMORY_TYPES:
@@ -173,6 +174,7 @@ class MemoryNode:
             "models_tested": list(self.models_tested),
             "related": list(self.related),
             "verified_sessions": list(self.verified_sessions),
+            "evidence": list(self.evidence),
             "updated_at": self.updated_at,
         }
 
@@ -201,13 +203,14 @@ def parse_memory_markdown(raw: str, rel_path: str) -> MemoryNode:
         tags=[str(t) for t in (meta.get("tags") or [])],
         status=str(meta.get("status") or "active"),
         confidence=str(meta.get("confidence") or "verified"),
-        verified_count=int(meta.get("verified_count") or 1),
+        verified_count=int(meta["verified_count"]) if meta.get("verified_count") is not None else 1,
         valid_from=str(meta.get("valid_from") or today_iso()),
         valid_until=str(meta["valid_until"]) if meta.get("valid_until") else None,
         superseded_by=str(meta["superseded_by"]) if meta.get("superseded_by") else None,
         models_tested=[str(m) for m in (meta.get("models_tested") or [])],
         related=[str(r) for r in (meta.get("related") or [])],
         verified_sessions=[str(s) for s in (meta.get("verified_sessions") or [])],
+        evidence=[ref for ref in meta["evidence"] if isinstance(ref, str)] if isinstance(meta.get("evidence"), list) else [],
         updated_at=str(meta.get("updated_at") or today_iso()),
     )
 

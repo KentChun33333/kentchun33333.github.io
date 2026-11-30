@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 from types import SimpleNamespace
+from urllib.parse import quote
 
 import pytest
 from fastapi.testclient import TestClient
@@ -12,7 +13,7 @@ from fastapi.testclient import TestClient
 from kentc_agent.config import STATE_DIR, Settings
 from kentc_breezeman.app import create_app
 from kentc_breezeman.dream import collect_session_delta, run_dream
-from kentc_breezeman.memory_store import MemoryNode, MemoryStore
+from kentc_breezeman.memory_store import MemoryNode, MemoryStore, parse_memory_markdown
 from kentc_breezeman.runtime import Runtime
 
 
@@ -35,6 +36,47 @@ def _write_journal(path: Path, rows: list[dict]) -> None:
     path.write_text("\n".join(json.dumps(r) for r in rows) + "\n", encoding="utf-8")
 
 
+def _write_validator_run(run_dir: Path, outcomes: list[bool], *, output: str) -> None:
+    run_dir.mkdir(parents=True, exist_ok=True)
+    events = [
+        {
+            "seq": seq,
+            "type": "transition",
+            "execution_id": f"exec-{seq:04d}",
+            "from_state": "check",
+            "to_state": "DONE" if passed else "check",
+            "event": "passed" if passed else "failed",
+            "evidence": [{
+                "name": "pytest",
+                "passed": passed,
+                "command": "pytest tests/test_outcome.py",
+                "stderr": "" if passed else "AssertionError: id type",
+            }],
+        }
+        for seq, passed in enumerate(outcomes, 1)
+    ]
+    (run_dir / "state.json").write_text(json.dumps({
+        "name": "validator-run",
+        "status": "DONE",
+        "event_seq": len(events),
+        "steps": {"check": {
+            "status": "done" if outcomes[-1] else "failed_validation",
+            "execution_id": events[-1]["execution_id"],
+            "output": output,
+        }},
+        "history": [
+            {"execution_id": event["execution_id"], "from": "check", "event": event["event"], "to": event["to_state"]}
+            for event in events
+        ],
+    }), encoding="utf-8")
+    _write_journal(run_dir / "events.jsonl", events)
+
+
+def _validator_ref(workspace: Path, run_dir: Path, seq: int, *, result: str = "passed") -> str:
+    run_id = quote(run_dir.relative_to(workspace).as_posix(), safe="")
+    return f"fsm-{result}:{run_id}:{seq}:0:pytest"
+
+
 def test_memory_store_roundtrip_and_index(tmp_path: Path) -> None:
     store = MemoryStore(tmp_path / "memory")
     store.ensure_layout()
@@ -46,6 +88,7 @@ def test_memory_store_roundtrip_and_index(tmp_path: Path) -> None:
         rel_path="facts/user/style.md",
         body="- Keep outputs concise.",
         tags=["user", "style"],
+        evidence=["user:style-chat:4"],
     )
     superseded = MemoryNode(
         id="fact-old-job",
@@ -61,6 +104,14 @@ def test_memory_store_roundtrip_and_index(tmp_path: Path) -> None:
     loaded = store.read_node("facts/user/style.md")
     assert loaded.id == "fact-user-style"
     assert loaded.summary == "User prefers minimalist design."
+    assert loaded.evidence == ["user:style-chat:4"]
+
+    legacy = parse_memory_markdown(
+        "---\ntype: pattern\nsummary: Old note.\nverified_count: 2\nverified_sessions: [s1, s2]\n---\n",
+        "patterns/legacy.md",
+    )
+    assert legacy.evidence == []
+    assert legacy.verified_count == 2
 
     index_path = store.rebuild_index(last_dreamed="2026-11-19")
     index_text = index_path.read_text(encoding="utf-8")
@@ -90,6 +141,7 @@ def test_collect_session_delta_uses_topics_and_uncompacted_tail(tmp_path: Path) 
             {"type": "message", "id": 0, "message": {"role": "user", "content": "old compacted msg"}},
             {"type": "compaction", "summary": "cp", "first_kept_id": 1, "topic_root": str(mdir), "topics": {}},
             {"type": "message", "id": 1, "message": {"role": "user", "content": "fresh tail msg"}},
+            {"type": "message", "id": 2, "message": {"role": "assistant", "content": "[FSM Workflow · Generated]"}},
         ],
     )
 
@@ -97,7 +149,8 @@ def test_collect_session_delta_uses_topics_and_uncompacted_tail(tmp_path: Path) 
     assert delta is not None
     assert "arch.md" in delta.changed_topics
     assert [m["content"] for m in delta.tail_messages] == ["fresh tail msg"]
-    assert delta.next_msg_id == 2
+    assert delta.next_msg_id == 3
+    assert [source.ref for source in delta.evidence] == ["user:s1:1"]
 
     # Second call with updated watermark finds nothing new
     delta2 = collect_session_delta(
@@ -141,14 +194,9 @@ def test_run_dream_three_tracks_supersede_promote_and_sim(tmp_path: Path) -> Non
             {"type": "message", "id": 0, "message": {"role": "user", "content": "I moved to NewCorp."}},
         ],
     )
-    s2_j = tmp_path / STATE_DIR / "sessions" / "s2.jsonl"
-    _write_journal(
-        s2_j,
-        [
-            {"type": "session", "id": "s2"},
-            {"type": "message", "id": 0, "message": {"role": "user", "content": "Page split worked again."}},
-        ],
-    )
+    runs = tmp_path / STATE_DIR / "runs"
+    _write_validator_run(runs / "run-a", [True], output="Split pages and avoided overflow.")
+    _write_validator_run(runs / "run-b", [True], output="Split pages and avoided overflow again.")
 
     extract_s1 = json.dumps(
         {
@@ -160,14 +208,22 @@ def test_run_dream_three_tracks_supersede_promote_and_sim(tmp_path: Path) -> Non
                     "summary": "User works at NewCorp.",
                     "tags": ["user", "career"],
                     "supersedes_id": "fact-user-job-old",
-                    "body": "Role: AI VP at NewCorp.",
-                },
+                    "evidence": ["user:s1:0"],
+                    "body": "Moved to NewCorp.",
+                }
+            ]
+        }
+    )
+    extract_run_a = json.dumps(
+        {
+            "candidates": [
                 {
                     "id": "pattern-pdf-split",
                     "type": "pattern",
                     "target_rel_path": "patterns/pdf-split.md",
                     "summary": "When summarizing large PDFs, split by page first to avoid overflow.",
                     "tags": ["pdf"],
+                    "evidence": [_validator_ref(tmp_path, runs / "run-a", 1)],
                     "body": "1. Split by page.",
                 },
                 {
@@ -177,12 +233,14 @@ def test_run_dream_three_tracks_supersede_promote_and_sim(tmp_path: Path) -> Non
                     "summary": "For large PDF on qwen38, page-split -> verified (retain).",
                     "tags": ["pdf", "overflow"],
                     "models_tested": ["qwen38", "gemini-4"],
+                    "outcome": "success",
+                    "evidence": [_validator_ref(tmp_path, runs / "run-a", 1)],
                     "body": "- Strategy: page-split -> VERIFIED (retain)",
                 },
             ]
         }
     )
-    extract_s2 = json.dumps(
+    extract_run_b = json.dumps(
         {
             "candidates": [
                 {
@@ -191,17 +249,18 @@ def test_run_dream_three_tracks_supersede_promote_and_sim(tmp_path: Path) -> Non
                     "target_rel_path": "patterns/pdf-split.md",
                     "summary": "When summarizing large PDFs, split by page first to avoid overflow.",
                     "tags": ["pdf"],
-                    "body": "2. Verified across two sessions.",
+                    "evidence": [_validator_ref(tmp_path, runs / "run-b", 1)],
+                    "body": "2. Verified across two workflow runs.",
                 }
             ]
         }
     )
-    merge_pattern = "1. Split by page.\n2. Verified across two sessions."
+    merge_pattern = "1. Split by page.\n2. Verified across two workflow runs."
 
-    llm = _FakeLLM([extract_s1, extract_s2, merge_pattern])
+    llm = _FakeLLM([extract_s1, extract_run_a, extract_run_b, merge_pattern])
     report = run_dream(tmp_path, llm, now=1000.0)
 
-    assert report.sessions_processed == 2
+    assert report.sessions_processed == 3
     assert report.created == 2
     assert report.updated == 2
     assert report.superseded == 1
@@ -217,6 +276,7 @@ def test_run_dream_three_tracks_supersede_promote_and_sim(tmp_path: Path) -> Non
     assert pat.verified_count == 2
     assert pat.confidence == "verified"
     assert pat.status == "active"
+    assert pat.evidence == [_validator_ref(tmp_path, runs / run, 1) for run in ("run-a", "run-b")]
 
     # SIM kept prior failed attempt AND appended new verified attempt
     sim = store.read_node("sim/pdf-overflow.md")
@@ -535,8 +595,8 @@ def test_task_and_chat_requirements_pin_persist_across_compaction(tmp_path: Path
         assert r3.json()["requirements"] == ["Output JSON only."]
 
 
-def test_bm25_topk_bounded_index_chunking_and_idempotent_pattern_verification(tmp_path: Path) -> None:
-    from kentc_breezeman.dream import SessionDelta, apply_candidate, extract_candidates, DreamReport
+def test_bm25_topk_bounded_index_chunking_and_unverified_pattern(tmp_path: Path) -> None:
+    from kentc_breezeman.dream import DreamReport, SessionDelta, apply_candidate, extract_candidates
     from kentc_breezeman.memory_store import bm25_search
 
     store = MemoryStore(tmp_path / "memory")
@@ -592,6 +652,7 @@ def test_bm25_topk_bounded_index_chunking_and_idempotent_pattern_verification(tm
             "summary": "When parsing TER-2026 on qwen38, split pages first.",
             "tags": ["qwen38"],
             "body": "Step 1: split pages.",
+            "evidence": ["fsm-passed:invented-run:1:0:pytest"],
         }]
     })
     llm = _SmallWindowLLM([cand_json] * 20)
@@ -600,21 +661,11 @@ def test_bm25_topk_bounded_index_chunking_and_idempotent_pattern_verification(tm
     assert len(cands) == 1
     assert "fact-qwen38-overflow" in llm.calls[0][1]["content"]
 
-    # Idempotent pattern verification: re-applying from the same session_id does NOT double-increment verified_count
-    report = DreamReport()
-    merge_llm = _FakeLLM(["Step 1: split pages.", "Step 1: split pages."])
-    apply_candidate(merge_llm, store, cands[0], report, "2026-11-19", session_id="s-big")
-    apply_candidate(merge_llm, store, cands[0], report, "2026-11-19", session_id="s-big")
+    apply_candidate(_FakeLLM(), store, cands[0], DreamReport(), "2026-11-19")
     pat = store.read_node("patterns/idempotent.md")
-    assert pat.verified_count == 1
+    assert pat.verified_count == 0
+    assert pat.evidence == []
     assert pat.status == "provisional"
-
-    # Different session_id promotes verified_count -> 2 -> active/verified
-    apply_candidate(merge_llm, store, cands[0], report, "2026-11-19", session_id="s-second")
-    pat2 = store.read_node("patterns/idempotent.md")
-    assert pat2.verified_count == 2
-    assert pat2.status == "active"
-    assert pat2.confidence == "verified"
 
 
 def test_sim_seal_and_roll_archives_older_attempts_and_distills_head(tmp_path: Path) -> None:
@@ -852,3 +903,199 @@ def test_dream_scheduler_backoff_circuit_breaker_and_stat_fast_path(tmp_path: Pa
     assert st3["enabled"] is False
     assert st3["next_run"] is None
     assert st3["last_status"] == "paused_error"
+
+
+def test_root_saved_workflow_is_visible_schedulable_and_receives_task_requirements(tmp_path: Path) -> None:
+    import time
+    from kentc_agent.adapters.llm import Reply
+
+    class _CapturingLLM(_FakeLLM):
+        def __init__(self) -> None:
+            super().__init__()
+            self.seen_messages: list[list[dict]] = []
+
+        def chat(self, messages, tools=None, **kwargs):
+            self.seen_messages.append(messages)
+            return Reply(content="workflow step complete", finish="stop")
+
+    llm = _CapturingLLM()
+    rt = Runtime(tmp_path, Settings(), llm)
+    wf_yaml = (
+        "name: custom-audit\n"
+        "description: Root-saved custom FSM workflow\n"
+        "entry: run_check\n"
+        "states:\n"
+        "  run_check:\n"
+        "    prompt: \"Do check: {{ prompt }}\"\n"
+        "    tools: []\n"
+        "    routes:\n"
+        "      default: DONE\n"
+    )
+    saved = rt.save_workflow("custom-audit", wf_yaml)
+    assert saved["source"] == "workspace"
+
+    task = rt.create_task("Subfolder Audit Task")
+    task_ws = rt.task_workspace(task["id"])
+    # Root-saved workflow must be discoverable from the task subfolder
+    assert any(w["name"] == "custom-audit" for w in rt.list_workflows(task_ws))
+    assert rt.get_workflow("custom-audit", task_ws)["name"] == "custom-audit"
+
+    # Scheduling the root-saved workflow on the task succeeds and forwards pinned requirements
+    rt.update_task(
+        task["id"],
+        requirements=["NEVER touch production tables.", "Cite exact line numbers."],
+        schedule={"enabled": True, "interval_min": 30, "workflow": "custom-audit", "prompt": "nightly check"},
+    )
+    due = rt.list_tasks()[0]["schedule"]["next_run"] + 1
+    assert rt.tick_schedules(now=due) == [task["id"]]
+
+    deadline = time.time() + 5.0
+    while time.time() < deadline:
+        sched = rt.list_tasks()[0]["schedule"]
+        if sched.get("last_status") == "ok":
+            break
+        time.sleep(0.02)
+    assert rt.list_tasks()[0]["schedule"]["last_status"] == "ok"
+    assert llm.seen_messages
+    joined = "\n".join(str(m.get("content") or "") for m in llm.seen_messages[0])
+    assert "NEVER touch production tables." in joined
+    assert "Cite exact line numbers." in joined
+
+
+def test_dreaming_distills_settled_fsm_workflow_runs_and_skips_unchanged(tmp_path: Path) -> None:
+    rt = Runtime(tmp_path, Settings(), _FakeLLM())
+    task = rt.create_task("FSM Dream Task")
+    task_ws = rt.task_workspace(task["id"])
+
+    run_dir = task_ws / STATE_DIR / "runs" / "schema-run"
+    _write_validator_run(run_dir, [False], output="Proposed casting id to str.")
+    shadow_run = tmp_path / "shadow" / run_dir.name
+    _write_validator_run(shadow_run, [False, True], output="Fixed schema mismatch by casting id to str.")
+    # The pass reached the audit log but not the state snapshot.
+    (run_dir / "events.jsonl").write_bytes((shadow_run / "events.jsonl").read_bytes())
+    summary = tmp_path / STATE_DIR / "sessions" / "generated.jsonl"
+    _write_journal(summary, [
+        {"type": "message", "id": 0, "message": {"role": "assistant", "content": "[FSM Workflow · Reflected pass]"}},
+    ])
+    # Also create an in-progress run (status == "running") which Dreaming must skip
+    running_dir = task_ws / STATE_DIR / "runs" / "20261125-220500-active-1111"
+    running_dir.mkdir(parents=True, exist_ok=True)
+    (running_dir / "state.json").write_text(json.dumps({"name": "active", "status": "running"}), encoding="utf-8")
+
+    candidate = {
+        "id": "sim-fsm-id-cast",
+        "type": "sim",
+        "target_rel_path": "sim/fsm-id-cast.md",
+        "summary": "For nightly pipeline schema check, cast id to str -> pytest passes (retain).",
+        "body": "- Casting id to str fixed the schema mismatch.",
+    }
+    failed_ref = _validator_ref(tmp_path, run_dir, 1, result="failed")
+    passed_ref = _validator_ref(tmp_path, run_dir, 2)
+    success = {**candidate, "outcome": "success", "evidence": [failed_ref, passed_ref]}
+    failure = {**candidate, "outcome": "failure", "evidence": [failed_ref]}
+    llm = _FakeLLM([json.dumps({"candidates": [success, failure]})])
+    report1 = run_dream(tmp_path, llm, now=1000.0)
+    assert report1.sessions_processed == 1
+    assert len(llm.calls) == 1
+    assert report1.created == 1
+    assert "AssertionError: id type" in llm.calls[0][1]["content"]
+    assert f"[Evidence {passed_ref}]" not in llm.calls[0][1]["content"]
+    store = MemoryStore(tmp_path / "memory")
+    assert store.read_dream_state()["sessions"]["generated"]["last_msg_id"] == 1
+    sim = store.read_node("sim/fsm-id-cast.md")
+    assert "AssertionError: id type" in sim.body
+    assert "Casting id to str fixed" not in sim.body
+    assert sim.confidence == "provisional"
+    assert sim.evidence == [failed_ref]
+
+    # Second run skips unchanged FSM run via O(1) stat fast path (0 LLM calls)
+    llm2 = _FakeLLM([])
+    report2 = run_dream(tmp_path, llm2, now=2000.0)
+    assert report2.sessions_processed == 0
+    assert len(llm2.calls) == 0
+
+    _write_validator_run(run_dir, [False, True], output="Fixed schema mismatch by casting id to str.")
+    pattern = {
+        "type": "pattern",
+        "target_rel_path": "patterns/schema.md",
+        "summary": "When validating the schema, cast id to str.",
+        "body": "Cast id to str before checking the schema.",
+    }
+    verification = {**pattern, "evidence": [passed_ref]}
+    extracted = json.dumps({"candidates": [success, verification]})
+    llm3 = _FakeLLM([extracted])
+    run_dream(tmp_path, llm3, now=3000.0)
+    assert f"[Evidence {passed_ref}]" in llm3.calls[0][1]["content"]
+    sim = store.read_node("sim/fsm-id-cast.md")
+    assert sim.evidence == [failed_ref, passed_ref]
+    assert sim.confidence == "verified"
+    assert "AssertionError: id type" in sim.body
+    assert "Casting id to str fixed" in sim.body
+
+    # Re-ingestion with a different event seq in the same run is not a new vote.
+    _write_validator_run(run_dir, [False, False, True], output="Fixed schema mismatch by casting id to str.")
+    duplicate_ref = _validator_ref(tmp_path, run_dir, 3)
+    duplicate = json.dumps({"candidates": [{**verification, "evidence": [duplicate_ref]}]})
+    report = run_dream(tmp_path, _FakeLLM([duplicate]), now=4000.0)
+    assert report.sessions_processed == 1
+    assert report.updated == 0
+    pat = store.read_node("patterns/schema.md")
+    assert pat.verified_count == 1
+    assert pat.evidence == [passed_ref]
+
+    # A distinct task/root path can legitimately carry a matching run basename.
+    independent = tmp_path / STATE_DIR / "runs" / run_dir.name
+    _write_validator_run(independent, [True], output="Fixed schema mismatch by casting id to str.")
+    independent_ref = _validator_ref(tmp_path, independent, 1)
+    fresh = json.dumps({"candidates": [{**verification, "evidence": [independent_ref]}]})
+    run_dream(tmp_path, _FakeLLM([fresh, "Cast id to str before checking the schema."]), now=5000.0)
+    pat = store.read_node("patterns/schema.md")
+    assert pat.verified_count == 2
+    assert pat.evidence == sorted([passed_ref, independent_ref])
+
+
+def test_dreaming_rejects_unevidenced_changes_to_verified_memories(tmp_path: Path) -> None:
+    store = MemoryStore(tmp_path / "memory")
+    store.ensure_layout()
+    known = MemoryNode(
+        id="fact-known", type="fact", summary="User prefers minimal UI.", rel_path="facts/user/ui.md",
+        body="Keep controls simple.", evidence=["user:original:4"],
+    )
+    store.write_node(known)
+    journal = tmp_path / STATE_DIR / "sessions" / "s1.jsonl"
+    _write_journal(journal, [
+        {"type": "message", "id": 0, "message": {"role": "assistant", "content": "User wants maximal UI."}},
+        {"type": "message", "id": 1, "message": {"role": "user", "content": "Split pages worked."}},
+    ])
+    memory = tmp_path / STATE_DIR / "memory" / "s1"
+    memory.mkdir(parents=True)
+    (memory / "ui.md").write_text("Paraphrase: User wants maximal UI.", encoding="utf-8")
+    fact = {
+        "type": "fact",
+        "summary": "User prefers maximal UI.",
+        "body": "Add controls.",
+        "evidence": ["user:s1:0", "user:original:4"],
+    }
+    response = json.dumps({"candidates": [
+        {**fact, "target_rel_path": "facts/user/ui.md"},
+        {**fact, "target_rel_path": "facts/user/max-ui.md", "supersedes_id": known.id},
+        {
+            "type": "pattern", "summary": "When PDFs overflow, split pages.",
+            "target_rel_path": "patterns/split.md", "evidence": ["user:s1:1"],
+        },
+        {
+            "type": "sim", "summary": "Page splitting might prevent overflow.",
+            "target_rel_path": "sim/page-split.md", "body": "Test this hypothesis with a large fixture.",
+        },
+    ]})
+    report = run_dream(tmp_path, _FakeLLM([response]), now=1000.0)
+    assert report.superseded == report.updated == 0
+    assert store.read_node(known.rel_path) == known
+    assert not (store.root / "facts/user/max-ui.md").exists()
+    pattern = store.read_node("patterns/split.md")
+    assert pattern.evidence == []
+    assert pattern.verified_count == 0
+    sim = store.read_node("sim/page-split.md")
+    assert sim.status == sim.confidence == "provisional"
+    assert sim.evidence == []
+    assert "Test this hypothesis" in sim.body

@@ -10,6 +10,7 @@ from dataclasses import dataclass, field
 from datetime import date, timedelta
 from pathlib import Path
 from typing import Any
+from urllib.parse import quote
 
 from kentc_agent.config import STATE_DIR
 from kentc_agent.ports import LLM
@@ -53,6 +54,15 @@ Classify each item into one of three tracks:
    - summary grammar: "For <problem_class> [on <model>], <strategy> -> <outcome> (<retain|revise|discard>)."
    - target_rel_path: "sim/<problem-slug>.md"
 
+Use "evidence" to select only exact refs presented beside source text in this delta; never invent refs.
+User message refs can support directly stated facts, not method effectiveness. Topic notes and
+assistant text can suggest hypotheses, but cannot verify them. For patterns and successful SIM lessons,
+cite passing validators from the execution testing the stated method and outcome, not an unrelated check.
+Keep the existing summary when re-verifying the same pattern. A failed validator documents only that
+failed attempt, never a successful or proposed fix. Use "outcome": "failure" for observed SIM failures;
+for verified successful SIM lessons use "outcome": "success". Without evidence, leave "outcome" null
+and describe the SIM lesson as a provisional hypothesis, not an observed result.
+
 Return ONLY a JSON object (no markdown fences):
 {
   "candidates": [
@@ -65,6 +75,8 @@ Return ONLY a JSON object (no markdown fences):
       "supersedes_id": null,
       "models_tested": [],
       "related": [],
+      "evidence": [],
+      "outcome": null,
       "body": "Concise Markdown body with core details / attempt rationale and outcome"
     }
   ]
@@ -82,7 +94,14 @@ Use ONLY these two Markdown sections:
 - Current verified strategy to retain (with models tested).
 ## Known Pitfalls (Do Not Repeat)
 - Concise bullet list of failed/discarded approaches and why they failed.
+- Never infer that a fix worked from a failed validator or a proposed follow-up.
 Return ONLY the Markdown sections (no YAML frontmatter, no outer code fences)."""
+
+
+@dataclass(frozen=True)
+class _Evidence:
+    ref: str
+    source_text: str
 
 
 @dataclass
@@ -97,6 +116,7 @@ class SessionDelta:
     journal_size: int | None = None
     journal_mtime_ns: int | None = None
     mem_dir_mtime_ns: int | None = None
+    evidence: list[_Evidence] = field(default_factory=list)
 
 
 @dataclass
@@ -143,6 +163,10 @@ def _text_content(content: Any) -> str:
 
 def _hash_text(text: str) -> str:
     return hashlib.sha256(text.encode("utf-8")).hexdigest()[:16]
+
+
+def _ref_token(value: str) -> str:
+    return quote(value, safe="")
 
 
 def collect_session_delta(
@@ -202,10 +226,19 @@ def collect_session_delta(
                 msg = row.get("message")
                 if isinstance(mid, int) and isinstance(msg, dict):
                     next_msg_id = max(next_msg_id, mid + 1)
-                    messages.append((mid, msg))
+                    if not (
+                        msg.get("role") == "assistant"
+                        and _text_content(msg.get("content")).startswith("[FSM Workflow · ")
+                    ):
+                        messages.append((mid, msg))
 
     min_msg_id = max(first_kept_id, prev_msg_id)
     tail_messages = [msg for mid, msg in messages if mid >= min_msg_id]
+    user_evidence = [
+        _Evidence(f"user:{_ref_token(session_id)}:{mid}", _text_content(msg.get("content")).strip())
+        for mid, msg in messages
+        if mid >= min_msg_id and msg.get("role") == "user" and _text_content(msg.get("content")).strip()
+    ]
 
     topic_hashes: dict[str, str] = {}
     changed_topics: dict[str, str] = {}
@@ -240,7 +273,7 @@ def collect_session_delta(
             if prev_hashes.get(path.name) != digest:
                 changed_topics[path.name] = text
 
-    if not changed_topics and not tail_messages:
+    if not changed_topics and not tail_messages and next_msg_id <= prev_msg_id:
         return None
 
     return SessionDelta(
@@ -252,7 +285,172 @@ def collect_session_delta(
         journal_size=journal_size,
         journal_mtime_ns=journal_mtime_ns,
         mem_dir_mtime_ns=mem_dir_mtime_ns,
+        evidence=user_evidence,
     )
+
+
+def _discover_workflow_runs(workspace: Path) -> list[tuple[str, Path]]:
+    """Find FSM workflow run directories in the root workspace and registered task folders."""
+    roots: list[Path] = [workspace]
+    tasks_path = workspace / STATE_DIR / "tasks.json"
+    if tasks_path.is_file():
+        try:
+            tasks = json.loads(tasks_path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            tasks = []
+        if isinstance(tasks, list):
+            for t in tasks:
+                folder = t.get("folder") if isinstance(t, dict) else None
+                if isinstance(folder, str) and folder.strip():
+                    cand = (workspace / folder).resolve()
+                    if cand.is_relative_to(workspace) and cand.is_dir():
+                        roots.append(cand)
+
+    found: list[tuple[str, Path]] = []
+    seen: set[Path] = set()
+    for root in roots:
+        runs_dir = root / STATE_DIR / "runs"
+        if not runs_dir.is_dir():
+            continue
+        for rdir in sorted(runs_dir.iterdir()):
+            resolved = rdir.resolve()
+            if resolved in seen or not resolved.is_dir() or not (resolved / "state.json").is_file():
+                continue
+            seen.add(resolved)
+            rel = resolved.relative_to(workspace).as_posix()
+            found.append((f"workflow:{rel}", resolved))
+    return found
+
+
+def collect_workflow_run_delta(
+    run_key: str,
+    run_dir: Path,
+    prev_watermark: dict[str, Any] | None,
+) -> SessionDelta | None:
+    """Build a `SessionDelta` from a settled FSM workflow run's `state.json` and `events.jsonl`."""
+    state_path = run_dir / "state.json"
+    if not state_path.is_file():
+        return None
+    prev = prev_watermark or {}
+    st = state_path.stat()
+    state_size, state_mtime_ns = st.st_size, st.st_mtime_ns
+    events_path = run_dir / "events.jsonl"
+    events_mtime_ns = events_path.stat().st_mtime_ns if events_path.is_file() else None
+
+    if (
+        prev.get("journal_size") == state_size
+        and prev.get("journal_mtime_ns") == state_mtime_ns
+        and prev.get("mem_dir_mtime_ns") == events_mtime_ns
+    ):
+        return None
+
+    try:
+        state = json.loads(state_path.read_text(encoding="utf-8"))
+    except (OSError, json.JSONDecodeError):
+        return None
+    if not isinstance(state, dict) or state.get("status") == "running":
+        return None
+
+    lines = [
+        f"# FSM Workflow Run: {state.get('name') or run_dir.name}",
+        f"- status: {state.get('status')} | cycles: {state.get('cycles', 0)} | tokens: {state.get('total_tokens', 0)}",
+    ]
+    if state.get("prompt"):
+        lines.append(f"- prompt: {str(state['prompt'])[:600]}")
+
+    steps = state.get("steps") if isinstance(state.get("steps"), dict) else {}
+    if steps:
+        lines.append("\n## State Outputs")
+        for sid, rec in steps.items():
+            if not isinstance(rec, dict):
+                continue
+            out = str(rec.get("output") or "").strip()
+            err = str(rec.get("error") or "").strip()
+            lines.append(f"### {sid} ({rec.get('status', 'unknown')})")
+            if out:
+                lines.append(out[:2000] + ("\n[... truncated ...]" if len(out) > 2000 else ""))
+            if err:
+                lines.append(f"error: {err[:600]}")
+
+    event_seq = int(state.get("event_seq") or 0)
+    evidence = _workflow_evidence(run_key, events_path, state, steps, event_seq)
+
+    body = "\n".join(lines).strip()
+    digest = _hash_text(json.dumps([body, [(e.ref, e.source_text) for e in evidence]], ensure_ascii=False))
+    prev_hashes = prev.get("topic_hashes") if isinstance(prev.get("topic_hashes"), dict) else {}
+    if prev_hashes.get("fsm-run.md") == digest:
+        return None
+
+    return SessionDelta(
+        session_id=run_key,
+        changed_topics={"fsm-run.md": body},
+        tail_messages=[],
+        next_msg_id=event_seq,
+        topic_hashes={"fsm-run.md": digest},
+        journal_size=state_size,
+        journal_mtime_ns=state_mtime_ns,
+        mem_dir_mtime_ns=events_mtime_ns,
+        evidence=evidence,
+    )
+
+
+def _workflow_evidence(
+    run_key: str, events_path: Path, state: dict[str, Any], steps: dict[str, Any], event_seq: int,
+) -> list[_Evidence]:
+    if not events_path.is_file():
+        return []
+    history = {
+        item.get("execution_id"): (item.get("from"), item.get("event"), item.get("to"))
+        for item in state.get("history") or []
+        if isinstance(item, dict) and isinstance(item.get("execution_id"), str)
+    }
+    events: dict[int, dict[str, Any]] = {}
+    for line in events_path.read_text(encoding="utf-8").splitlines():
+        try:
+            row = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        seq = row.get("seq") if isinstance(row, dict) else None
+        if type(seq) is int and 0 < seq <= event_seq:
+            # A resumed run can reuse an event_seq after a crash; the later row wins.
+            events[seq] = row
+
+    run_id = _ref_token(run_key.removeprefix("workflow:"))
+    sources = []
+    for seq, event in sorted(events.items()):
+        execution = event.get("execution_id")
+        state_id = event.get("from_state")
+        route = (state_id, event.get("event"), event.get("to_state"))
+        if event.get("type") != "transition" or history.get(execution) != route:
+            continue
+        checks = event.get("evidence")
+        if not isinstance(checks, list):
+            continue
+        step = steps.get(state_id)
+        same_step = isinstance(step, dict) and step.get("execution_id") == execution
+        passed = (
+            same_step and step.get("status") == "done" and route[1] != "failed"
+            and all(isinstance(check, dict) and check.get("passed") is True for check in checks)
+        )
+        for idx, check in enumerate(checks):
+            if not isinstance(check, dict) or not isinstance(name := check.get("name"), str) or not name:
+                continue
+            if check.get("passed") is False:
+                result = "failed"
+                detail = check.get("error") or check.get("stderr") or f"exit_code={check.get('exit_code')}"
+            elif passed:
+                result = "passed"
+                detail = check.get("command") or check.get("path") or check.get("expr") or check.get("stdout") or ""
+            else:
+                continue
+            ref = f"fsm-{result}:{run_id}:{seq}:{idx}:{_ref_token(name)}"
+            source = f"State {state_id} -> {route[2]} ({route[1]}): validator `{name}` {result}."
+            if detail:
+                source += f" Detail: {' '.join(str(detail).split())[:400]}"
+            if result == "passed" and step.get("output"):
+                source += f"\nOutput of this execution: {str(step['output']).strip()[:1200]}"
+            sources.append(_Evidence(ref, source))
+    return sources
 
 
 def _format_delta_body(delta: SessionDelta) -> str:
@@ -271,10 +469,6 @@ def _format_delta_body(delta: SessionDelta) -> str:
             if text.strip():
                 sections.append(f"[{role}]: {text.strip()}")
     return "\n\n".join(sections)
-
-
-def _format_delta_for_llm(delta: SessionDelta, index_text: str) -> str:
-    return f"## Current Global Memory Index\n{index_text.strip() or '(empty)'}\n\n{_format_delta_body(delta)}"
 
 
 def _chunk_text(text: str, max_chars: int) -> list[str]:
@@ -296,6 +490,24 @@ def _chunk_text(text: str, max_chars: int) -> list[str]:
     if current:
         parts.append(current)
     return parts or [""]
+
+
+def _delta_chunks(delta: SessionDelta, max_chars: int) -> list[tuple[str, list[_Evidence]]]:
+    chunks: list[tuple[str, list[_Evidence]]] = [
+        (chunk, []) for chunk in _chunk_text(_format_delta_body(delta), max_chars)
+    ]
+    for source in delta.evidence:
+        prefix = f"[Evidence {source.ref}]\n"
+        if len(prefix) >= max_chars:
+            continue
+        block = prefix + source.source_text[:max_chars - len(prefix)]
+        text, refs = chunks[-1]
+        if len(text) + len(block) + 2 <= max_chars:
+            refs.append(source)
+            chunks[-1] = (f"{text}\n\n{block}", refs)
+        else:
+            chunks.append((block, [source]))
+    return chunks
 
 
 def _format_index_nodes(nodes: list[MemoryNode], max_chars: int) -> str:
@@ -350,12 +562,8 @@ def extract_candidates(
     overhead_chars = (out_tokens + 1024) * 4 + len(DREAM_SYSTEM) + len(EXTRACT_PROMPT) + index_budget_chars
     delta_budget_chars = max(2000, window * 4 - overhead_chars)
 
-    raw_delta = _format_delta_body(delta)
-    chunks = _chunk_text(raw_delta, delta_budget_chars)
-
-    merged: dict[tuple[str, str], dict[str, Any]] = {}
-    ordered: list[dict[str, Any]] = []
-    for chunk in chunks:
+    merged: dict[tuple[str, str, str], dict[str, Any]] = {}
+    for chunk, sources in _delta_chunks(delta, delta_budget_chars):
         if active_nodes is not None:
             ranked = bm25_search(active_nodes, chunk, top_k=top_k)
             idx_snippet = _format_index_nodes(ranked, index_budget_chars)
@@ -369,27 +577,25 @@ def extract_candidates(
         for cand in data["candidates"]:
             if not isinstance(cand, dict):
                 continue
+            kind = str(cand.get("type") or "").strip().lower()
+            if kind not in MEMORY_TYPES:
+                continue
+            outcome = str(cand.get("outcome") or "").strip().lower() if kind == "sim" else ""
+            requested = cand.get("evidence")
+            refs = {ref for ref in requested if isinstance(ref, str)} if isinstance(requested, list) else set()
+            prefix = "user:" if kind == "fact" else "fsm-failed:" if outcome == "failure" else "fsm-passed:"
+            selected = [source for source in sources if source.ref in refs and source.ref.startswith(prefix)]
+            if kind == "sim" and outcome not in {"success", "failure"}:
+                outcome, selected = "", []
             key = (
-                str(cand.get("type") or "").strip().lower(),
+                kind,
                 str(cand.get("target_rel_path") or cand.get("id") or cand.get("summary") or "").strip(),
+                outcome,
             )
-            if key in merged:
-                prev = merged[key]
-                prev_body = str(prev.get("body") or "").strip()
-                new_body = str(cand.get("body") or "").strip()
-                if new_body and new_body not in prev_body:
-                    prev["body"] = f"{prev_body}\n\n{new_body}".strip() if prev_body else new_body
-                for field_name in ("tags", "models_tested", "related"):
-                    prev[field_name] = sorted(
-                        set(prev.get(field_name) or []) | set(cand.get(field_name) or [])
-                    )
-                if cand.get("supersedes_id") and not prev.get("supersedes_id"):
-                    prev["supersedes_id"] = cand["supersedes_id"]
-            else:
-                copy = dict(cand)
-                merged[key] = copy
-                ordered.append(copy)
-    return ordered
+            prev = merged.get(key)
+            if prev is None or (selected and not prev["_sources"]):
+                merged[key] = {**cand, "evidence": [source.ref for source in selected], "_sources": selected}
+    return list(merged.values())
 
 
 def _split_sim_entries(body: str) -> tuple[str, list[str]]:
@@ -411,6 +617,7 @@ def seal_and_roll_sim(
     max_tokens: int = SIM_MAX_TOKENS,
     max_entries: int = SIM_MAX_ENTRIES,
     keep_recent: int = SIM_KEEP_RECENT,
+    distill_head: bool = True,
 ) -> bool:
     """LSM Seal & Roll for SIM: move older attempts to cold audit log and distill a bounded active head."""
     header, entries = _split_sim_entries(node.body)
@@ -430,15 +637,18 @@ def seal_and_roll_sim(
     tmp.write_text(appended_cold, encoding="utf-8")
     tmp.replace(cold_path)
 
-    distill_input = "\n\n".join(filter(None, [header, *cold]))
-    distilled = _llm_text(
-        llm,
-        DREAM_SYSTEM,
-        f"{SIM_ROLL_PROMPT}\n\n## SIM Node: {node.id}\n\n{distill_input}",
-        max_tokens=1024,
-    ).strip()
+    distilled = ""
+    if distill_head:
+        distill_input = "\n\n".join(filter(None, [header, *cold]))
+        distilled = _llm_text(
+            llm,
+            DREAM_SYSTEM,
+            f"{SIM_ROLL_PROMPT}\n\n## SIM Node: {node.id}\n\n{distill_input}",
+            max_tokens=1024,
+        ).strip()
     if not distilled:
-        distilled = header or "## Active Strategy\n- See recent attempts below."
+        strategy = node.summary if node.confidence == "verified" else "No verified strategy."
+        distilled = header.removesuffix("## Recent Attempts").rstrip() or f"## Active Strategy\n- {strategy}"
 
     node.body = (
         f"{distilled}\n\n"
@@ -473,20 +683,23 @@ def _merge_body(llm: LLM, existing: MemoryNode, new_body: str) -> str:
     return merged or existing.body
 
 
+def _fsm_runs(refs: list[str], result: str) -> set[str]:
+    prefix = f"fsm-{result}:"
+    return {ref.split(":", 2)[1] for ref in refs if ref.startswith(prefix)}
+
+
 def apply_candidate(
     llm: LLM,
     store: MemoryStore,
     candidate: dict[str, Any],
     report: DreamReport,
     today: str,
-    *,
-    session_id: str | None = None,
 ) -> None:
     """Apply a single extracted candidate to `store` using track-specific merge rules."""
     kind = str(candidate.get("type") or "").strip().lower()
     if kind not in MEMORY_TYPES:
         return
-    summary = str(candidate.get("summary") or "").strip()
+    summary = " ".join(str(candidate.get("summary") or "").split())[:160]
     if not summary:
         return
     raw_body = str(candidate.get("body") or "").strip()
@@ -503,77 +716,104 @@ def apply_candidate(
     except (FileNotFoundError, OSError, ValueError):
         existing = None
 
-    # Track A: Fact supersession check
-    supersedes_id = str(candidate.get("supersedes_id") or "").strip() or None
+    sources = candidate.get("_sources") or []
+    refs = sorted({source.ref for source in sources})
+    failed_sim = kind == "sim" and bool(_fsm_runs(refs, "failed"))
+    if failed_sim:
+        # A failure tells us what happened, not whether the model's proposed fix works.
+        details = [source.source_text for source in sources]
+        summary = " ".join(details[0].split())[:160]
+        raw_body = "\n".join(f"- {detail}" for detail in details)
+        tags, models_tested, related = [], [], []
+
+    prior_refs = existing.evidence if existing else []
+    prior_verified = existing is not None and existing.confidence == "verified"
+    if existing:
+        if not refs and (prior_verified or prior_refs):
+            return
+        if kind == "pattern":
+            if (prior_refs or prior_verified) and summary != existing.summary:
+                return
+            if refs and _fsm_runs(refs, "passed") <= _fsm_runs(prior_refs, "passed"):
+                return
+        elif kind == "sim":
+            result = "failed" if failed_sim else "passed"
+            if _fsm_runs(refs, result) <= _fsm_runs(prior_refs, result):
+                return
+        elif refs and set(refs) <= set(prior_refs):
+            return
+
+    superseded = []
+    supersedes_id = str(candidate.get("supersedes_id") or "").strip()
     if kind == "fact" and supersedes_id:
-        for old in store.list_nodes(statuses={"active", "provisional"}, tracks=("facts",)):
-            if old.id == supersedes_id and old.rel_path != rel_path:
-                old.status = "superseded"
-                old.valid_until = today
-                old.superseded_by = cand_id
-                old.updated_at = today
-                store.write_node(old)
-                store.archive_node(old.rel_path)
-                report.superseded += 1
-                report.archived += 1
+        superseded = [
+            node for node in store.list_nodes(statuses={"active", "provisional"}, tracks=("facts",))
+            if node.id == supersedes_id and node.rel_path != rel_path
+        ]
+        if any(node.confidence == "verified" and set(refs) <= set(node.evidence) for node in superseded):
+            return
+
+    prior_claim = existing is not None and (kind != "fact" or existing.summary == summary)
+    all_refs = sorted(set(refs) | (set(prior_refs) if prior_claim else set()))
+    verified_count = len(all_refs) if kind == "fact" else len(_fsm_runs(all_refs, "passed"))
+    verified = verified_count >= (2 if kind == "pattern" else 1)
+    if prior_verified and (kind == "pattern" or failed_sim):
+        verified = True  # Retain existing verified status without treating legacy metadata as evidence.
+    status = "active" if verified or (kind == "sim" and refs) else "provisional"
+    confidence = "verified" if verified else "provisional"
 
     if existing is None:
-        status = "provisional" if kind == "pattern" else "active"
-        confidence = "provisional" if kind == "pattern" else "verified"
-        body = f"### [{today}]\n{raw_body}".strip() if (kind == "sim" and raw_body) else raw_body
-        node = MemoryNode(
+        store.write_node(MemoryNode(
             id=cand_id,
             type=kind,
             summary=summary,
             rel_path=rel_path,
-            body=body,
+            body=f"### [{today}]\n{raw_body}".strip() if kind == "sim" and raw_body else raw_body,
             tags=tags,
             status=status,
             confidence=confidence,
-            verified_count=1,
+            verified_count=verified_count,
             valid_from=today,
             models_tested=models_tested,
             related=related,
-            verified_sessions=[session_id] if session_id else [],
             updated_at=today,
-        )
-        store.write_node(node)
+            evidence=all_refs,
+        ))
         report.created += 1
-        return
-
-    # Existing node update by track
-    existing.summary = " ".join(summary.split())[:160]
-    existing.tags = sorted(set(existing.tags) | set(tags))
-    existing.models_tested = sorted(set(existing.models_tested) | set(models_tested))
-    existing.related = sorted(set(existing.related) | set(related))
-    existing.updated_at = today
-
-    if kind == "sim":
-        # Append-only attempt ledger with LSM Seal & Roll when size/entry cap is exceeded
-        if raw_body and raw_body not in existing.body:
-            existing.body = f"{existing.body.rstrip()}\n\n### [{today}]\n{raw_body}".strip()
-        seal_and_roll_sim(llm, store, existing, today)
-        existing.status = "active"
-        existing.confidence = "verified"
-    elif kind == "pattern":
-        if session_id is None or session_id not in existing.verified_sessions:
-            existing.verified_count += 1
-            if session_id:
-                existing.verified_sessions = sorted(set(existing.verified_sessions) | {session_id})
-        if existing.verified_count >= 2:
-            existing.confidence = "verified"
-            existing.status = "active"
-        if raw_body:
-            existing.body = _merge_body(llm, existing, raw_body)
     else:
-        # Fact refinement / update
-        existing.status = "active"
-        existing.confidence = "verified"
-        if raw_body:
+        if not (failed_sim and prior_verified):
+            existing.summary = summary
+        existing.tags = sorted(set(existing.tags) | set(tags))
+        existing.models_tested = sorted(set(existing.models_tested) | set(models_tested))
+        existing.related = sorted(set(existing.related) | set(related))
+        existing.updated_at = today
+        existing.evidence = all_refs
+        existing.verified_count = verified_count
+        existing.status = status
+        existing.confidence = confidence
+        if kind == "sim":
+            if not prior_refs and not prior_verified:
+                # The first evidenced observation replaces the unsupported hypothesis.
+                existing.body = ""
+            if raw_body:
+                existing.body = f"{existing.body.rstrip()}\n\n### [{today}]\n{raw_body}".strip()
+            seal_and_roll_sim(llm, store, existing, today, distill_head=not failed_sim)
+        elif refs and not prior_refs and not prior_verified:
+            existing.body = raw_body
+        elif raw_body:
             existing.body = _merge_body(llm, existing, raw_body)
+        store.write_node(existing)
+        report.updated += 1
 
-    store.write_node(existing)
-    report.updated += 1
+    for old in superseded:
+        old.status = "superseded"
+        old.valid_until = today
+        old.superseded_by = existing.id if existing else cand_id
+        old.updated_at = today
+        store.write_node(old)
+        store.archive_node(old.rel_path)
+        report.superseded += 1
+        report.archived += 1
 
 
 def optimize_memory(store: MemoryStore, today: str, *, stale_days: int = 60) -> int:
@@ -636,19 +876,26 @@ def run_dream(
         store.rebuild_index(last_dreamed=today)
 
     journal_paths = sorted(sessions_dir.glob("*.jsonl")) if sessions_dir.is_dir() else []
+    sources: list[tuple[str, SessionDelta | None]] = []
     for jpath in journal_paths:
         report.sessions_scanned += 1
         sid = jpath.stem
-        delta = collect_session_delta(sid, jpath, mem_dir / sid, sessions_state.get(sid))
+        sources.append((sid, collect_session_delta(sid, jpath, mem_dir / sid, sessions_state.get(sid))))
+    for run_key, run_dir in _discover_workflow_runs(workspace):
+        report.sessions_scanned += 1
+        sources.append((run_key, collect_workflow_run_delta(run_key, run_dir, sessions_state.get(run_key))))
+
+    for sid, delta in sources:
         if delta is None:
             continue
 
-        active_nodes = store.list_nodes(statuses={"active", "provisional"})
-        index_text = store.index_path.read_text(encoding="utf-8") if store.index_path.is_file() else ""
+        has_content = bool(delta.changed_topics or delta.tail_messages)
         try:
-            candidates = extract_candidates(llm, delta, index_text, active_nodes=active_nodes)
-            for cand in candidates:
-                apply_candidate(llm, store, cand, report, today, session_id=sid)
+            if has_content:
+                active_nodes = store.list_nodes(statuses={"active", "provisional"})
+                index_text = store.index_path.read_text(encoding="utf-8") if store.index_path.is_file() else ""
+                for cand in extract_candidates(llm, delta, index_text, active_nodes=active_nodes):
+                    apply_candidate(llm, store, cand, report, today)
             sessions_state[sid] = {
                 "last_msg_id": delta.next_msg_id,
                 "topic_hashes": delta.topic_hashes,
@@ -657,8 +904,9 @@ def run_dream(
                 "mem_dir_mtime_ns": delta.mem_dir_mtime_ns,
                 "last_dream_at": time.time() if now is None else now,
             }
-            report.sessions_processed += 1
-            store.rebuild_index(last_dreamed=today)
+            if has_content:
+                report.sessions_processed += 1
+                store.rebuild_index(last_dreamed=today)
         except Exception as exc:  # noqa: BLE001 - isolate per-session failures
             report.errors.append(f"{sid}: {exc}")
 

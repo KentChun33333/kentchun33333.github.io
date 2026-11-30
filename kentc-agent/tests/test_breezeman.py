@@ -7,7 +7,7 @@ from fastapi.testclient import TestClient
 from kentc_agent.adapters.llm import ModelInfo, Reply
 from kentc_agent.config import STATE_DIR, Settings
 from kentc_breezeman.app import create_app
-from kentc_breezeman.runtime import Runtime
+from kentc_breezeman.runtime import ChatBusy, Runtime
 
 
 class StreamingLLM:
@@ -345,3 +345,73 @@ def test_task_scheduler_applies_selected_skill(tmp_path):
             assert until(ws, "done")[-1]["answer"] == "done with skill"
         assert "DIGEST RULES" in systems[-1]
         assert c.get(f"/api/chats/{task['chat_key']}/context").json()["skill"] == "digest"
+
+
+def test_stale_schedule_completion_cannot_settle_a_replacement_claim(tmp_path, monkeypatch):
+    rt = Runtime(tmp_path, Settings(), StreamingLLM())
+    task = rt.create_task("Editable schedule")
+    tid = task["id"]
+    chat = rt.chat(task["chat_key"])
+    completions = []
+
+    def send(prompt, attachments, *, pre_compact_ratio, on_complete):
+        sched = rt._read_tasks()[0]["schedule"]
+        assert sched["last_status"] == "running"
+        assert sched["active_run_id"] and sched["scheduled_for"] == initial_due
+        completions.append(on_complete)
+
+    monkeypatch.setattr(chat, "send", send)
+    original = rt.update_task(tid, schedule={"enabled": True, "interval_min": 5, "prompt": "original"})
+    initial_due = original["schedule"]["next_run"]
+    assert rt.tick_schedules(now=initial_due) == [tid]
+    assert rt.tick_schedules(now=initial_due + 360) == []  # an outstanding claim cannot be dispatched again
+
+    replacement = rt.update_task(tid, schedule={"enabled": True, "interval_min": 10, "prompt": "replacement"})
+    initial_due = replacement["schedule"]["next_run"]
+    assert rt.tick_schedules(now=initial_due) == [tid]
+    replacement_claim = rt._read_tasks()[0]["schedule"]
+    completions[0]({"type": "paused", "status": "waiting_human", "run_dir": "/wrong"})
+    assert rt._read_tasks()[0]["schedule"] == replacement_claim
+
+    completions[1]({"type": "done"})
+    settled = rt._read_tasks()[0]["schedule"]
+    assert settled["last_status"] == "ok"
+    assert settled["active_run_id"] is None
+    assert settled["settled_run_id"] == replacement_claim["active_run_id"]
+    assert settled["next_run"] == initial_due + 600
+
+
+@pytest.mark.parametrize("failure", [ChatBusy, ValueError])
+def test_stale_schedule_dispatch_failure_cannot_change_replacement(tmp_path, monkeypatch, failure):
+    rt = Runtime(tmp_path, Settings(), StreamingLLM())
+    task = rt.create_task("Edited during dispatch")
+    tid = task["id"]
+    original = rt.update_task(tid, schedule={"enabled": True, "interval_min": 5, "prompt": "original"})
+    replacement = {}
+
+    def send(*args, **kwargs):
+        replacement.update(rt.update_task(tid, schedule={"enabled": True, "interval_min": 10, "prompt": "replacement"}))
+        raise failure("dispatch did not start")
+
+    monkeypatch.setattr(rt.chat(task["chat_key"]), "send", send)
+    assert rt.tick_schedules(now=original["schedule"]["next_run"]) == []
+    assert rt._read_tasks()[0]["schedule"] == replacement["schedule"]
+
+
+def test_chat_cache_miss_looks_up_task_workspace_without_holding_cache_lock(tmp_path, monkeypatch):
+    rt = Runtime(tmp_path, Settings(), StreamingLLM())
+    task = rt.create_task("Workspace lookup")
+    key = task["chat_key"]
+    rt.chat(key).session.append({"role": "user", "content": "persist this chat"})
+    rt.close()
+    workspace_for_chat = rt._workspace_for_chat
+
+    def lookup(looked_up_key):
+        assert rt._lock.acquire(blocking=False)
+        rt._lock.release()
+        return workspace_for_chat(looked_up_key)
+
+    monkeypatch.setattr(rt, "_workspace_for_chat", lookup)
+    chat = rt.chat(key)
+    assert chat.workspace == rt.task_workspace(task["id"])
+    assert rt.chat(key) is chat

@@ -1,0 +1,233 @@
+name: paper-research
+version: 2
+description: >
+  Contracted 5-state academic paper research Finite-State Workflow:
+  (1) search_papers -> rank, select top K, download verified PDFs into manifest.json;
+  (2) review_papers -> dissect core algorithms, components, code implementations, and generate interactive HTML explainers;
+  (3) explain_concepts -> audit HTML clarity and synthesize concept-guide.md;
+  (4) propose_decisions -> synthesize limitations and conflict decision points into limitations-and-decisions.md;
+  (5) exit_gate -> deterministic exit verification that all top K papers have valid PDFs, clear interactive HTML, and complete analyses.
+
+inputs:
+  papers_dir:
+    default: "papers"
+    description: "Folder where the top-ranked downloaded PDFs and manifest.json are stored"
+  output_dir:
+    default: "reports/papers"
+    description: "Folder for per-paper interactive HTML reviews, index.html, concept-guide.md, and limitations-and-decisions.md"
+  top_k:
+    default: 3
+    description: "Number of top ranked papers to download and review"
+
+runtime:
+  max_cycles: 16
+  max_retries_per_state: 3
+  no_progress_limit: 2
+  max_step_seconds: 300
+  fail_closed_on_unknown_event: true
+
+instructions: |
+  Research topic: {{ prompt }}
+  - Work strictly inside the workspace.
+  - Ground every technical claim, equation, and metric in the downloaded papers with section/page citations.
+  - Separate directly observed paper evidence from analytical inference; never fabricate URLs, citations, or benchmark numbers.
+  - Use bash (python3) for all ranking scores, counts, and verification checks.
+
+tools: [read, write, edit, bash]
+max_turns: 30
+entry: search_papers
+
+states:
+  search_papers:
+    macro_phase: PLAN
+    tools: [read, write, bash]
+    skills: [academic-paper-triage]
+    prompt: |
+      Topic: {{ prompt }}
+      Target folder: {{ inputs.papers_dir }}
+      Required top papers: {{ inputs.top_k }}
+
+      Search open academic sources on the internet for papers related to the topic, score and rank candidates,
+      select the top {{ inputs.top_k }} papers with downloadable PDFs, and download each PDF to:
+        `{{ inputs.papers_dir }}/<rank>-<slug>.pdf`
+
+      Contract — write `{{ inputs.papers_dir }}/manifest.json` (UTF-8 JSON):
+      ```json
+      {
+        "topic": "<topic>",
+        "top_k": {{ inputs.top_k }},
+        "papers": [
+          {
+            "rank": 1,
+            "slug": "short-kebab-slug",
+            "title": "Exact Paper Title",
+            "authors": ["Author A"],
+            "year": 2024,
+            "venue": "arXiv / Conference",
+            "url": "https://...",
+            "pdf_url": "https://...",
+            "local_pdf": "{{ inputs.papers_dir }}/1-short-kebab-slug.pdf",
+            "code_url": "https://github.com/... or empty string",
+            "score": 91.5,
+            "score_breakdown": {"relevance": 38, "impact": 22, "recency": 18, "implementation": 13.5},
+            "rationale": "Concise reason this paper made top {{ inputs.top_k }}."
+          }
+        ]
+      }
+      ```
+      Verify every `local_pdf` exists, is non-empty, and starts with `%PDF-` before replying.
+    format: json
+    schema:
+      status: "ready|insufficient_results"
+      topic: string
+      papers:
+        - rank: integer
+          slug: string
+          title: string
+          local_pdf: string
+          pdf_url: string
+          code_url: string
+          rationale: string
+    validators:
+      - name: manifest_exists
+        file_exists: "{{ inputs.papers_dir }}/manifest.json"
+      - name: top_k_pdfs_downloaded
+        command: >-
+          python3 -c "import json, pathlib, sys; m=json.loads(pathlib.Path('{{ inputs.papers_dir }}/manifest.json').read_text(encoding='utf-8')); ps=m.get('papers', []); k=int('{{ inputs.top_k }}'); sys.exit(f'expected >={k} papers, got {len(ps)}') if len(ps)<k else None; bad=[p.get('local_pdf') for p in ps[:k] if not (pathlib.Path(str(p.get('local_pdf',''))).is_file() and pathlib.Path(str(p.get('local_pdf',''))).read_bytes()[:5]==b'%PDF-')]; sys.exit(f'invalid pdfs: {bad}') if bad else None"
+    routes:
+      passed: review_papers
+      failed: search_papers
+
+  review_papers:
+    macro_phase: EXECUTE
+    tools: [read, write, edit, bash]
+    skills: [paper-technical-dissection, blog-interactive-2d-html]
+    max_turns: 45
+    prompt: |
+      Topic: {{ prompt }}
+      Manifest: {{ inputs.papers_dir }}/manifest.json
+      Output folder: {{ inputs.output_dir }}
+      {% if steps.explain_concepts is defined and steps.explain_concepts.data and steps.explain_concepts.data.revision_notes %}
+      Revision feedback from HTML audit (address every item):
+      {{ steps.explain_concepts.data.revision_notes | json }}
+      {% endif %}
+
+      Read `{{ inputs.papers_dir }}/manifest.json` and review each of the top {{ inputs.top_k }} downloaded PDFs using `read`
+      (use `pages` or `question` for targeted extraction when a PDF is long).
+
+      Deliverable contract under `{{ inputs.output_dir }}/`:
+      1. One self-contained, zero-external-network technical-blog HTML explainer per paper at:
+         `{{ inputs.output_dir }}/<rank>-<slug>.html`
+         Each page must use a clean editorial blog layout (comfortable reading column, light/dark toggle, no 3D/isometric animations) and include:
+         - an interactive flat 2D SVG diagram (clickable nodes with an inline detail inspector + step-through Back/Next and `←`/`→` highlight walkthrough) illustrating the core algorithm and component flow;
+         - dedicated readable blog sections/tabs for Core Algorithms, Related Components, and Code Implementations (with Copy buttons and section/page citations).
+      2. One blog-style index page at `{{ inputs.output_dir }}/index.html` linking all {{ inputs.top_k }} paper HTML files (`<rank>-<slug>.html`) with rank, title, one-line core idea, and links to `concept-guide.md` and `limitations-and-decisions.md`.
+
+      Verify script syntax and DOM element IDs on every HTML file before replying.
+    format: json
+    schema:
+      index_html: string
+      reviewed_papers:
+        - rank: integer
+          slug: string
+          title: string
+          html_path: string
+          core_algorithms: [string]
+          key_components: [string]
+          code_refs: [string]
+    validators:
+      - name: index_html_exists
+        file_exists: "{{ inputs.output_dir }}/index.html"
+      - name: all_paper_htmls_valid
+        command: >-
+          python3 -c "import json, pathlib, sys; m=json.loads(pathlib.Path('{{ inputs.papers_dir }}/manifest.json').read_text(encoding='utf-8')); ps=m.get('papers', []); k=int('{{ inputs.top_k }}'); out=pathlib.Path('{{ inputs.output_dir }}'); idx=(out/'index.html').read_text(encoding='utf-8'); files=[str(p['rank'])+'-'+str(p['slug'])+'.html' for p in ps[:k]]; bad=[f for f in files if not (out/f).is_file() or not all(t in (out/f).read_text(encoding='utf-8').lower() for t in ('<html','<svg','<script')) or f not in idx]; sys.exit(f'invalid_or_unlinked={bad}') if len(files)<k or bad else None"
+    routes:
+      passed: explain_concepts
+      failed: review_papers
+
+  explain_concepts:
+    macro_phase: EVALUATE
+    tools: [read, write, edit, bash]
+    skills: [technical-concept-synthesis]
+    prompt: |
+      Topic: {{ prompt }}
+      Manifest: {{ inputs.papers_dir }}/manifest.json
+      HTML folder: {{ inputs.output_dir }}
+
+      Inspect `{{ inputs.output_dir }}/index.html` and all {{ inputs.top_k }} generated paper HTML files
+      (re-read source PDFs only when a formula, number, or mechanism appears ambiguous).
+
+      Contract:
+      1. Audit each paper HTML for completeness (algorithms, components, code), clarity, source fidelity, and structural integrity.
+      2. Write the cross-paper conceptual synthesis to `{{ inputs.output_dir }}/concept-guide.md`.
+      3. Routing decision in your JSON reply:
+         - Set `html_quality` to `"needs_revision"` with concrete, file-specific `revision_notes` if any HTML needs fixes (this routes back to `review_papers`).
+         - Otherwise set `html_quality` to `"clear"` with empty `revision_notes`.
+    format: json
+    schema:
+      html_quality: "clear|needs_revision"
+      revision_notes: [string]
+      concept_guide_path: string
+      papers_covered: integer
+      summary: string
+    validators:
+      - name: concept_guide_exists
+        file_exists: "{{ inputs.output_dir }}/concept-guide.md"
+    route_on: "step_data.html_quality"
+    routes:
+      clear: propose_decisions
+      needs_revision: review_papers
+      failed: explain_concepts
+
+  propose_decisions:
+    macro_phase: EVALUATE
+    tools: [read, write, bash]
+    skills: [decision-tradeoff-analysis]
+    prompt: |
+      Topic: {{ prompt }}
+      Manifest: {{ inputs.papers_dir }}/manifest.json
+      Concept guide: {{ inputs.output_dir }}/concept-guide.md
+      HTML folder: {{ inputs.output_dir }}
+
+      Read `{{ inputs.output_dir }}/concept-guide.md`, `{{ inputs.papers_dir }}/manifest.json`, and all {{ inputs.top_k }} paper HTML reviews.
+
+      Contract:
+      1. Write `{{ inputs.output_dir }}/limitations-and-decisions.md` covering per-paper limitations, cross-paper blind spots,
+         and at least 2 concrete Conflict & Decision Points (each with conflict, options, recommended default, flip conditions, and verification experiment).
+      2. Routing decision in your JSON reply:
+         - Set `verdict` to `"ready_for_exit"` when the analysis is complete and well-grounded.
+         - Set `verdict` to `"needs_more_review"` if critical technical details are missing from the paper HTML reviews.
+    format: json
+    schema:
+      decision_brief_path: string
+      limitations_count: integer
+      decision_points_count: integer
+      verdict: "ready_for_exit|needs_more_review"
+      summary: string
+    validators:
+      - name: decisions_brief_exists
+        file_exists: "{{ inputs.output_dir }}/limitations-and-decisions.md"
+      - name: minimum_depth
+        expr: "step_data.limitations_count >= 3 and step_data.decision_points_count >= 2"
+    route_on: "step_data.verdict"
+    routes:
+      ready_for_exit: exit_gate
+      needs_more_review: review_papers
+      failed: propose_decisions
+
+  exit_gate:
+    macro_phase: EXIT
+    gate: true
+    validators:
+      - name: all_pdfs_and_htmls_verified
+        command: >-
+          python3 -c "import json, pathlib, sys; m=json.loads(pathlib.Path('{{ inputs.papers_dir }}/manifest.json').read_text(encoding='utf-8')); ps=m.get('papers', []); k=int('{{ inputs.top_k }}'); out=pathlib.Path('{{ inputs.output_dir }}'); idx=(out/'index.html').read_text(encoding='utf-8'); sys.exit(f'expected >={k} papers') if len(ps)<k else None; bad_pdf=[p.get('local_pdf') for p in ps[:k] if not (pathlib.Path(str(p.get('local_pdf',''))).is_file() and pathlib.Path(str(p.get('local_pdf',''))).read_bytes()[:5]==b'%PDF-')]; files=[str(p['rank'])+'-'+str(p['slug'])+'.html' for p in ps[:k]]; bad_html=[f for f in files if not (out/f).is_file() or not all(t in (out/f).read_text(encoding='utf-8').lower() for t in ('<html','<svg','<script')) or f not in idx]; sys.exit(f'bad_pdf={bad_pdf} bad_html={bad_html}') if (bad_pdf or bad_html) else None"
+      - name: concept_guide_exists
+        file_exists: "{{ inputs.output_dir }}/concept-guide.md"
+      - name: decisions_brief_exists
+        file_exists: "{{ inputs.output_dir }}/limitations-and-decisions.md"
+      - name: html_clarity_approved
+        expr: "steps.explain_concepts is defined and steps.explain_concepts.data and steps.explain_concepts.data.html_quality == 'clear'"
+    routes:
+      passed: DONE
+      failed: review_papers

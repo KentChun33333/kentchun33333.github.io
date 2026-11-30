@@ -462,13 +462,16 @@ class Runner:
     """Deterministic PromptLoop FSM controller running one fresh Agent per prompt state."""
 
     def __init__(self, wf: Workflow, ctx: ToolContext, inputs: dict[str, Any], run_dir: Path, *,
-                 prompt: str = "", ask_user: AskUser | None = None, answers: dict[str, str] | None = None) -> None:
+                 prompt: str = "", requirements: list[str] | tuple[str, ...] | None = None,
+                 ask_user: AskUser | None = None, answers: dict[str, str] | None = None) -> None:
         self.wf, self.ctx, self.inputs, self.dir = wf, ctx, inputs, run_dir
         self.ask_user, self.answers = ask_user, answers or {}
+        clean_reqs = [r.strip() for r in (requirements or ()) if isinstance(r, str) and r.strip()]
         self.state: dict[str, Any] = {
             "workflow": str(wf.path),
             "name": wf.name,
             "prompt": prompt,
+            "requirements": clean_reqs,
             "inputs": inputs,
             "status": "running",
             "current_state": wf.entry,
@@ -478,6 +481,7 @@ class Runner:
             "total_tokens": 0,
             "in_flight": None,
             "state_failures": {},
+            "last_failure": None,
             "last_failure_sig": None,
             "no_progress_count": 0,
             "handoff_notes": [],
@@ -492,6 +496,11 @@ class Runner:
             self.state["inputs"] = inputs
             if prompt:
                 self.state["prompt"] = prompt
+            if requirements is not None:
+                self.state["requirements"] = clean_reqs
+        self.requirements: list[str] = [
+            r.strip() for r in (self.state.get("requirements") or []) if isinstance(r, str) and r.strip()
+        ]
         self.env = _Env(undefined=StrictUndefined, keep_trailing_newline=True)
         self.env.globals.update(glob=self._glob, read_file=self._read_file, documents=self._documents)
         self.env.filters.update(fromjson=json.loads, json=_pretty_json, slug=_slug)
@@ -504,7 +513,7 @@ class Runner:
         ws_skills = self.ctx.workspace / "skills"
         if ws_skills.is_dir():
             return ws_skills
-        return Path(__file__).resolve().parents[2] / "skills"
+        return _BUNDLED_ROOT / "skills"
 
     def close(self) -> None:
         if self.agent is not None:
@@ -565,6 +574,7 @@ class Runner:
             "trace": self.state["trace"],
             "workspace": str(self.ctx.workspace),
             "cycles": self.state["cycles"],
+            "last_failure": self.state.get("last_failure"),
             **extra,
         }
 
@@ -791,6 +801,12 @@ class Runner:
                 if not val_ok:
                     fails = self.state.setdefault("state_failures", {})
                     fails[cur_id] = int(fails.get(cur_id) or 0) + 1
+                    self.state["last_failure"] = {
+                        "state": cur_id,
+                        "execution_id": exec_id,
+                        "attempt": fails[cur_id],
+                        "evidence": evidence,
+                    }
                     sig = self._failure_signature(cur_id, evidence)
                     if sig == self.state.get("last_failure_sig"):
                         self.state["no_progress_count"] = int(self.state.get("no_progress_count") or 0) + 1
@@ -812,6 +828,7 @@ class Runner:
                         break
                 else:
                     self.state.setdefault("state_failures", {})[cur_id] = 0
+                    self.state["last_failure"] = None
                     self.state["last_failure_sig"] = None
                     self.state["no_progress_count"] = 0
 
@@ -895,10 +912,13 @@ class Runner:
         budget = _first(spec.get("max_turns"), wf.max_turns, self.ctx.settings.max_turns)
         effort = spec.get("effort", wf.effort)
         sess_path = self.dir / "sessions" / f"{exec_id}-{step.id}.jsonl"
+        sess = Session(sess_path)
+        for req in self.requirements:
+            sess.set_requirement(req, active=True)
         agent = Agent(
             self.ctx,
             tools=tools,
-            session=Session(sess_path),
+            session=sess,
             instructions=instructions,
             name=step.id,
             effort=effort,
@@ -922,7 +942,14 @@ class Runner:
             f"\nYour final reply is saved to {self.render(spec['output'])} for later steps; you do not write it yourself."
             if spec.get("output") else ""
         )
-        handoff_notes = self.state.get("handoff_notes") or []
+        handoff_notes = list(self.state.get("handoff_notes") or [])
+        last_failure = self.state.get("last_failure")
+        if isinstance(last_failure, dict):
+            failed_checks = [e for e in (last_failure.get("evidence") or []) if not e.get("passed")]
+            handoff_notes.append(
+                f"[Previous validation failure · state={last_failure.get('state')} · attempt={last_failure.get('attempt')}]\n"
+                f"Address these failed objective validator checks:\n{_pretty_json(failed_checks or last_failure.get('evidence'))}"
+            )
         handoff_block = ("\n\n".join(handoff_notes) + "\n\n") if handoff_notes else ""
         message = (
             f"## State: {step.id} ({exec_id})\nTools for this state: {allowed}.{saved}\n\n"
@@ -1101,20 +1128,31 @@ def _slug(value: Any) -> str:
     return re.sub(r"[^A-Za-z0-9]+", "-", str(value)).strip("-").lower()[:60] or "item"
 
 
-BUNDLED = Path(__file__).resolve().parents[2] / "config" / "cli" / "workflows"
+_BUNDLED_ROOT = Path(__file__).resolve().parent / "assets"
+if not _BUNDLED_ROOT.is_dir():
+    _BUNDLED_ROOT = Path(__file__).resolve().parents[2]  # source checkout
+BUNDLED = _BUNDLED_ROOT / "config" / "cli" / "workflows"
 
 
-def workflow_dirs(workspace: Path) -> list[Path]:
-    return [workspace / STATE_DIR / "workflows", workspace / "workflows", BUNDLED]
+def workflow_dirs(workspace: Path, *, extra_dirs: list[Path] | tuple[Path, ...] = ()) -> list[Path]:
+    raw = [workspace / STATE_DIR / "workflows", workspace / "workflows", *extra_dirs, BUNDLED]
+    out: list[Path] = []
+    seen: set[Path] = set()
+    for d in raw:
+        key = d.resolve()
+        if key not in seen:
+            seen.add(key)
+            out.append(d)
+    return out
 
 
-def find_workflow(workspace: Path, name: str) -> Path:
+def find_workflow(workspace: Path, name: str, *, extra_dirs: list[Path] | tuple[Path, ...] = ()) -> Path:
     p = Path(name).expanduser()
     if not p.is_absolute():
         p = workspace / p if (workspace / p).is_file() else p
     if p.is_file():
         return p.resolve()
-    for d in workflow_dirs(workspace):
+    for d in workflow_dirs(workspace, extra_dirs=extra_dirs):
         for ext in (".yaml", ".yml"):
             if (d / f"{name}{ext}").is_file():
                 return (d / f"{name}{ext}").resolve()

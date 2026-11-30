@@ -445,17 +445,13 @@ states:
       : "What should the agent do on each scheduled run in this task's workspace?";
   }
 
-  function renderScheduleWorkflowInputs(wfName, savedInputs = {}) {
-    const wf = (S.workflows || []).find(w => w.name === wfName);
+  function renderScheduleWorkflowInputs(ref, savedInputs = {}) {
+    const wf = (S.workflows || []).find(w => w.resolved_path === ref || w.name === ref);
     const statesEl = $('#schedWorkflowStates');
     const box = $('#schedWorkflowInputs');
-    if (!wf) {
-      statesEl.textContent = wfName ? `Custom path: ${wfName}` : 'Pick a Finite-State Workflow YAML';
-      box.innerHTML = '';
-      return;
-    }
-    statesEl.textContent = `${wf.states.join(' → ')} (${wf.source})`;
-    const entries = Object.entries(wf.inputs || {});
+    statesEl.textContent = wf ? `${wf.states.join(' → ')} (${wf.source})`
+      : ref ? `Custom path: ${ref}` : 'Pick a Finite-State Workflow YAML';
+    const entries = Object.entries(wf?.inputs || (ref ? Object.fromEntries(Object.keys(savedInputs).map(k => [k, {}])) : {}));
     if (!entries.length) {
       box.innerHTML = '';
       return;
@@ -498,8 +494,8 @@ states:
     const wantedWf = task.schedule?.workflow || '';
     const wfs = S.workflows || [];
     wfSel.innerHTML = '<option value="">(select Finite-State Workflow)</option>' +
-      wfs.map(w => `<option value="${esc(w.name)}">${esc(w.name)} (${w.states.length} states · ${w.source})</option>`).join('');
-    if (wantedWf && !wfs.some(w => w.name === wantedWf)) {
+      wfs.map(w => `<option value="${esc(w.name === wantedWf ? w.name : w.resolved_path)}">${esc(w.name)} (${w.states.length} states · ${w.source})</option>`).join('');
+    if (wantedWf && !wfs.some(w => w.name === wantedWf || w.resolved_path === wantedWf)) {
       wfSel.insertAdjacentHTML('beforeend', `<option value="${esc(wantedWf)}">${esc(wantedWf)}</option>`);
     }
     wfSel.value = wantedWf;
@@ -516,12 +512,12 @@ states:
     if (task.schedule?.last_status) parts.push(`status: ${task.schedule.last_status}`);
     if (task.schedule?.last_run) parts.push(`last: ${clock(task.schedule.last_run)}`);
     if (task.schedule?.enabled && task.schedule?.next_run) parts.push(`next: ${clock(task.schedule.next_run)}`);
+    if (task.schedule?.resumable_run_id) parts.push(`resume: ${task.schedule.resumable_run_id}`);
     if (task.schedule?.consecutive_errors) parts.push(`errors: ${task.schedule.consecutive_errors}`);
     if (task.schedule?.last_error) parts.push(`err: ${task.schedule.last_error}`);
     $('#schedMeta').textContent = parts.join(' · ') || 'Not scheduled yet';
 
-    const canResume = task.schedule?.last_status === 'waiting_human' || task.schedule?.last_status === 'paused';
-    $('#schedResumeBox').hidden = !canResume;
+    $('#schedResumeBox').hidden = !task.schedule?.resumable_run_id;
   }
 
   const inPromptLoopMode = () => !$('#promptloopStage').hidden;
@@ -809,25 +805,28 @@ states:
         body: JSON.stringify({ workflow, inputs, prompt }),
       });
       showTab('live');
-      toast(`Started workflow “${workflow}”`);
+      const name = (S.workflows || []).find(w => w.resolved_path === workflow || w.name === workflow)?.name;
+      toast(`Started workflow “${name || workflow}”`);
     } catch (err) { toast(err.message, true); }
   };
 
   $('#schedResumeBtn').onclick = async () => {
-    if (!S.activeTaskId) return;
+    const task = S.tasks.find(t => t.id === S.activeTaskId);
+    const resume = task?.schedule?.resumable_run_id;
+    if (!resume) return;
     const answers = {};
     ($('#schedResumeAnswers').value || '').split('\n').forEach(line => {
       const idx = line.indexOf('=');
       if (idx > 0) answers[line.slice(0, idx).trim()] = line.slice(idx + 1).trim();
     });
     try {
-      await api(`/api/tasks/${encodeURIComponent(S.activeTaskId)}/workflow/run`, {
+      await api(`/api/tasks/${encodeURIComponent(task.id)}/workflow/run`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ resume: 'latest', answers }),
+        body: JSON.stringify({ resume, answers }),
       });
       $('#schedResumeAnswers').value = '';
       showTab('live');
-      toast('Resumed paused workflow');
+      toast('Resumed workflow');
     } catch (err) { toast(err.message, true); }
   };
 
@@ -1278,6 +1277,13 @@ states:
         setState(b, ev.stopped === 'max_turns' ? `stopped at the model-call limit${elapsed()}` : `done${elapsed()}`, ev.stopped === 'max_turns');
         S.block = null;
         break;
+      case 'paused':
+        if (b.raf) cancelAnimationFrame(b.raf);
+        b.text = ev.answer || b.text;
+        if (b.text) renderAnswer(b, true);
+        setState(b, ev.status === 'waiting_human' ? 'waiting for human input' : 'workflow paused');
+        S.block = null;
+        break;
       case 'compacted':
         b.el.remove();
         addDivider(ev.compacted ? 'HISTORY COMPACTED INTO TOPIC NOTES' : 'NOTHING TO COMPACT');
@@ -1417,6 +1423,10 @@ states:
         break;
       case 'done':
         feedCard('done', ev, `✓ DONE${ev.stopped ? ` · ${esc(ev.stopped)}` : ''} · context ${fmtTok(ev.tokens)}`);
+        break;
+      case 'paused':
+        feedCard('status', ev, ev.status === 'waiting_human' ? 'WAITING FOR HUMAN INPUT' : 'WORKFLOW PAUSED',
+          ev.waiting?.message ? `<pre>${esc(ev.waiting.message)}</pre>` : '');
         break;
       case 'compacted':
         feedCard('done', ev, ev.compacted ? '✓ COMPACTED' : 'nothing to compact');
@@ -1659,7 +1669,7 @@ states:
     feedEvent(ev);
     chatEvent(ev);
     if (ev.type === 'run_start') { setBusy(ev.run); refreshTasks(); }
-    if (['done', 'aborted', 'compacted'].includes(ev.type) || (ev.type === 'error' && ev.run)) {
+    if (['done', 'paused', 'aborted', 'compacted'].includes(ev.type) || (ev.type === 'error' && ev.run)) {
       setBusy(null);
       if (ev.tokens != null) { S.tokens = ev.tokens; meter(); }
       contextChanged();

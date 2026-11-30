@@ -11,9 +11,11 @@
 from __future__ import annotations
 
 import argparse
+import getpass
 import json
 import sys
 import time
+import warnings
 from pathlib import Path
 from typing import Any
 
@@ -56,6 +58,7 @@ def parser() -> argparse.ArgumentParser:
     g = ap.add_argument_group("model")
     g.add_argument("--provider", choices=["openai", "qwen38", "openrouter", "chatgpt"],
                    help="LLM transport (default: openai)")
+    g.add_argument("--prompt-api-key", action="store_true", help="prompt for the LLM API key without echoing it")
     g.add_argument("--qwen-backend", choices=["coordinator", "litellm"],
                    help="preferred Qwen backend (default: coordinator; automatic fallback before streamed output)")
     g.add_argument("--qwen-context-window", type=int, help="verified context limit safe for both Qwen backends")
@@ -121,6 +124,20 @@ def workspace(args: argparse.Namespace) -> Path:
     return ws
 
 
+def _read_api_key() -> str:
+    try:
+        with warnings.catch_warnings():
+            warnings.simplefilter("error", getpass.GetPassWarning)
+            key = getpass.getpass("LLM API key: ").strip()
+    except (EOFError, getpass.GetPassWarning):
+        raise ValueError("--prompt-api-key requires a terminal with echo control") from None
+    except KeyboardInterrupt:
+        raise Aborted from None
+    if not key:
+        raise ValueError("LLM API key cannot be empty")
+    return key
+
+
 def make_context(args: argparse.Namespace, ui: Events) -> ToolContext:
     ws = workspace(args)
     if args.provider == "chatgpt" and getattr(args, "prompt_api_key", False):
@@ -130,6 +147,7 @@ def make_context(args: argparse.Namespace, ui: Events) -> ToolContext:
                                   "qwen_context_window": args.qwen_context_window, "qwen_vision": args.qwen_vision,
                                   "verify_tls": args.verify_tls, "trust_env": args.trust_env,
                                   "reasoning_effort": args.effort,
+                                  "api_key": _read_api_key() if args.prompt_api_key else None,
                                   "tokens_per_minute": args.tokens_per_minute,
                                   "rate_limit_max_wait": args.rate_limit_max_wait,
                                   "max_turns": args.max_turns, "show_reasoning": False if args.quiet else None,

@@ -32,6 +32,7 @@ from kentc_agent.context.compaction import CompactionError
 from kentc_agent.ports import LLM
 from kentc_agent.fsm_workflow import (
     NeedsAnswer,
+    TERMINAL_STATES,
     Runner as WorkflowRunner,
     WorkflowError,
     find_workflow,
@@ -58,6 +59,34 @@ SKILL_SECTION = re.compile(r"## Skill: ([a-z0-9]+(?:-[a-z0-9]+)*)\n")
 TASK_STATUSES = ("open", "active", "done")
 SCHEDULE_MAX_CONSECUTIVE_ERRORS = 5
 SCHEDULE_MAX_BACKOFF_SEC = 3600.0
+
+
+def _workflow_run_dir(workspace: Path, run_id: str) -> Path:
+    if not run_id or run_id in (".", "..", "latest") or Path(run_id).name != run_id or "\\" in run_id:
+        raise ValueError("invalid workflow run ID")
+    run_dir = workspace.resolve() / STATE_DIR / "runs" / run_id
+    if run_dir.resolve() != run_dir:
+        raise ValueError("workflow run directory must not be a symlink")
+    return run_dir
+
+
+def _checkpoint_status(state: dict[str, Any]) -> str | None:
+    status, current, in_flight = state.get("status"), state.get("current_state"), state.get("in_flight")
+    if not isinstance(current, str) or not current:
+        return None
+    if in_flight is not None and (
+        not isinstance(in_flight, dict) or in_flight.get("state") != current
+    ):
+        return None
+    if in_flight is None:
+        if status in TERMINAL_STATES:
+            return status
+        if status == "running" and current in TERMINAL_STATES:  # old two-write terminal transition
+            return current
+        waiting = state.get("waiting")
+        if status == "waiting" and isinstance(waiting, dict) and waiting.get("step") == current:
+            return status
+    return "running" if status == "running" and current not in TERMINAL_STATES else None
 
 
 def _slugify(text: str) -> str:
@@ -303,20 +332,26 @@ class Chat:
 
     def run_workflow(
         self,
-        workflow: str | None = None,
+        workflow: str | Path | None = None,
         inputs: dict[str, Any] | None = None,
         *,
         prompt: str = "",
         answers: dict[str, str] | None = None,
-        resume: str | None = None,
+        run_dir: Path | None = None,
+        checkpoint: dict[str, Any] | None = None,
         on_complete: Callable[[dict[str, Any]], None] | None = None,
     ) -> None:
-        """Run or resume a PromptLoop FSM workflow inside this chat's workspace on the worker thread."""
-        if not workflow and not resume:
+        """Run or resume a PromptLoop FSM workflow on the chat's worker thread."""
+        if not workflow and checkpoint is None:
             raise ValueError("workflow or resume is required")
+        if run_dir is None:
+            run_dir = _workflow_run_dir(self.workspace, uuid.uuid4().hex)
         self._spawn(
             "workflow",
-            lambda: self._run_workflow(workflow, inputs or {}, prompt=prompt.strip(), answers=answers or {}, resume=resume),
+            lambda: self._run_workflow(
+                workflow, inputs or {}, prompt=prompt.strip(), answers=answers or {},
+                run_dir=run_dir, checkpoint=checkpoint,
+            ),
             on_complete=on_complete,
         )
 
@@ -346,12 +381,17 @@ class Chat:
                 raise ChatBusy(f"this chat is already running a {self.busy}")
             self.busy = kind
             self.stop_requested.clear()
-        threading.Thread(
-            target=self._worker,
-            args=(kind, work, on_complete),
-            name=f"breezeman-{self.key}",
-            daemon=True,
-        ).start()
+        try:
+            threading.Thread(
+                target=self._worker,
+                args=(kind, work, on_complete),
+                name=f"breezeman-{self.key}",
+                daemon=True,
+            ).start()
+        except RuntimeError:
+            with self._lock:
+                self.busy = None
+            raise
 
     def _worker(
         self,
@@ -367,13 +407,13 @@ class Chat:
             outcome = {"type": "error", "message": str(e)}
         except Exception as e:  # noqa: BLE001 - any run failure must reach the browser, not end the thread silently
             outcome = {"type": "error", "message": f"{type(e).__name__}: {e}"}
-        with self._lock:
-            self.busy = None
         if on_complete is not None:
             try:
                 on_complete(outcome)
             except Exception:  # noqa: BLE001 - callback errors must not suppress UI notifications
                 logger.exception("worker completion callback failed for chat %s", self.key)
+        with self._lock:
+            self.busy = None
         self.publish({**outcome, "run": kind, "tokens": self.agent.context_tokens(), "window": self.window})
 
     def _chat(self, text: str, attachments: list[str], *, pre_compact_ratio: float | None = None) -> dict[str, Any]:
@@ -401,30 +441,27 @@ class Chat:
 
     def _run_workflow(
         self,
-        workflow: str | None,
+        workflow: str | Path | None,
         inputs: dict[str, Any],
         *,
         prompt: str = "",
         answers: dict[str, str],
-        resume: str | None,
+        run_dir: Path,
+        checkpoint: dict[str, Any] | None,
     ) -> dict[str, Any]:
-        runs_dir = self.workspace / STATE_DIR / "runs"
-        if resume:
-            if resume == "latest":
-                candidates = [p for p in runs_dir.iterdir() if p.is_dir() and (p / "state.json").is_file()] if runs_dir.is_dir() else []
-                if not candidates:
-                    raise WorkflowError("no workflow runs to resume in this task workspace")
-                run_dir = max(candidates, key=lambda p: p.stat().st_mtime)
-            else:
-                run_dir = inside(self.workspace, resume)
-            saved = json.loads((run_dir / "state.json").read_text(encoding="utf-8"))
-            wf = load_workflow(Path(saved["workflow"]))
-            resolved_inputs = {**saved.get("inputs", {}), **{k: str(v) for k, v in inputs.items()}}
+        if checkpoint is not None:
+            wf = load_workflow(Path(checkpoint["workflow"]))
+            if checkpoint["current_state"] not in wf.states:
+                raise WorkflowError("workflow no longer contains the checkpoint's current state")
+            resolved_inputs = {**checkpoint["inputs"], **{k: str(v) for k, v in inputs.items()}}
+            prompt = prompt or str(checkpoint.get("prompt") or "")
         else:
             assert workflow is not None
-            wf = load_workflow(find_workflow(self.workspace, workflow))
+            path = workflow if isinstance(workflow, Path) else find_workflow(
+                self.workspace, workflow, extra_dirs=self.runtime._workflow_extra_dirs(self.workspace),
+            )
+            wf = load_workflow(path)
             resolved_inputs = resolve_workflow_inputs(wf, {k: str(v) for k, v in inputs.items()})
-            run_dir = runs_dir / f"{time.strftime('%Y%m%d-%H%M%S')}-{wf.name}-{uuid.uuid4().hex[:4]}"
 
         # Inject optional task prompt into instructions only when the workflow does not already template {{ prompt }}
         uses_prompt_var = "prompt" in wf.instructions and "{{ prompt" in wf.instructions
@@ -438,23 +475,32 @@ class Chat:
         if hint not in wf.instructions:
             wf.instructions = f"{wf.instructions.rstrip()}\n\n{hint}" if wf.instructions else hint
 
-        label = f"/workflow {wf.name}" + (f" --resume {resume}" if resume else "")
+        label = f"/workflow {wf.name}" + (f" --resume {run_dir.name}" if checkpoint is not None else "")
         self.publish({"type": "run_start", "run": "workflow", "text": label, "attachments": []})
 
-        runner = WorkflowRunner(wf, self.ctx, resolved_inputs, run_dir, prompt=prompt, answers=answers)
+        runner = WorkflowRunner(
+            wf,
+            self.ctx,
+            resolved_inputs,
+            run_dir,
+            prompt=prompt,
+            requirements=list(self.session.requirements),
+            answers=answers,
+        )
         try:
             state = runner.run()
         except NeedsAnswer as exc:
             summary = (
                 f"[FSM Workflow · {wf.name}] status=waiting_human step={exc.gate['step']} "
-                f"run_dir={run_dir.relative_to(self.workspace).as_posix() if run_dir.is_relative_to(self.workspace) else run_dir}"
+                f"run_dir={run_dir.relative_to(self.workspace).as_posix()}"
             )
             self.session.append({"role": "assistant", "content": summary})
-            return {"type": "paused", "status": "waiting_human", "waiting": exc.gate, "run_dir": str(run_dir)}
+            return {"type": "paused", "status": "waiting_human", "waiting": exc.gate, "answer": summary,
+                    "run_dir": str(run_dir)}
         finally:
             runner.close()
 
-        rel_run = run_dir.relative_to(self.workspace).as_posix() if run_dir.is_relative_to(self.workspace) else str(run_dir)
+        rel_run = run_dir.relative_to(self.workspace).as_posix()
         status = str(state.get("status") or "DONE")
         cycles = int(state.get("cycles") or 0)
         summary = (
@@ -465,7 +511,7 @@ class Chat:
         if status == "DONE":
             return {"type": "done", "status": status, "answer": summary, "cycles": cycles, "run_dir": str(run_dir)}
         if status == "PAUSE":
-            return {"type": "paused", "status": "paused", "cycles": cycles, "run_dir": str(run_dir)}
+            return {"type": "paused", "status": "paused", "answer": summary, "cycles": cycles, "run_dir": str(run_dir)}
         return {"type": "error", "message": f"workflow {wf.name} ended with status {status}", "run_dir": str(run_dir)}
 
     # ------------------------------------------------------------------ views
@@ -536,15 +582,48 @@ class Runtime:
         self._recover_interrupted_tasks()
 
     def _recover_interrupted_tasks(self) -> None:
-        """Mark tasks left in `running` from a previous process as `interrupted`."""
+        """Settle durable workflow checkpoints; never replay uncertain occurrences on startup."""
         with self._tasks_lock:
             tasks = self._read_tasks()
             changed = False
-            for t in tasks:
-                sched = t.get("schedule")
-                if isinstance(sched, dict) and sched.get("last_status") == "running":
-                    sched["last_status"] = "interrupted"
-                    changed = True
+            for task in tasks:
+                sched = task.get("schedule")
+                if not isinstance(sched, dict):
+                    continue
+                if sched.get("last_status") == "waiting_human" and "resumable_run_id" not in sched:
+                    # Older versions recorded the exact directory but used an unrelated settlement token.
+                    last_dir = sched.get("last_run_dir")
+                    if isinstance(last_dir, str):
+                        legacy_id = Path(last_dir).name
+                        try:
+                            _, checkpoint = self._workflow_checkpoint(task, sched, legacy_id, legacy=True)
+                            if _checkpoint_status(checkpoint) == "waiting":
+                                sched.update(workflow=checkpoint["workflow"], active_run_id=None,
+                                             settled_run_id=legacy_id, resumable_run_id=legacy_id,
+                                             enabled=False, next_run=None)
+                                changed = True
+                        except ValueError:
+                            pass  # No exact valid legacy checkpoint; never fall back to scanning for a run.
+                if sched.get("last_status") != "running":
+                    continue
+                run_id = sched.get("active_run_id")
+                checkpoint_status = None
+                if isinstance(run_id, str):
+                    try:
+                        _, checkpoint = self._workflow_checkpoint(task, sched, run_id)
+                        checkpoint_status = _checkpoint_status(checkpoint)
+                    except ValueError:
+                        pass  # Missing, foreign, or invalid state is not evidence of a completed run.
+                if checkpoint_status == "DONE":
+                    outcome = {"type": "done"}
+                elif checkpoint_status in ("waiting", "PAUSE"):
+                    outcome = {"type": "paused", "status": "waiting_human" if checkpoint_status == "waiting" else "paused"}
+                elif checkpoint_status == "ESCALATE":
+                    outcome = {"type": "error", "message": "workflow ended with status ESCALATE"}
+                else:
+                    outcome = {"type": "interrupted", "resumable_run_id": run_id if checkpoint_status == "running" else None}
+                self._settle_schedule(task, sched, outcome, time.time(), 60.0, SCHEDULE_MAX_CONSECUTIVE_ERRORS)
+                changed = True
             if changed:
                 self._write_tasks(tasks)
 
@@ -563,12 +642,14 @@ class Runtime:
         with self._lock:
             if key in self._chats:
                 return self._chats[key]
-            path = self.sessions_dir / f"{key}.jsonl"
-            if not path.is_file():
-                raise KeyError(key)
-            ws = self._workspace_for_chat(key)
-            chat = self._chats[key] = Chat(self, key, Session.load(path), workspace=ws)
-            return chat
+        path = self.sessions_dir / f"{key}.jsonl"
+        if not path.is_file():
+            raise KeyError(key)
+        ws = self._workspace_for_chat(key)
+        with self._lock:
+            if key not in self._chats:
+                self._chats[key] = Chat(self, key, Session.load(path), workspace=ws)
+            return self._chats[key]
 
     def _workspace_for_chat(self, key: str) -> Path | None:
         with self._tasks_lock:
@@ -589,6 +670,30 @@ class Runtime:
         if task is None:
             raise KeyError(task_id)
         return inside(self.workspace, task["folder"])
+
+    def _workflow_checkpoint(
+        self, task: dict[str, Any], sched: dict[str, Any], run_id: str, *, legacy: bool = False,
+    ) -> tuple[Path, dict[str, Any]]:
+        """Read only the exact checkpoint recorded for this task."""
+        try:
+            workspace = inside(self.workspace, task["folder"])
+            run_dir = _workflow_run_dir(workspace, run_id)
+            state_path = run_dir / "state.json"
+            if sched.get("last_run_dir") != str(run_dir) or state_path.resolve() != state_path:
+                raise ValueError("checkpoint is not owned by this task")
+            if not state_path.is_file():
+                raise ValueError("checkpoint does not exist")
+            state = json.loads(state_path.read_text(encoding="utf-8"))
+        except (KeyError, OSError, RuntimeError, TypeError, ValueError) as exc:
+            raise ValueError(f"cannot read workflow checkpoint: {exc}") from None
+        if (
+            not isinstance(state, dict) or not isinstance(state.get("workflow"), str)
+            or not Path(state["workflow"]).is_absolute() or not sched.get("workflow")
+            or (not legacy and state["workflow"] != sched["workflow"])
+            or not isinstance(state.get("inputs"), dict) or not isinstance(state.get("steps"), dict)
+        ):
+            raise ValueError("invalid workflow checkpoint for this task")
+        return run_dir, state
 
     def list_chats(self) -> list[dict[str, Any]]:
         """Saved sessions with at least one message, plus open chats; newest first."""
@@ -720,9 +825,11 @@ class Runtime:
         if workflow:
             try:
                 ws = task_workspace or self.workspace
-                wf_obj = load_workflow(find_workflow(ws, workflow))
+                path = find_workflow(ws, workflow, extra_dirs=self._workflow_extra_dirs(ws))
+                wf_obj = load_workflow(path)
                 resolve_workflow_inputs(wf_obj, {k: str(v) for k, v in wf_inputs.items()})
-            except WorkflowError as exc:
+                workflow = str(path)
+            except (OSError, WorkflowError) as exc:
                 raise ValueError(f"invalid schedule workflow: {exc}") from None
         if enabled and not prompt and not workflow:
             raise ValueError("schedule prompt or workflow is required when enabled")
@@ -751,6 +858,10 @@ class Runtime:
             "last_status": None,
             "last_error": None,
             "last_run_dir": None,
+            "active_run_id": None,
+            "scheduled_for": None,
+            "settled_run_id": None,
+            "resumable_run_id": None,
         }
 
     def update_task(self, task_id: str, *, name: str | None = None, status: str | None = None,
@@ -816,8 +927,43 @@ class Runtime:
                 target["status"] = "open"
         else:
             backoff = min(SCHEDULE_MAX_BACKOFF_SEC, retry_sec * (2 ** (errs - 1)))
-            tsched["next_run"] = now + backoff
+            tsched["next_run"] = now + backoff if tsched.get("enabled") else None
             tsched["last_status"] = "error"
+
+    def _settle_schedule(
+        self, target: dict[str, Any], sched: dict[str, Any], outcome: dict[str, Any],
+        now: float, retry_sec: float, max_consecutive_errors: int,
+    ) -> None:
+        kind = outcome.get("type")
+        run_id = sched.get("active_run_id")
+        sched.update(active_run_id=None, settled_run_id=run_id, resumable_run_id=None)
+        if kind == "done":
+            sched.update(consecutive_errors=0, last_error=None,
+                         last_status="max_turns" if outcome.get("stopped") else "ok")
+        elif kind == "paused":
+            status = outcome.get("status") or "paused"
+            sched.update(last_status=status, last_error=None, enabled=False, next_run=None)
+            if status == "waiting_human":
+                sched["resumable_run_id"] = run_id
+            if target.get("status") == "active":
+                target["status"] = "open"
+        elif kind == "aborted":
+            sched["last_status"] = "aborted"
+        elif kind == "interrupted":
+            sched.update(last_status="interrupted", resumable_run_id=outcome.get("resumable_run_id"))
+        else:
+            self._apply_schedule_error(
+                target, sched, now, str(outcome.get("message") or "scheduled run failed"),
+                retry_sec, max_consecutive_errors,
+            )
+        target["updated"] = max(float(target.get("updated") or 0), now)
+
+    @staticmethod
+    def _claimed_task(tasks: list[dict[str, Any]], task_id: str, run_id: str) -> dict[str, Any] | None:
+        return next((
+            task for task in tasks if task["id"] == task_id and isinstance(task.get("schedule"), dict)
+            and task["schedule"].get("active_run_id") == run_id
+        ), None)
 
     def _on_schedule_complete(
         self,
@@ -828,42 +974,26 @@ class Runtime:
         now: float | None = None,
         retry_sec: float = 60.0,
         max_consecutive_errors: int = SCHEDULE_MAX_CONSECUTIVE_ERRORS,
+        before_dispatch: dict[str, Any] | None = None,
     ) -> None:
-        """Settle a scheduled task's outcome when its worker thread finishes."""
+        """Settle only the occurrence that still owns the persisted schedule claim."""
         ts = time.time() if now is None else now
         kind = outcome.get("type")
         with self._tasks_lock:
             tasks = self._read_tasks()
-            target = next((t for t in tasks if t["id"] == task_id), None)
-            if not target or not isinstance(target.get("schedule"), dict):
+            target = self._claimed_task(tasks, task_id, run_id)
+            if target is None:
                 return
-            tsched = target["schedule"]
-            tsched["settled_run_id"] = run_id
-            if outcome.get("run_dir"):
-                tsched["last_run_dir"] = outcome["run_dir"]
-            if kind == "done":
-                tsched["consecutive_errors"] = 0
-                tsched["last_error"] = None
-                tsched["last_status"] = "max_turns" if outcome.get("stopped") else "ok"
-            elif kind == "paused":
-                tsched["last_status"] = str(outcome.get("status") or "paused")
-                tsched["last_error"] = None
-                tsched["enabled"] = False
-                tsched["next_run"] = None
-                if target.get("status") == "active":
-                    target["status"] = "open"
-            elif kind == "aborted":
-                tsched["last_status"] = "aborted"
+            sched = target["schedule"]
+            if before_dispatch is not None and kind in ("deferred_busy", "resume_not_started"):
+                target["schedule"] = before_dispatch
+                if kind == "deferred_busy":
+                    before_dispatch.update(next_run=ts + retry_sec, last_status=kind, last_error=None)
+                    target["updated"] = max(float(target.get("updated") or 0), ts)
             else:
-                self._apply_schedule_error(
-                    target,
-                    tsched,
-                    ts,
-                    str(outcome.get("message") or "scheduled run failed"),
-                    retry_sec,
-                    max_consecutive_errors,
-                )
-            target["updated"] = max(float(target.get("updated") or 0), ts)
+                if before_dispatch is not None:
+                    sched["last_run"] = before_dispatch.get("last_run")
+                self._settle_schedule(target, sched, outcome, ts, retry_sec, max_consecutive_errors)
             self._write_tasks(tasks)
 
     def tick_schedules(self, now: float | None = None, stagger_sec: float = 300.0,
@@ -877,7 +1007,7 @@ class Runtime:
             due: list[dict[str, Any]] = []
             for t in tasks:
                 sched = t.get("schedule")
-                if not isinstance(sched, dict) or not sched.get("enabled"):
+                if not isinstance(sched, dict) or not sched.get("enabled") or sched.get("active_run_id"):
                     continue
                 prompt = str(sched.get("prompt") or "").strip()
                 workflow = str(sched.get("workflow") or "").strip()
@@ -889,80 +1019,89 @@ class Runtime:
             due.sort(key=lambda t: float(t["schedule"]["next_run"]))
             first = due[0]
             sched0 = first["schedule"]
-            interval_min = float(sched0.get("interval_min") or 60)
-            task_reqs = first.get("requirements") if isinstance(first.get("requirements"), list) else None
-            candidate = (
-                first["id"],
-                first["chat_key"],
-                str(sched0.get("prompt") or "").strip(),
-                str(sched0.get("workflow") or "").strip() or None,
-                dict(sched0.get("inputs") or {}) if isinstance(sched0.get("inputs"), dict) else {},
-                sched0.get("skill"),
-                task_reqs,
+            task_id = first["id"]
+            run_id = uuid.uuid4().hex
+            previous = dict(sched0)
+            sched0.update(
+                active_run_id=run_id, scheduled_for=sched0["next_run"], last_status="running",
+                next_run=now + float(sched0.get("interval_min") or 60) * 60, last_run=now,
+                last_run_dir=None, settled_run_id=None, resumable_run_id=None,
             )
-            extra_ids = [extra["id"] for extra in due[1:]]
-
-        task_id, chat_key, prompt, sched_workflow, sched_inputs, sched_skill, task_reqs = candidate
-        run_id = uuid.uuid4().hex[:8]
-        dispatched = False
-        status = "running"
-        error_msg: str | None = None
-        try:
-            chat = self.chat(chat_key)
-            if chat.busy:
-                status = "deferred_busy"
-            else:
-                if sched_skill and chat.skill != sched_skill:
-                    chat.set_skill(sched_skill)
-                if task_reqs is not None and chat.session.requirements != task_reqs:
-                    chat.sync_requirements(task_reqs)
-                on_done = lambda outcome, tid=task_id, rid=run_id: self._on_schedule_complete(
-                    tid,
-                    outcome,
-                    run_id=rid,
-                    now=now if explicit_now else None,
-                    retry_sec=retry_sec,
-                    max_consecutive_errors=max_consecutive_errors,
-                )
-                if sched_workflow:
-                    chat.run_workflow(sched_workflow, sched_inputs, prompt=prompt, on_complete=on_done)
-                else:
-                    chat.send(prompt, [], pre_compact_ratio=0.5, on_complete=on_done)
-                dispatched = True
-        except ChatBusy:
-            status = "deferred_busy"
-        except (KeyError, ValueError, LLMError, WorkflowError) as exc:
-            status = "error"
-            error_msg = str(exc)
-
-        with self._tasks_lock:
-            tasks = self._read_tasks()
-            by_id = {t["id"]: t for t in tasks}
-            target = by_id.get(task_id)
-            if target and isinstance(target.get("schedule"), dict):
-                tsched = target["schedule"]
-                if dispatched:
-                    tsched["last_run"] = now
-                    if tsched.get("settled_run_id") != run_id:
-                        tsched["next_run"] = now + interval_min * 60
-                        tsched["last_status"] = status
-                    elif tsched.get("last_status") in ("ok", "max_turns", "aborted"):
-                        tsched["next_run"] = now + interval_min * 60
-                elif status == "deferred_busy":
-                    tsched["next_run"] = now + retry_sec
-                    tsched["last_status"] = status
-                    tsched["last_error"] = None
-                else:
-                    self._apply_schedule_error(target, tsched, now, error_msg, retry_sec, max_consecutive_errors)
-                target["updated"] = max(float(target.get("updated") or 0), now)
-            if dispatched:
-                for idx, eid in enumerate(extra_ids, start=1):
-                    extra = by_id.get(eid)
-                    if extra and isinstance(extra.get("schedule"), dict):
-                        extra["schedule"]["next_run"] = now + idx * stagger_sec
-                        extra["updated"] = now
+            first["updated"] = max(float(first.get("updated") or 0), now)
             self._write_tasks(tasks)
-        return [task_id] if dispatched else []
+
+        def on_done(outcome: dict[str, Any]) -> None:
+            self._on_schedule_complete(
+                task_id, outcome, run_id=run_id, now=now if explicit_now else None,
+                retry_sec=retry_sec, max_consecutive_errors=max_consecutive_errors,
+            )
+
+        outcome: dict[str, Any]
+        try:
+            chat = self.chat(first["chat_key"])
+            if chat.busy:
+                raise ChatBusy
+            skill = sched0.get("skill")
+            if skill and chat.skill != skill:
+                chat.set_skill(skill)
+            reqs = first.get("requirements")
+            if isinstance(reqs, list) and chat.session.requirements != reqs:
+                chat.sync_requirements(reqs)
+            prompt = str(sched0.get("prompt") or "").strip()
+            workflow = str(sched0.get("workflow") or "").strip()
+            raw_inputs = sched0.get("inputs")
+            inputs = raw_inputs if isinstance(raw_inputs, dict) else {}
+            workflow_path = None
+            if workflow:
+                workflow_path = Path(workflow)
+                if not workflow_path.is_absolute():
+                    # Bind old name-based schedules only after resolution and input validation succeed.
+                    workflow_path = find_workflow(
+                        chat.workspace, workflow, extra_dirs=self._workflow_extra_dirs(chat.workspace),
+                    )
+                    resolve_workflow_inputs(load_workflow(workflow_path), {k: str(v) for k, v in inputs.items()})
+            with self._tasks_lock:
+                tasks = self._read_tasks()
+                claimed = self._claimed_task(tasks, task_id, run_id)
+                if claimed is None:
+                    return []
+                if workflow_path is not None:
+                    run_dir = _workflow_run_dir(chat.workspace, run_id)
+                    run_dir.mkdir(parents=True)
+                    claimed["schedule"].update(workflow=str(workflow_path), last_run_dir=str(run_dir))
+                    self._write_tasks(tasks)
+            if workflow_path is not None:
+                chat.run_workflow(workflow_path, inputs, prompt=prompt, run_dir=run_dir, on_complete=on_done)
+            else:
+                chat.send(prompt, [], pre_compact_ratio=0.5, on_complete=on_done)
+        except ChatBusy:
+            outcome = {"type": "deferred_busy"}
+        except Exception as exc:  # noqa: BLE001 - settle any dispatch failure for this claim
+            outcome = {"type": "error", "message": str(exc)}
+        else:
+            if len(due) > 1:
+                with self._tasks_lock:
+                    tasks = self._read_tasks()
+                    by_id = {task["id"]: task for task in tasks}
+                    changed = False
+                    for idx, extra in enumerate(due[1:], start=1):
+                        target = by_id.get(extra["id"])
+                        if (
+                            target is not None and target.get("schedule") == extra["schedule"]
+                            and target.get("updated") == extra.get("updated")
+                        ):
+                            target["schedule"]["next_run"] = now + idx * stagger_sec
+                            target["updated"] = max(float(target.get("updated") or 0), now)
+                            changed = True
+                    if changed:
+                        self._write_tasks(tasks)
+            return [task_id]
+
+        self._on_schedule_complete(
+            task_id, outcome, run_id=run_id, now=now, retry_sec=retry_sec,
+            max_consecutive_errors=max_consecutive_errors, before_dispatch=previous,
+        )
+        return []
 
     def delete_task(self, task_id: str) -> None:
         with self._tasks_lock:
@@ -972,13 +1111,20 @@ class Runtime:
                 raise KeyError(task_id)
             self._write_tasks(kept)
 
+    def _workflow_extra_dirs(self, workspace: Path) -> tuple[Path, ...]:
+        """Allow task-subfolder workspaces to resolve workflows saved in the root workspace."""
+        ws_root = self.workspace.resolve()
+        if workspace.resolve() == ws_root:
+            return ()
+        return (ws_root / STATE_DIR / "workflows", ws_root / "workflows")
+
     def list_workflows(self, workspace: Path | None = None) -> list[dict[str, Any]]:
         """List available PromptLoop YAML workflows visible to Breezeman."""
         ws = (workspace or self.workspace).resolve()
         ws_root = self.workspace.resolve()
         seen: set[str] = set()
         out: list[dict[str, Any]] = []
-        for d in workflow_dirs(ws):
+        for d in workflow_dirs(ws, extra_dirs=self._workflow_extra_dirs(ws)):
             if not d.is_dir():
                 continue
             for f in sorted([*d.glob("*.yaml"), *d.glob("*.yml")]):
@@ -998,6 +1144,7 @@ class Runtime:
                     "states": list(wf.states.keys()),
                     "source": "workspace" if in_ws else "bundled",
                     "path": resolved.relative_to(ws_root).as_posix() if in_ws else str(resolved),
+                    "resolved_path": str(resolved),
                     "inputs": {k: {"required": "default" not in v, "default": v.get("default"),
                                    "description": v.get("description", "")} for k, v in wf.inputs.items()},
                 })
@@ -1008,7 +1155,7 @@ class Runtime:
         ws = (workspace or self.workspace).resolve()
         ws_root = self.workspace.resolve()
         try:
-            path = find_workflow(ws, name).resolve()
+            path = find_workflow(ws, name, extra_dirs=self._workflow_extra_dirs(ws)).resolve()
             wf = load_workflow(path)
         except WorkflowError as exc:
             raise KeyError(str(exc)) from None
@@ -1065,14 +1212,49 @@ class Runtime:
         resume: str | None = None,
         answers: dict[str, str] | None = None,
     ) -> dict[str, Any]:
-        """Trigger or resume a PromptLoop FSM workflow inside a task's chat worker."""
+        """Start a new workflow, or resume the exact recorded scheduled occurrence."""
         with self._tasks_lock:
-            tasks = self._read_tasks()
-            task = next((t for t in tasks if t["id"] == task_id), None)
+            task = next((t for t in self._read_tasks() if t["id"] == task_id), None)
         if task is None:
             raise KeyError(task_id)
         chat = self.chat(task["chat_key"])
-        chat.run_workflow(workflow, inputs, prompt=prompt, answers=answers, resume=resume)
+        reqs = task.get("requirements")
+        if isinstance(reqs, list) and not chat.busy and chat.session.requirements != reqs:
+            chat.sync_requirements(reqs)
+        if resume is None:
+            chat.run_workflow(workflow, inputs, prompt=prompt, answers=answers)
+        else:
+            if workflow:
+                raise ValueError("choose either a new workflow or a run ID to resume")
+            with self._tasks_lock:
+                tasks = self._read_tasks()
+                task = next((t for t in tasks if t["id"] == task_id), None)
+                if task is None:
+                    raise KeyError(task_id)
+                sched = task.get("schedule")
+                if (
+                    not isinstance(sched, dict) or sched.get("resumable_run_id") != resume
+                    or sched.get("settled_run_id") != resume or sched.get("active_run_id")
+                ):
+                    raise ValueError("resume requires the task's recorded resumable run ID")
+                if chat.busy:
+                    raise ChatBusy(f"this chat is already running a {chat.busy}")
+                run_dir, checkpoint = self._workflow_checkpoint(task, sched, resume)
+                if _checkpoint_status(checkpoint) not in ("waiting", "running"):
+                    raise ValueError("workflow checkpoint is not resumable")
+                previous = dict(sched)
+                sched.update(active_run_id=resume, last_status="running", settled_run_id=None, resumable_run_id=None)
+                self._write_tasks(tasks)
+            try:
+                chat.run_workflow(
+                    inputs=inputs, prompt=prompt, answers=answers, run_dir=run_dir, checkpoint=checkpoint,
+                    on_complete=lambda outcome: self._on_schedule_complete(task_id, outcome, run_id=resume),
+                )
+            except Exception:  # the worker did not start; leave its checkpoint available to the operator
+                self._on_schedule_complete(
+                    task_id, {"type": "resume_not_started"}, run_id=resume, before_dispatch=previous,
+                )
+                raise
         return {"ok": True, "task_id": task_id, "chat_key": chat.key, "busy": chat.busy}
 
     def dream_status(self) -> dict[str, Any]:
