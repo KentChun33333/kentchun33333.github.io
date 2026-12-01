@@ -43,7 +43,15 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Redirect
 from solutions.ocr_client import PaddleOCRClient
 from solutions.pipeline import process_document_with_units
 from solutions.qwen_client import QwenClient, build_system_prompt
-from utils import PROJECT_ROOT, active_llm_model, load_config, load_extraction_schema
+from utils import (
+    PROJECT_ROOT,
+    active_llm_model,
+    active_schema_version,
+    list_schema_versions,
+    load_config,
+    load_extraction_schema,
+    resolve_schema_path,
+)
 from utils.models import VALID_DOC_TYPES
 from utils.output_report import (
     RUN_META_FILENAME,
@@ -101,9 +109,9 @@ def _outputs_root() -> Path:
     return resolve_outputs_root(cfg)
 
 
-def _schema_hash() -> str:
+def _schema_hash(schema_version: Optional[str] = None) -> str:
     return hashlib.sha256(
-        json.dumps(load_extraction_schema(cfg), sort_keys=True).encode("utf-8")
+        json.dumps(load_extraction_schema(cfg, schema_version=schema_version), sort_keys=True).encode("utf-8")
     ).hexdigest()[:12]
 
 
@@ -155,6 +163,8 @@ async def health() -> dict:
     return {
         "status": "ok" if (qwen_status["ok"] and ocr_status["ok"]) else "degraded",
         "sla_timeout_sec": cfg.server.sla_timeout_sec,
+        "schema_version": active_schema_version(cfg),
+        "schema_versions": list_schema_versions(cfg),
         "constraints": {
             "large_pdf_page_threshold": cfg.pdf.large_pdf_page_threshold,
             "pages_per_llm_call": cfg.llm.pages_per_call,
@@ -173,6 +183,7 @@ async def _handle_extract(
     file: UploadFile,
     document_type: Optional[str],
     persist: Optional[bool] = None,
+    schema_version: Optional[str] = None,
 ):
     clean_name = name.strip()
     if not clean_name:
@@ -191,6 +202,7 @@ async def _handle_extract(
         )
 
     doc_type_clean = document_type.strip() if document_type and document_type.strip() else None
+    schema_ver_clean = schema_version.strip() if schema_version and schema_version.strip() else None
 
     try:
         result, csv_text, units = await process_document_with_units(
@@ -201,6 +213,7 @@ async def _handle_extract(
             document_type=doc_type_clean,
             content_type=file.content_type,
             llm_semaphore=GLOBAL_LLM_SEMAPHORE,
+            schema_version=schema_ver_clean,
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
@@ -223,7 +236,7 @@ async def _handle_extract(
             client_name=clean_name,
             label=f"API · {filename}",
             model=active_llm_model(cfg),
-            schema_hash=_schema_hash(),
+            schema_hash=_schema_hash(schema_ver_clean),
             workers=1,
         )
         entry = save_file_result(
@@ -242,9 +255,17 @@ async def _handle_extract(
 
 
 @app.get("/schema")
-async def get_schema() -> dict:
-    """Return the active YAML extraction schema (document types, keys, definitions, triage weights)."""
-    return load_extraction_schema(cfg)
+async def get_schema(
+    schema_version: Optional[str] = Query(
+        default=None,
+        description="Optional schema version key (e.g. 'v1_standard' or 'v2_ylp_target')",
+    ),
+) -> dict:
+    """Return the active (or requested) YAML extraction schema."""
+    try:
+        return load_extraction_schema(cfg, schema_version=schema_version)
+    except (ValueError, FileNotFoundError) as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
 
 @app.get("/prompts")
@@ -253,11 +274,22 @@ async def get_compiled_prompts(
         default=None,
         description="Optional document_type hint to preview the prioritized system prompt",
     ),
+    schema_version: Optional[str] = Query(
+        default=None,
+        description="Optional schema version key (e.g. 'v1_standard' or 'v2_ylp_target')",
+    ),
 ) -> dict:
-    """Preview the live compiled Qwen3.8 system prompt and all 4 per-solution prompt preambles."""
-    schema = load_extraction_schema(cfg)
+    """Preview the live compiled LLM system prompt and all 4 per-solution prompt preambles."""
+    try:
+        ver_key = active_schema_version(cfg, schema_version=schema_version)
+        schema_path = resolve_schema_path(cfg, schema_version=schema_version)
+        schema = load_extraction_schema(cfg, schema_version=schema_version)
+    except (ValueError, FileNotFoundError) as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
     return {
-        "schema_file": cfg.extraction.schema_file,
+        "schema_version": ver_key,
+        "schema_file": schema_path.name,
+        "available_schema_versions": list_schema_versions(cfg),
         "document_type_hint": document_type,
         "system_prompt": build_system_prompt(schema, doc_type_hint=document_type),
         "solution_contexts": schema.get("prompt_settings", {}).get("solution_contexts", {}),
@@ -272,7 +304,11 @@ async def extract_document(
     file: UploadFile = File(..., description="Financial document (PDF, JPG/PNG/HEIC/WEBP/WEBM/TIFF, or XLSX)"),
     document_type: Optional[str] = Form(
         default=None,
-        description="Optional hint: investment, funding, bank_statement, insurance, mixed (auto-detected if omitted)",
+        description="Optional hint: auto-detected if omitted",
+    ),
+    schema_version: Optional[str] = Form(
+        default=None,
+        description="Optional schema version override (e.g. 'v1_standard' or 'v2_ylp_target')",
     ),
     output_format: Literal["csv", "json"] = Query(
         default="csv",
@@ -281,7 +317,7 @@ async def extract_document(
     ),
 ):
     result, csv_text, run_id, file_id = await _handle_extract(
-        name=name, file=file, document_type=document_type
+        name=name, file=file, document_type=document_type, schema_version=schema_version
     )
     stats = result.stats
 
@@ -322,11 +358,13 @@ async def extract_document_json(
     name: str = Form(..., description="Client or owner name"),
     file: UploadFile = File(..., description="Financial document (PDF, JPG/PNG/HEIC/WEBP/WEBM/TIFF, or XLSX)"),
     document_type: Optional[str] = Form(default=None, description="Optional document type hint"),
+    schema_version: Optional[str] = Form(default=None, description="Optional schema version override"),
 ):
     return await extract_document(
         name=name,
         file=file,
         document_type=document_type,
+        schema_version=schema_version,
         output_format="json",
     )
 
@@ -336,9 +374,18 @@ async def extract_document_json(
 # =============================================================================
 
 @app.get("/api/meta")
-async def api_meta() -> dict:
+async def api_meta(
+    schema_version: Optional[str] = Query(
+        default=None,
+        description="Optional schema version key (e.g. 'v1_standard' or 'v2_ylp_target')",
+    ),
+) -> dict:
     """Return UI taxonomy metadata (valid doc types, label statuses, issue tags, schema keys)."""
-    schema = load_extraction_schema(cfg)
+    try:
+        ver_key = active_schema_version(cfg, schema_version=schema_version)
+        schema = load_extraction_schema(cfg, schema_version=schema_version)
+    except (ValueError, FileNotFoundError) as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
     doc_types = list((schema.get("document_types") or {}).keys())
     for dt in sorted(VALID_DOC_TYPES):
         if dt not in doc_types:
@@ -351,6 +398,8 @@ async def api_meta() -> dict:
     return {
         "document_types": doc_types,
         "keys_by_type": keys_by_type,
+        "schema_version": ver_key,
+        "schema_versions": list_schema_versions(cfg),
         "label_statuses": list(VALID_LABEL_STATUSES),
         "issue_tags": list(DEFAULT_ISSUE_TAGS),
         "model": active_llm_model(cfg),
@@ -391,11 +440,16 @@ async def api_upload_run(
     name: str = Form(default="Client", description="Client or owner name"),
     label: str = Form(default="", description="Optional custom label for this run"),
     document_type: Optional[str] = Form(default=None, description="Optional document_type hint"),
+    schema_version: Optional[str] = Form(
+        default=None,
+        description="Optional schema version override (e.g. 'v1_standard' or 'v2_ylp_target')",
+    ),
     run_id: Optional[str] = Form(default=None, description="Optional existing run_id to append files to"),
 ) -> dict:
     """Extract one or more uploaded files and save them into a persistent reviewable run."""
     clean_name = (name or "").strip() or "Client"
     doc_type_clean = document_type.strip() if document_type and document_type.strip() else None
+    schema_ver_clean = schema_version.strip() if schema_version and schema_version.strip() else None
     if not files:
         raise HTTPException(status_code=400, detail="At least one file is required.")
 
@@ -408,13 +462,17 @@ async def api_upload_run(
             raise HTTPException(status_code=404, detail=str(exc)) from exc
     else:
         run_label = label.strip() or f"UI ({len(files)} file{'s' if len(files) != 1 else ''}) · {clean_name}"
+        try:
+            schema_digest = _schema_hash(schema_version=schema_ver_clean)
+        except (ValueError, FileNotFoundError) as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
         target_run_id = create_run(
             runs_dir,
             source="ui",
             client_name=clean_name,
             label=run_label,
             model=active_llm_model(cfg),
-            schema_hash=_schema_hash(),
+            schema_hash=schema_digest,
             workers=int(cfg.llm.max_concurrent_calls),
         )
 
@@ -457,6 +515,7 @@ async def api_upload_run(
                 document_type=doc_type_clean,
                 content_type=upload.content_type,
                 llm_semaphore=GLOBAL_LLM_SEMAPHORE,
+                schema_version=schema_ver_clean,
             )
             entries.append(
                 save_file_result(

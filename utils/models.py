@@ -153,32 +153,69 @@ def parse_numeric_value(value_raw: Any) -> Optional[float]:
         return None
 
 
-def normalize_doc_type(doc_type: Optional[str]) -> str:
+def normalize_doc_type(
+    doc_type: Optional[str],
+    allowed_types: Optional[set[str] | list[str]] = None,
+) -> str:
+    """Normalize a raw document_type string against either the active YAML schema categories or default VALID_DOC_TYPES."""
     if not doc_type:
         return "other"
     cleaned = doc_type.strip().lower().replace(" ", "_").replace("-", "_")
-    aliases = {
-        "bank": "bank_statement",
-        "checking": "bank_statement",
-        "savings": "bank_statement",
-        "brokerage": "investment",
-        "portfolio": "investment",
-        "equity": "investment",
-        "stock": "investment",
-        "stocks": "investment",
-        "fund": "funding",
-        "funds": "funding",
-        "fundings": "funding",
-        "venture": "funding",
-        "life_insurance": "insurance",
-        "policy": "insurance",
-        "loan": "liability",
-        "mortgage": "liability",
-        "debt": "liability",
-        "tax": "income_tax",
+    allowed = set(allowed_types) if allowed_types else VALID_DOC_TYPES
+
+    if cleaned in allowed:
+        return cleaned
+
+    # Schema-aware aliases so both v1_standard and v2_ylp_target map cleanly
+    candidate_map: dict[str, list[str]] = {
+        "bank": ["cash_on_hand", "bank_statement"],
+        "bank_statement": ["bank_statement", "cash_on_hand"],
+        "cash": ["cash_on_hand", "bank_statement"],
+        "cash_on_hand": ["cash_on_hand", "bank_statement"],
+        "checking": ["cash_on_hand", "bank_statement"],
+        "savings": ["cash_on_hand", "bank_statement"],
+        "fixed_deposit": ["cash_on_hand", "bank_statement"],
+        "cpf": ["cpf", "investment", "investments"],
+        "srs": ["srs", "investment", "investments"],
+        "investment": ["investment", "investments"],
+        "investments": ["investments", "investment"],
+        "brokerage": ["investment", "investments"],
+        "portfolio": ["investment", "investments"],
+        "equity": ["investment", "investments"],
+        "stock": ["investment", "investments"],
+        "stocks": ["investment", "investments"],
+        "fund": ["funding", "investments", "investment"],
+        "funds": ["funding", "investments", "investment"],
+        "fundings": ["funding", "investments", "investment"],
+        "venture": ["funding", "investments", "investment"],
+        "life_insurance": ["insurance"],
+        "policy": ["insurance"],
+        "property": ["properties", "real_estate"],
+        "properties": ["properties", "real_estate"],
+        "real_estate": ["real_estate", "properties"],
+        "loan": ["liabilities", "liability"],
+        "loans": ["liabilities", "liability"],
+        "liability": ["liability", "liabilities"],
+        "liabilities": ["liabilities", "liability"],
+        "mortgage": ["liabilities", "liability"],
+        "auto_loan": ["liabilities", "liability"],
+        "education_loan": ["liabilities", "liability"],
+        "debt": ["liabilities", "liability"],
+        "tax": ["income_tax", "income"],
+        "income_tax": ["income_tax", "income"],
+        "income": ["income", "income_tax"],
+        "employment_income": ["income", "income_tax"],
+        "rental_income": ["income", "income_tax"],
+        "salary": ["income", "income_tax"],
+        "expense": ["expenses", "other"],
+        "expenses": ["expenses", "other"],
+        "monthly_expenses": ["expenses", "other"],
+        "other_expenses": ["expenses", "other"],
     }
-    cleaned = aliases.get(cleaned, cleaned)
-    return cleaned if cleaned in VALID_DOC_TYPES else "other"
+    for cand in candidate_map.get(cleaned, []):
+        if cand in allowed:
+            return cand
+    return cleaned if cleaned in allowed else "other"
 
 
 def deduplicate_and_number(records: List[ExtractedRecord]) -> List[ExtractedRecord]:

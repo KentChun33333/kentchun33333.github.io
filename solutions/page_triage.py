@@ -193,7 +193,8 @@ def _analyze_document_triage_profile(
             if hits >= threshold:
                 repeated_kws.add(kw)
 
-    hint_norm = normalize_doc_type(doc_type_hint) if doc_type_hint else None
+    allowed_types = set(keywords_by_cat.keys())
+    hint_norm = normalize_doc_type(doc_type_hint, allowed_types=allowed_types) if doc_type_hint else None
     if hint_norm and hint_norm not in ("other", "mixed"):
         return {hint_norm}, repeated_kws
 

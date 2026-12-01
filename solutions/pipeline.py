@@ -71,6 +71,7 @@ async def process_document_with_units(
     document_type: Optional[str] = None,
     content_type: Optional[str] = None,
     llm_semaphore: Optional[asyncio.Semaphore] = None,
+    schema_version: Optional[str] = None,
 ) -> Tuple[ExtractionResult, str, List[PageUnit]]:
     """
     End-to-end financial key-value extraction for one document, also returning
@@ -82,7 +83,7 @@ async def process_document_with_units(
     )
 
     file_kind = detect_file_kind(filename, content_type=content_type)
-    schema = load_extraction_schema(cfg)
+    schema = load_extraction_schema(cfg, schema_version=schema_version)
     ocr_client = PaddleOCRClient(cfg.paddle_ocr)
     qwen_client = QwenClient(cfg.llm, semaphore=llm_semaphore, schema=schema)
 
@@ -294,6 +295,7 @@ async def process_document(
     document_type: Optional[str] = None,
     content_type: Optional[str] = None,
     llm_semaphore: Optional[asyncio.Semaphore] = None,
+    schema_version: Optional[str] = None,
 ) -> Tuple[ExtractionResult, str]:
     """Backwards-compatible wrapper returning `(ExtractionResult, csv_text)`."""
     result, csv_text, _ = await process_document_with_units(
@@ -304,5 +306,6 @@ async def process_document(
         document_type=document_type,
         content_type=content_type,
         llm_semaphore=llm_semaphore,
+        schema_version=schema_version,
     )
     return result, csv_text

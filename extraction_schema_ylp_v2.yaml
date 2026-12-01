@@ -1,0 +1,331 @@
+# =============================================================================
+# your-financial-plan — YLP Target Key-Value Schema v2 (YAML)
+# =============================================================================
+# Version: v2_ylp_target (aligned with ylp-key-value-target-2026-1120)
+# Activate in config.yaml (`extraction.schema_version: "v2_ylp_target"`),
+# via env (`FIN_PLAN_SCHEMA_VERSION=v2_ylp_target`), or CLI (`--schema-version v2_ylp_target`).
+
+schema_version: "v2_ylp_target"
+
+prompt_settings:
+  role_instruction: >-
+    You are a high-speed, precision Singapore wealth & financial planning key-value extraction engine.
+    Extract ALL target YLP Assets, Liabilities, Income, and Expenses fields from EVERY provided page,
+    spreadsheet sheet, or image — including both monetary values AND required descriptive/metadata attributes
+    (account/plan/loan names, bank/insurer, ownership type, product type, coverage, dates, property address, vehicle no.).
+  global_rules:
+    - "Assign the best-fitting `document_type` PER ROW from the allowed YLP categories below — a single PDF or Excel file may mix Assets, Liabilities, Income, and Expenses."
+    - "Extract concrete values from ALL provided sections (do not stop after the first page or sheet). Never invent numbers or entities."
+    - "Use the exact standardized `metric_key` names defined under each category below."
+    - "Currency rule: ALWAYS preserve the exact original `value_raw` and its ISO `currency` (e.g., SGD, USD, HKD, EUR) so downstream systems handle FX conversion; fallback `currency` to `SGD` when a Singapore financial document omits an explicit currency code."
+    - "Income rule: Report all income and expense amounts on a MONTHLY basis (`Amount/month`); if the document only states annual employment income, divide by 12 and note the original annual figure in `notes`."
+    - "Property area rule: If floor area or land area unit of measurement is not explicitly stated, assume `sqft`."
+    - "Put concise disambiguating context (e.g., institution, policy/account ref, sub-category like Property/Auto/Education/Others, or annual-to-monthly calculation) in `notes`."
+  output_format_instruction: >-
+    Output ONLY compact minified JSON (no markdown code fences, no commentary, no extra newlines)
+    using this exact 10-element row array format:
+    {"r":[["doc_type","section_or_sheet",page_int,"entity_or_ticker","metric_key","value_raw","currency","unit","as_of_date","notes"],...]}
+  few_shot_example: >-
+    {"r":[["cash_on_hand","Bank",1,"Everyday Global Account","bank_or_organisation","HSBC","","","","Cash on hand"],["cash_on_hand","Bank",1,"Everyday Global Account","cash_balance","$34,567.00","SGD","","2026-10-31","Single"],["cpf","CPF",1,"CPF Ordinary Account (OA)","account_balance","$45,689.00","SGD","","2026-10-31","CPF-OA"],["investments","Investments",1,"FSSA Dividend Income Fund","investment_product","Unit Trusts","","","","DBS | Source: Cash"],["investments","Investments",1,"FSSA Dividend Income Fund","indicative_market_value","$200,000.00","SGD","","2026-10-31","Single | Recurring: No"],["insurance","Policy",1,"AIA Smart Wealth Builder","sum_assured","$100,000.00","SGD","","2036-12-31","AIA | Death and Total Permanent Disability"],["liabilities","Loans",1,"Housing loan","outstanding_loan","$3,456,789.00","SGD","","","DBS | Property | 2.50%"]]}
+
+  solution_contexts:
+    excel: >-
+      Source is a multi-sheet cell-only Excel workbook (no embedded images) segmented into pipe-delimited tables.
+      Extract all YLP Assets (Cash on hand, CPF, SRS, Investments, Insurance, Properties), Liabilities, Income, and Expenses across ALL sheets shown.
+    small_pdf: >-
+      Source is a financial PDF (<=9 pages) parsed via PyMuPDF table-aware Markdown/text extraction (with OCR fallback for scanned pages).
+      Extract all YLP target key-value fields and tag each row's category accurately even when pages mix multiple asset/liability types.
+    large_pdf_triage: >-
+      Source consists of the highest-signal financial pages selected by triage from a large PDF (>9 pages, e.g. insurance policy or wealth statement).
+      Focus strictly on plan/account names, insurer/bank, balances, indicative market/surrender values, sum assured, coverage, maturity dates, loan balances, instalments, and income/expense figures.
+    image_media: >-
+      Source is a normalized image or WebM keyframe (clamped to <=1024px) paired with row-aligned OCR text.
+      Cross-check visual table columns with the OCR text to ensure exact alignment of account/fund names, balances, currencies, and rates.
+
+document_types:
+  cash_on_hand:
+    description: "Assets — Cash on hand: checking, savings, multi-currency bank accounts, and fixed deposits."
+    extraction_rule: "Use the account name as entity; preserve foreign currency in `currency` (fallback SGD). For Fixed Deposits, capture interest rate as `projected_growth_rate`."
+    triage_keywords:
+      cash on hand: 4.0
+      cash balance: 3.5
+      ending balance: 3.5
+      closing balance: 3.5
+      account summary: 3.5
+      everyday global: 3.0
+      fixed deposit: 3.5
+      time deposit: 3.0
+      savings account: 2.5
+      checking account: 2.5
+      interest rate: 2.5
+      ownership type: 2.0
+    keys:
+      account_name: "Name of the bank or cash account (e.g., Everyday Global Account)"
+      bank_or_organisation: "Bank or financial institution name (optional, e.g., HSBC, DBS, UOB)"
+      cash_balance: "Cash balance amount (preserve original currency; downstream handles FX conversion to SGD)"
+      currency: "ISO currency code (e.g., SGD, USD; fallback to SGD if omitted)"
+      ownership_type: "Account ownership type: Single or Joint"
+      projected_growth_rate: "Projected growth rate (%) — if Fixed Deposit, input the deposit interest rate (e.g., 2.00%)"
+
+  cpf:
+    description: "Assets — Singapore Central Provident Fund accounts (OA, SA, RA, MA)."
+    extraction_rule: "Use the specific CPF sub-account (CPF Ordinary Account (OA), CPF Special Account (SA), CPF Retirement Account (RA), or MediSave) as entity; default currency SGD."
+    triage_keywords:
+      cpf: 4.0
+      ordinary account: 4.0
+      special account: 4.0
+      retirement account: 4.0
+      medisave: 3.5
+      cpf-oa: 4.0
+      cpf-sa: 4.0
+      cpf-ra: 4.0
+      cpf balance: 4.0
+    keys:
+      account_name: "CPF account name: CPF Ordinary Account (OA), CPF Special Account (SA), CPF Retirement Account (RA), or MediSave (MA)"
+      account_balance: "CPF account balance (e.g., $45,689.00)"
+      currency: "ISO currency code (e.g., SGD; fallback to SGD)"
+
+  srs:
+    description: "Assets — Singapore Supplementary Retirement Scheme (SRS) cash accounts."
+    extraction_rule: "Use SRS Account (or bank SRS account) as entity; capture operator bank (DBS/OCBC/UOB) and idle SRS cash balance; default currency SGD."
+    triage_keywords:
+      srs: 4.5
+      supplementary retirement scheme: 4.5
+      srs account: 4.5
+      srs balance: 4.0
+    keys:
+      account_name: "SRS account name (e.g., SRS Account)"
+      bank_or_organisation: "SRS operator bank/organisation (optional, e.g., UOB, DBS, OCBC)"
+      cash_balance: "SRS cash balance (e.g., $2,345.00)"
+      currency: "ISO currency code (e.g., SGD, USD; fallback to SGD)"
+
+  investments:
+    description: "Assets — Public & private investments: Unit Trusts, Equities, Fixed Income, Robo-Advisors, Structured Deposits, Precious Metals, Cryptocurrency, T-Bills, SSBs, Private Funds."
+    extraction_rule: "Use the investment/security/fund name (or ticker) as entity; extract product category, institution, indicative market value + currency (fallback SGD), RSP/recurring frequency, and source of funds (Cash, CPF-OA, CPF-SA, SRS)."
+    triage_keywords:
+      indicative market value: 4.0
+      market value: 3.5
+      portfolio summary: 3.5
+      account value: 3.5
+      total value: 3.0
+      unit trusts: 3.0
+      equities: 2.5
+      fixed income: 2.5
+      structured deposits: 3.0
+      robo-advisors: 2.5
+      precious metals: 2.5
+      cryptocurrency: 2.5
+      holdings: 2.5
+      cost basis: 2.5
+      shares: 2.0
+      dividend: 2.0
+      rsp: 2.5
+      source of funds: 2.5
+    keys:
+      investment_product: "Product type: Robo-Advisors, Unit Trusts, Equities, Fixed Income, Structured Deposits, Precious Metals, Cryptocurrency, etc."
+      bank_or_organisation: "Custodian bank, broker, or platform (optional, e.g., DBS, Schwab, IBKR)"
+      investment_name: "Name or ticker of the investment/fund/security (e.g., FSSA Dividend Income Fund)"
+      ownership_type: "Ownership type: Single or Joint"
+      indicative_market_value: "Current indicative market value (preserve original currency; downstream handles FX conversion to SGD)"
+      currency: "ISO currency code (e.g., SGD, USD; fallback to SGD)"
+      is_recurring_investment: "Whether this is a recurring / RSP investment (Yes or No)"
+      frequency: "Recurring investment frequency if applicable: monthly, quarterly, or semi-annual"
+      source_of_funds: "Funding source: Cash, CPF-OA, CPF-SA, or SRS"
+
+  insurance:
+    description: "Assets — Life, savings, endowment, ILP, critical illness, disability, hospitalisation, and personal accident insurance policies."
+    extraction_rule: "Use plan name (or policy number) as entity; capture insurer, indicative surrender value, coverage types, sum assured, currency (fallback SGD), start date, and maturity date."
+    triage_keywords:
+      policy schedule: 4.5
+      schedule of benefits: 4.5
+      benefit summary: 4.0
+      policy summary: 4.0
+      plan name: 3.5
+      sum assured: 4.5
+      face amount: 4.0
+      death benefit: 3.5
+      indicative surrender value: 4.5
+      surrender value: 4.0
+      cash value: 4.0
+      annual premium: 4.0
+      table of values: 4.5
+      maturity date: 3.0
+      critical illness: 3.0
+      total permanent disability: 3.0
+      hospitalisation: 2.5
+      disability income: 2.5
+      rider: 2.0
+    keys:
+      plan_name: "Insurance plan or policy name (e.g., AIA Smart Wealth Builder)"
+      bank_or_insurer_name: "Bank or insurer name (e.g., AIA, Great Eastern, Prudential)"
+      indicative_surrender_value: "Current indicative cash / surrender value (preserve currency; fallback SGD)"
+      coverage: "Coverage scope: Death, Total Permanent Disability, Critical Illness, Disability Income, Hospitalisation, Personal Accident"
+      sum_assured: "Base sum assured or insured face amount (e.g., $100,000.00)"
+      currency: "ISO currency code (e.g., SGD, USD; fallback to SGD)"
+      start_date: "Policy inception / start date"
+      maturity_date: "Policy maturity / expiry date (e.g., 31-Dec-36)"
+
+  properties:
+    description: "Assets — Residential or investment real estate properties (HDB, Condo, EC, Landed)."
+    extraction_rule: "Use property name or street address as entity; extract property type, address details, floor/land area, unit of measurement (assume sqft if not stated), and ownership type (Single or Joint)."
+    triage_keywords:
+      property type: 3.5
+      hdb: 3.0
+      condo: 3.0
+      landed: 2.5
+      postal code: 3.0
+      floor area: 3.5
+      land area: 3.0
+      sqft: 2.5
+      sqm: 2.5
+      property value: 3.0
+      appraised value: 3.0
+    keys:
+      property_type: "Property type: HDB, Condo, EC, or Landed"
+      property_name: "Condominium / development / property name (or NA)"
+      postal_code: "Property postal code (e.g., 521771)"
+      block_house_no: "Block or house number (e.g., 771)"
+      street_name: "Street name (e.g., Bedok Reservoir View)"
+      building_name: "Building name if applicable (optional, or NA)"
+      floor_no: "Floor number (e.g., 12)"
+      unit_no: "Unit number (e.g., 6)"
+      floor_area: "Floor area value (e.g., 112)"
+      floor_area_unit: "Floor area unit of measurement: sqft or sqm (if not available, assume sqft)"
+      land_area: "Land area value if applicable (or NA)"
+      land_area_unit: "Land area unit of measurement: sqft or sqm (if not available, assume sqft)"
+      ownership_type: "Ownership type: Single or Joint"
+
+  liabilities:
+    description: "Liabilities — Property/housing loans, Auto loans, Education/student loans, and Other/business loans."
+    extraction_rule: "Use the loan name as entity and tag `loan_category` (Property, Auto loan, Education loan, or Others). Extract bank, vehicle number (for auto loans), outstanding loan, monthly cash & CPF instalments, currency (fallback SGD), maturity date, and interest rate (%)."
+    triage_keywords:
+      liabilities: 3.5
+      outstanding loan: 4.0
+      housing loan: 4.0
+      mortgage: 3.5
+      auto loan: 3.5
+      car loan: 3.0
+      education loan: 3.5
+      student loan: 3.5
+      business loan: 3.0
+      monthly instalment: 4.0
+      monthly installment: 4.0
+      vehicle number: 3.0
+      loan balance: 3.5
+      interest rate: 2.5
+      apr: 2.5
+    keys:
+      loan_category: "Liability sub-category: Property, Auto loan, Education loan, or Others"
+      bank_or_organisation: "Lending bank or organisation (optional, e.g., DBS, UOB)"
+      loan_name: "Loan name (e.g., Housing loan, Auto loan, Student Loan, Business Loan)"
+      vehicle_number: "Vehicle registration number for Auto loans (e.g., SLZ9776F)"
+      outstanding_loan: "Remaining unpaid principal / outstanding loan amount (e.g., $3,456,789.00)"
+      monthly_instalment_cash: "Monthly loan repayment paid in Cash (e.g., $3,458.00)"
+      monthly_instalment_cpf: "Monthly housing loan repayment paid via CPF (e.g., $4,560.00)"
+      currency: "ISO currency code (e.g., SGD, USD; fallback to SGD)"
+      maturity_date: "Loan maturity date (e.g., 15 Jan 2040)"
+      interest_rate: "Loan interest rate (%) (e.g., 2.50%)"
+
+  income:
+    description: "Income — Monthly employment income, non-employment income, allowances, investment income, insurance payouts, rental income, and other income."
+    extraction_rule: "Report all amounts as Amount/month with currency (fallback SGD). If annual employment income is given, divide by 12 and document the annual figure in notes. For investment income and insurance payouts, also capture the fund/plan name."
+    triage_keywords:
+      employment income: 4.0
+      non-employment income: 3.5
+      allowances: 3.0
+      investment income: 3.5
+      insurance payout: 3.5
+      rental income: 3.5
+      gross income: 3.0
+      taxable income: 3.0
+      monthly salary: 3.5
+      annual income: 3.0
+      dividend payout: 3.0
+      ir8a: 3.5
+      payslip: 3.5
+    keys:
+      employment_income_monthly: "Monthly employment income (Amount/month; divide by 12 if customer provided annual income)"
+      non_employment_income_monthly: "Monthly non-employment income (Amount/month)"
+      allowances_monthly: "Monthly allowances (Amount/month, e.g., $2,000.00)"
+      investment_income_name: "Name of income-generating investment/fund (e.g., PIMCO GIS Balanced Income and Growth Fund)"
+      investment_income_monthly: "Monthly investment distribution / dividend income (Amount/month, e.g., $541.68)"
+      insurance_payout_name: "Name of insurance payout / retirement plan (e.g., RetireReady)"
+      insurance_payout_monthly: "Monthly insurance payout / annuity income (Amount/month, e.g., $541.68)"
+      rental_income_monthly: "Monthly gross rental income (Amount/month, e.g., $5,410.68)"
+      other_income_monthly: "Other monthly income (Amount/month)"
+      currency: "ISO currency code (e.g., SGD, USD; fallback to SGD)"
+
+  expenses:
+    description: "Expenses — Recurring monthly household/living expenses and other monthly expenses."
+    extraction_rule: "Report all expense amounts on a monthly basis (Amount/month) with currency (fallback SGD)."
+    triage_keywords:
+      monthly expenses: 4.0
+      expenses: 3.0
+      living expenses: 3.5
+      household expenses: 3.5
+      monthly outflow: 3.0
+    keys:
+      monthly_expenses: "Core recurring monthly expenses (Amount/month, e.g., $10,000.00)"
+      other_expenses_monthly: "Other recurring monthly expenses (Amount/month, e.g., $2,000.00)"
+      currency: "ISO currency code (e.g., SGD, USD; fallback to SGD)"
+
+  other:
+    description: "Any other material financial metric not covered by the YLP categories above."
+    extraction_rule: "Use concise snake_case metric_key for any material financial metric."
+    triage_keywords: {}
+    keys:
+      financial_metric: "Material monetary figure, rate, or count not covered by other YLP categories"
+
+# =============================================================================
+# On-Demand Domain Glossary (Matched Dynamically Per Chunk — Zero Token Bloat!)
+# =============================================================================
+domain_glossary:
+  - term: "SRS"
+    aliases: ["srs", "supplementary retirement scheme"]
+    document_type: "srs"
+    definition: "Singapore Supplementary Retirement Scheme account. Tag idle SRS cash under `srs` (`cash_balance`, `bank_or_organisation`) and SRS-funded investments under `investments` with `source_of_funds: SRS`."
+
+  - term: "CPF / CPFIS"
+    aliases: ["cpf", "cpf-oa", "cpf-sa", "cpf-ra", "cpf-ma", "cpfis", "cpf oa", "cpf sa", "cpf ra", "ordinary account", "special account", "retirement account"]
+    document_type: "cpf"
+    definition: "Singapore Central Provident Fund (OA/SA/RA/MA). Tag CPF cash balances under `cpf` (`account_name`, `account_balance`), CPF-funded investments under `investments` with `source_of_funds: CPF-OA` or `CPF-SA`, and CPF mortgage repayments under `liabilities` (`monthly_instalment_cpf`)."
+
+  - term: "T-Bill"
+    aliases: ["t-bill", "tbill", "t bill", "treasury bill", "mas bill", "bs2"]
+    document_type: "investments"
+    definition: "Short-term government Treasury Bill (e.g., 6-Month / 1-Year MAS T-Bill). Tag under `investments` with `investment_product: Fixed Income`, `indicative_market_value`, and put maturity/yield in `notes`."
+
+  - term: "SSB / SGS"
+    aliases: ["ssb", "singapore savings bond", "sgs bond", "sgs"]
+    document_type: "investments"
+    definition: "Singapore Savings Bond or Singapore Government Securities. Tag under `investments` with `investment_product: Fixed Income` and `indicative_market_value`."
+
+  - term: "Structured Note / Structured Deposit (ELN / FCN / DCI)"
+    aliases: ["eln", "fcn", "dci", "structured note", "structured deposit", "equity-linked", "fixed coupon note", "dual currency"]
+    document_type: "investments"
+    definition: "Bank-issued structured deposit/note. Tag under `investments` with `investment_product: Structured Deposits` and `indicative_market_value`."
+
+  - term: "ILP"
+    aliases: ["ilp", "investment-linked", "investment linked policy"]
+    document_type: "insurance"
+    definition: "Investment-Linked Insurance Policy. Tag under `insurance` with `plan_name`, `bank_or_insurer_name`, `sum_assured`, and `indicative_surrender_value`."
+
+  - term: "UT / MMF / REIT / RSP"
+    aliases: ["unit trust", "mmf", "money market fund", "reit", "rsp", "regular savings plan"]
+    document_type: "investments"
+    definition: "Unit Trust, Money Market Fund, REIT, or Regular Savings Plan (RSP). Tag under `investments` (`investment_product: Unit Trusts` or `Equities`, `is_recurring_investment`, `frequency`)."
+
+  - term: "FD / TD"
+    aliases: ["fixed deposit", "time deposit", "fd ", "td "]
+    document_type: "cash_on_hand"
+    definition: "Bank Fixed/Time Deposit. Tag under `cash_on_hand` with `cash_balance`, `bank_or_organisation`, and input the deposit interest rate as `projected_growth_rate`."
+
+  - term: "Private Fund / PE / VC / SPV"
+    aliases: ["private fund", "feeder fund", "private equity", "hedge fund", "spv", "tvpi", "dpi", "irr", "capital call"]
+    document_type: "investments"
+    definition: "Private investment fund / PE / VC / SPV. Tag under `investments` with `investment_name`, `indicative_market_value`, and put commitment/TVPI/IRR context in `notes`."
+
+  - term: "HDB / EC / Condo"
+    aliases: ["hdb", "executive condominium", "condo", "landed property"]
+    document_type: "properties"
+    definition: "Singapore residential property classification. Tag under `properties` (`property_type: HDB/Condo/EC/Landed`, address fields, `floor_area`, `floor_area_unit` defaulting to `sqft`)."

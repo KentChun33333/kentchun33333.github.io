@@ -35,7 +35,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Union
 
 from solutions.pipeline import EXCEL_EXTS, IMAGE_EXTS, PDF_EXTS, process_document_with_units
-from utils import active_llm_model, load_config, load_extraction_schema
+from utils import active_llm_model, active_schema_version, load_config, load_extraction_schema
 from utils.models import (
     ExtractedRecord,
     deduplicate_and_number,
@@ -105,6 +105,12 @@ def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
         type=Path,
         default=Path("config.yaml"),
         help="Path to config.yaml.",
+    )
+    parser.add_argument(
+        "--schema-version",
+        type=str,
+        default=None,
+        help="Extraction schema version key from config.yaml (e.g. 'v1_standard' or 'v2_ylp_target').",
     )
     parser.add_argument(
         "--pattern",
@@ -256,6 +262,7 @@ async def run_batch(
     workers: int,
     config_path: Path,
     skip_existing: bool = True,
+    schema_version: Optional[str] = None,
 ) -> dict:
     cfg = load_config(config_path)
     if not (1 <= workers <= cfg.batch.max_workers):
@@ -268,8 +275,9 @@ async def run_batch(
 
     output_dir.mkdir(parents=True, exist_ok=True)
     runs_dir = resolve_runs_dir(cfg)
+    eff_schema_version = active_schema_version(cfg, schema_version=schema_version)
     schema_hash = hashlib.sha256(
-        json.dumps(load_extraction_schema(cfg), sort_keys=True).encode("utf-8")
+        json.dumps(load_extraction_schema(cfg, schema_version=eff_schema_version), sort_keys=True).encode("utf-8")
     ).hexdigest()[:12]
 
     prev_summary = _load_previous_batch_summary(output_dir) if skip_existing else {}
@@ -439,6 +447,7 @@ async def run_batch(
                     cfg=cfg,
                     document_type=document_type,
                     llm_semaphore=global_qwen_sem,
+                    schema_version=eff_schema_version,
                 )
                 out_csv.write_text(csv_text, encoding="utf-8")
                 save_file_result(
@@ -565,6 +574,7 @@ async def run_batch(
         "run_id": run_id,
         "ui_url": ui_url,
         "client_name": client_name,
+        "schema_version": eff_schema_version,
         "workers": workers,
         "skip_existing": skip_existing,
         "skipped_existing": skipped_count,
@@ -620,6 +630,7 @@ def main() -> None:
             workers=workers,
             config_path=args.config,
             skip_existing=args.skip_existing,
+            schema_version=args.schema_version,
         )
     )
 

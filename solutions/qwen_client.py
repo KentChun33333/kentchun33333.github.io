@@ -44,7 +44,8 @@ def build_system_prompt(
         "Key Definitions by `document_type`:",
     ]
 
-    hint_norm = normalize_doc_type(doc_type_hint) if doc_type_hint else None
+    allowed_types = set(doc_types.keys())
+    hint_norm = normalize_doc_type(doc_type_hint, allowed_types=allowed_types) if doc_type_hint else None
 
     # Order hinted document_type first if provided, while keeping all types for mixed docs
     ordered_types = list(doc_types.keys())
@@ -587,6 +588,7 @@ class QwenClient:
 
         default_page = chunk[0].page_number if chunk else 1
         default_section = chunk[0].section_or_sheet if chunk else ""
+        allowed_types = set((self.schema.get("document_types") or {}).keys())
 
         records: List[ExtractedRecord] = []
         for item in raw_items:
@@ -611,7 +613,10 @@ class QwenClient:
                 ExtractedRecord(
                     client_name=client_name,
                     source_file=source_file,
-                    document_type=normalize_doc_type(item.get("document_type") or doc_type_hint),
+                    document_type=normalize_doc_type(
+                        item.get("document_type") or doc_type_hint,
+                        allowed_types=allowed_types or None,
+                    ),
                     section_or_sheet=str(item.get("section_or_sheet") or default_section).strip(),
                     page_number=page_num_int,
                     entity_or_ticker=str(item.get("entity_or_ticker") or "").strip(),

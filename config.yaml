@@ -105,7 +105,12 @@ runs:
   persist_api_extracts: true     # Save single /extract uploads to runs/ for visual review & labeling
 
 extraction:
-  schema_file: "extraction_schema.yaml"  # Configurable document types, key definitions & prompt templates
+  # Active schema version: "v1_standard" | "v2_ylp_target" (override via FIN_PLAN_SCHEMA_VERSION or FIN_PLAN_SCHEMA)
+  schema_version: "v1_standard"
+  schema_file: "extraction_schema.yaml"  # Fallback when schema_version is not listed below
+  schema_versions:
+    v1_standard: "extraction_schema.yaml"
+    v2_ylp_target: "extraction_schema_ylp_v2.yaml"
 
 csv:
   columns:

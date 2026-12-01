@@ -28,12 +28,20 @@ from solutions.qwen_client import (
     QwenClient,
     _extract_content_from_chat_response,
     _resolve_openai_url,
+    build_system_prompt,
     build_user_prompt,
     chunk_units_for_llm,
 )
 from solutions.verifier import verify_extraction
-from utils import active_llm_model, load_config, load_extraction_schema
-from utils.models import DeadlineBudget, ExtractedRecord, ExtractionResult, PageUnit, ProcessingStats
+from utils import (
+    active_llm_model,
+    active_schema_version,
+    list_schema_versions,
+    load_config,
+    load_extraction_schema,
+    resolve_schema_path,
+)
+from utils.models import DeadlineBudget, ExtractedRecord, ExtractionResult, PageUnit, ProcessingStats, normalize_doc_type
 from utils.run_store import (
     create_run,
     delete_run,
@@ -855,6 +863,119 @@ class TestVerifierAndUI(unittest.TestCase):
                 r_del = client.delete(f"/api/runs/{run_id}")
                 self.assertEqual(r_del.status_code, 200)
                 self.assertEqual(client.get("/api/runs").json()["runs"], [])
+
+    def test_multi_version_extraction_schema_v2_ylp_target(self) -> None:
+        cfg = load_config()
+        versions = list_schema_versions(cfg)
+        self.assertIn("v1_standard", versions)
+        self.assertIn("v2_ylp_target", versions)
+        self.assertEqual(active_schema_version(cfg), "v1_standard")
+        self.assertEqual(resolve_schema_path(cfg, "v1_standard").name, "extraction_schema.yaml")
+        self.assertEqual(resolve_schema_path(cfg, "v2_ylp_target").name, "extraction_schema_ylp_v2.yaml")
+
+        # Env override switches active version cleanly
+        with patch.dict(os.environ, {"FIN_PLAN_SCHEMA_VERSION": "v2_ylp_target"}):
+            self.assertEqual(active_schema_version(cfg), "v2_ylp_target")
+            s_env = load_extraction_schema(cfg)
+            self.assertIn("cash_on_hand", s_env["document_types"])
+            self.assertIn("cpf", s_env["document_types"])
+
+        # Unknown version raises explicit ValueError
+        with self.assertRaises(ValueError):
+            resolve_schema_path(cfg, "v99_unknown")
+
+        s_v1 = load_extraction_schema(cfg, schema_version="v1_standard")
+        s_v2 = load_extraction_schema(cfg, schema_version="v2_ylp_target")
+        v2_types = set(s_v2["document_types"].keys())
+        expected_v2 = {
+            "cash_on_hand",
+            "cpf",
+            "srs",
+            "investments",
+            "insurance",
+            "properties",
+            "liabilities",
+            "income",
+            "expenses",
+            "other",
+        }
+        self.assertEqual(v2_types, expected_v2)
+
+        # Verify critical YLP v2 keys & remarks rules are present in compiled system prompt
+        prompt_v2 = build_system_prompt(s_v2, doc_type_hint="cpf")
+        for needle in (
+            "cash_on_hand",
+            "account_balance",
+            "CPF Ordinary Account (OA)",
+            "CPF Special Account (SA)",
+            "CPF Retirement Account (RA)",
+            "vehicle_number",
+            "monthly_instalment_cash",
+            "monthly_instalment_cpf",
+            "projected_growth_rate",
+            "sqft",
+            "SGD",
+            "divide by 12",
+        ):
+            self.assertIn(needle, prompt_v2)
+
+        # Schema-aware normalize_doc_type respects active schema categories
+        self.assertEqual(normalize_doc_type("cash", allowed_types=v2_types), "cash_on_hand")
+        self.assertEqual(normalize_doc_type("cash", allowed_types=set(s_v1["document_types"].keys())), "bank_statement")
+        self.assertEqual(normalize_doc_type("cpf", allowed_types=v2_types), "cpf")
+        self.assertEqual(normalize_doc_type("srs", allowed_types=v2_types), "srs")
+        self.assertEqual(normalize_doc_type("investment", allowed_types=v2_types), "investments")
+        self.assertEqual(normalize_doc_type("real_estate", allowed_types=v2_types), "properties")
+        self.assertEqual(normalize_doc_type("liability", allowed_types=v2_types), "liabilities")
+        self.assertEqual(normalize_doc_type("income_tax", allowed_types=v2_types), "income")
+        self.assertEqual(normalize_doc_type("monthly_expenses", allowed_types=v2_types), "expenses")
+
+        # Triage keywords from v2 YAML score Singapore CPF/SRS/HDB/Housing Loan pages properly
+        kw_v2 = _load_schema_keywords_by_category(s_v2)
+        self.assertIn("cpf", kw_v2)
+        self.assertIn("srs", kw_v2)
+        self.assertIn("properties", kw_v2)
+        cpf_text = "CPF Statement: Ordinary Account Balance S$120,000.00 Special Account S$85,000.00 Retirement Account S$0.00"
+        sc_cpf, sigs_cpf = score_financial_page(cpf_text, keywords_by_cat=kw_v2)
+        self.assertGreater(sc_cpf, 10.0)
+        self.assertTrue(any("ordinary account" in s or "cpf" in s for s in sigs_cpf))
+
+        # Verifier supports v2 category names ('investments' / 'cash_on_hand')
+        units = [PageUnit(unit_id="p1", page_number=1, section_or_sheet="Page 1", text="DBS FD 50000 50000 100 10000")]
+        v2_records = [
+            ExtractedRecord(record_id=1, document_type="investments", page_number=1, entity_or_ticker="DBS", metric_key="shares", value_raw="100", value_numeric=100, currency="SGD"),
+            ExtractedRecord(record_id=2, document_type="investments", page_number=1, entity_or_ticker="DBS", metric_key="market_price", value_raw="500", value_numeric=500, currency="SGD"),
+            ExtractedRecord(record_id=3, document_type="investments", page_number=1, entity_or_ticker="DBS", metric_key="market_value", value_raw="50000", value_numeric=50000, currency="SGD"),
+        ]
+        _, summary_v2 = verify_extraction(v2_records, units)
+        checks_v2 = {c["name"]: c for c in summary_v2["checks"]}
+        self.assertEqual(checks_v2["Position math (DBS)"]["status"], "pass")
+
+        # batch_run CLI flag parses --schema-version
+        args = batch_run.parse_args(["--schema-version", "v2_ylp_target"])
+        self.assertEqual(args.schema_version, "v2_ylp_target")
+
+        # FastAPI endpoints honor ?schema_version=v2_ylp_target and reject unknown versions
+        client = TestClient(api_app.app)
+        r_schema = client.get("/schema?schema_version=v2_ylp_target")
+        self.assertEqual(r_schema.status_code, 200)
+        self.assertIn("cpf", r_schema.json()["document_types"])
+
+        r_prompts = client.get("/prompts?schema_version=v2_ylp_target&document_type=properties")
+        self.assertEqual(r_prompts.status_code, 200)
+        pdata = r_prompts.json()
+        self.assertEqual(pdata["schema_version"], "v2_ylp_target")
+        self.assertEqual(pdata["schema_file"], "extraction_schema_ylp_v2.yaml")
+        self.assertIn("properties", pdata["document_types"])
+        self.assertIn("floor_area_unit", pdata["system_prompt"])
+
+        r_meta = client.get("/api/meta?schema_version=v2_ylp_target")
+        self.assertEqual(r_meta.status_code, 200)
+        self.assertEqual(r_meta.json()["schema_version"], "v2_ylp_target")
+        self.assertIn("cpf", r_meta.json()["keys_by_type"])
+
+        r_bad = client.get("/schema?schema_version=nonexistent")
+        self.assertEqual(r_bad.status_code, 400)
 
 
 if __name__ == "__main__":

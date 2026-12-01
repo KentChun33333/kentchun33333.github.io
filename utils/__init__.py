@@ -171,20 +171,59 @@ def load_config(
     return cfg
 
 
-def load_extraction_schema(cfg: ConfigNode | None = None) -> dict[str, Any]:
-    """Load configurable document_type key definitions & prompt templates from YAML."""
-    schema_rel = None
-    if cfg and "extraction" in cfg and "schema_file" in cfg["extraction"]:
-        schema_rel = cfg["extraction"]["schema_file"]
-    env_override = os.environ.get("FIN_PLAN_SCHEMA")
-    if env_override:
-        path = Path(env_override)
-    elif schema_rel:
-        p = Path(schema_rel)
-        path = p if p.is_absolute() else PROJECT_ROOT / p
-    else:
-        path = DEFAULT_SCHEMA_PATH
+def active_schema_version(cfg: ConfigNode | None = None, schema_version: str | None = None) -> str:
+    """Return the active extraction schema version key (e.g. 'v1_standard' or 'v2_ylp_target')."""
+    if schema_version and schema_version.strip():
+        return schema_version.strip()
+    if env_ver := os.environ.get("FIN_PLAN_SCHEMA_VERSION"):
+        if env_ver.strip():
+            return env_ver.strip()
+    if cfg and "extraction" in cfg and cfg["extraction"].get("schema_version"):
+        return str(cfg["extraction"]["schema_version"]).strip()
+    return "v1_standard"
 
+
+def list_schema_versions(cfg: ConfigNode | None = None) -> dict[str, str]:
+    """Return mapping of configured schema version names to their YAML filenames."""
+    if cfg and "extraction" in cfg and isinstance(cfg["extraction"].get("schema_versions"), dict):
+        return {str(k): str(v) for k, v in cfg["extraction"]["schema_versions"].items()}
+    return {"v1_standard": DEFAULT_SCHEMA_PATH.name}
+
+
+def resolve_schema_path(cfg: ConfigNode | None = None, schema_version: str | None = None) -> Path:
+    """Resolve the active extraction schema YAML path using env override, version map, or schema_file."""
+    if not schema_version:
+        if env_override := os.environ.get("FIN_PLAN_SCHEMA"):
+            return Path(env_override)
+
+    versions = list_schema_versions(cfg)
+    ver_key = active_schema_version(cfg, schema_version=schema_version)
+    schema_rel: str | None = None
+
+    if schema_version or os.environ.get("FIN_PLAN_SCHEMA_VERSION"):
+        if ver_key in versions:
+            schema_rel = versions[ver_key]
+        else:
+            raise ValueError(
+                f"Unknown schema_version '{ver_key}'. Available: {sorted(versions.keys())}"
+            )
+    elif ver_key in versions:
+        schema_rel = versions[ver_key]
+    elif cfg and "extraction" in cfg and cfg["extraction"].get("schema_file"):
+        schema_rel = str(cfg["extraction"]["schema_file"])
+
+    if schema_rel:
+        p = Path(schema_rel)
+        return p if p.is_absolute() else PROJECT_ROOT / p
+    return DEFAULT_SCHEMA_PATH
+
+
+def load_extraction_schema(
+    cfg: ConfigNode | None = None,
+    schema_version: str | None = None,
+) -> dict[str, Any]:
+    """Load configurable document_type key definitions & prompt templates from YAML."""
+    path = resolve_schema_path(cfg, schema_version=schema_version)
     if not path.exists():
         raise FileNotFoundError(f"Extraction schema YAML not found: {path}")
     with path.open("r", encoding="utf-8") as f:

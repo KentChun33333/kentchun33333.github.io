@@ -87,7 +87,7 @@ def _run_arithmetic_checks(records: List[ExtractedRecord]) -> List[Dict[str, Any
     # 1. Bank statement reconciliation: beginning + deposits - withdrawals == ending
     bank_by_entity: Dict[str, Dict[str, float]] = defaultdict(dict)
     for r in records:
-        if r.document_type == "bank_statement" and r.value_numeric is not None:
+        if r.document_type in ("bank_statement", "cash_on_hand") and r.value_numeric is not None:
             ent = (r.entity_or_ticker or r.section_or_sheet or "account").strip()
             key = r.metric_key.strip().lower()
             if key in ("beginning_balance", "ending_balance", "total_deposits", "total_withdrawals"):
@@ -123,7 +123,7 @@ def _run_arithmetic_checks(records: List[ExtractedRecord]) -> List[Dict[str, Any
     cash_sweeps: List[Tuple[float, str]] = []
 
     for r in records:
-        if r.document_type != "investment" or r.value_numeric is None:
+        if r.document_type not in ("investment", "investments") or r.value_numeric is None:
             continue
         ent = (r.entity_or_ticker or "").strip()
         key = r.metric_key.strip().lower()
