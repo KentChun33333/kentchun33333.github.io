@@ -829,6 +829,16 @@ class TestVerifierAndUI(unittest.TestCase):
                 r_ui = client.get("/ui")
                 self.assertEqual(r_ui.status_code, 200)
                 self.assertIn("Financial Plan Review", r_ui.text)
+                self.assertIn("/ui/assets/css/app.css", r_ui.text)
+                self.assertIn("/ui/assets/js/app.js", r_ui.text)
+
+                r_css = client.get("/ui/assets/css/app.css")
+                self.assertEqual(r_css.status_code, 200)
+                self.assertIn("--bg:", r_css.text)
+
+                r_js = client.get("/ui/assets/js/app.js")
+                self.assertEqual(r_js.status_code, 200)
+                self.assertIn("renderScatterChart", r_js.text)
 
                 self.assertEqual(client.get("/api/meta").status_code, 200)
                 r_runs = client.get("/api/runs")

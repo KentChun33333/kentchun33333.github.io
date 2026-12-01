@@ -39,6 +39,7 @@ from typing import Any, List, Literal, Optional
 import uvicorn
 from fastapi import Body, FastAPI, File, Form, HTTPException, Query, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
+from fastapi.staticfiles import StaticFiles
 
 from solutions.ocr_client import PaddleOCRClient
 from solutions.pipeline import process_document_with_units
@@ -89,6 +90,15 @@ cfg = load_config()
 # Shared global semaphore capping simultaneous Qwen3.8 calls across requests
 GLOBAL_LLM_SEMAPHORE = asyncio.Semaphore(cfg.llm.max_concurrent_calls)
 UI_INDEX_PATH = PROJECT_ROOT / "ui" / "index.html"
+UI_ASSETS_DIR = PROJECT_ROOT / "ui" / "assets"
+
+
+class NoCacheStaticFiles(StaticFiles):
+    async def get_response(self, path: str, scope):
+        resp = await super().get_response(path, scope)
+        resp.headers["Cache-Control"] = "no-store"
+        return resp
+
 
 app = FastAPI(
     title="your-finanical-plan Extraction API & Labeling UI",
@@ -99,6 +109,9 @@ app = FastAPI(
     ),
     version="1.1.0",
 )
+
+if UI_ASSETS_DIR.is_dir():
+    app.mount("/ui/assets", NoCacheStaticFiles(directory=str(UI_ASSETS_DIR)), name="ui-assets")
 
 
 def _runs_dir() -> Path:

@@ -5,16 +5,42 @@
   <meta name="viewport" content="width=device-width,initial-scale=1" />
   <title>your-financial-plan — Architecture Walkthrough</title>
   <style>
+    :root {
+      --bg: #f5efe6;
+      --surface: #ffffff;
+      --surface-soft: #faf6ef;
+      --trough: #ebe3d5;
+      --border: #d4cab8;
+      --border-strong: #b2a694;
+      --border-soft: #e9e1d3;
+      --ink: #1c1917;
+      --muted: #57534e;
+      --accent: #c95d3c;
+      --accent-soft: #fcece4;
+      --accent-border: #e5a992;
+      --ok: #1d8a68;
+      --ok-soft: #e6f5f0;
+      --ok-border: #a7dac9;
+      --blue: #3b6fd8;
+      --blue-soft: #ecf3fe;
+      --blue-border: #bdd3f8;
+    }
+
     * { box-sizing: border-box; }
     body {
       margin: 0;
-      background: #f5f6f5;
-      color: #152636;
+      background-color: var(--bg);
+      background-image:
+        linear-gradient(to right, rgba(221, 213, 199, 0.42) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(221, 213, 199, 0.42) 1px, transparent 1px);
+      background-size: 28px 28px;
+      color: var(--ink);
       font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
     }
     header {
-      border-bottom: 1px solid #dce2e5;
-      background: #ffffff;
+      border-bottom: 1px solid var(--border);
+      background: rgba(255, 255, 255, 0.94);
+      backdrop-filter: blur(6px);
       padding: 15px 4%;
       display: flex;
       justify-content: space-between;
@@ -25,45 +51,55 @@
       font-weight: 700;
     }
     header .left { display: flex; align-items: center; gap: 10px; }
-    header .left span { color: #687780; font-weight: 500; }
-    nav { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+    header .left span { color: var(--muted); font-weight: 500; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11.5px; }
+    nav {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      flex-wrap: wrap;
+      background: var(--trough);
+      border: 1.5px solid var(--border-strong);
+      border-radius: 9px;
+      padding: 2px;
+    }
     nav a {
       text-decoration: none;
-      color: #536675;
-      font-weight: 600;
+      color: #44403c;
+      font-weight: 700;
       font-size: 12.5px;
-      padding: 6px 11px;
+      padding: 6px 12px;
       border-radius: 7px;
       border: 1px solid transparent;
       transition: all .15s;
     }
-    nav a:hover { background: #f1f4f6; color: #152636; }
+    nav a:hover:not(.active) { background: rgba(255, 255, 255, .65); color: var(--ink); }
     nav a.active {
-      background: #fff1f1;
-      color: #b72828;
-      border-color: #ebc2c2;
+      background: var(--accent);
+      color: #ffffff;
+      border-color: var(--accent);
+      box-shadow: 0 1px 3px rgba(201, 93, 60, .28);
     }
 
     main {
       max-width: 1280px;
       margin: 0 auto;
-      padding: 14px 24px 32px;
+      padding: 16px 24px 36px;
     }
 
-    /* Two-column layout: Left control/vertical stepper + Right 2D diagram stage */
+    /* Two-column layout: Left compact layer stepper + Right 2D diagram stage */
     .workspace {
       display: grid;
-      grid-template-columns: 310px 1fr;
+      grid-template-columns: 256px 1fr;
       gap: 16px;
       align-items: start;
     }
 
-    /* Left Panel: Controls + Vertical Step 1..7 */
+    /* Left Panel: Controls + Layer 01..04 */
     .sidebar {
-      background: #ffffff;
-      border: 1px solid #dce2e5;
-      border-radius: 16px;
-      padding: 16px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 14px;
       position: sticky;
       top: 16px;
     }
@@ -71,32 +107,34 @@
       display: flex;
       justify-content: space-between;
       align-items: center;
-      margin-bottom: 10px;
+      margin-bottom: 9px;
     }
     .ctrl-head small {
-      font-size: 11px;
-      font-weight: 800;
+      font-size: 10.5px;
+      font-weight: 600;
       letter-spacing: .09em;
-      color: #627381;
+      color: var(--muted);
       text-transform: uppercase;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
     }
     .count {
-      font-size: 12px;
-      font-weight: 700;
-      color: #b72828;
+      font-size: 11.5px;
+      font-weight: 500;
+      color: var(--accent);
       font-variant-numeric: tabular-nums;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
     }
     .progress {
       width: 100%;
-      height: 5px;
-      background: #e1e5e7;
+      height: 4px;
+      background: var(--trough);
       border-radius: 10px;
       overflow: hidden;
-      margin-bottom: 12px;
+      margin-bottom: 11px;
     }
     .progress i {
       display: block;
-      background: #c52c2c;
+      background: var(--accent);
       height: 100%;
       transition: width .3s ease;
     }
@@ -104,31 +142,34 @@
       display: grid;
       grid-template-columns: 1fr auto auto auto;
       gap: 6px;
-      margin-bottom: 14px;
-      padding-bottom: 14px;
-      border-bottom: 1px solid #e6ebee;
+      margin-bottom: 12px;
+      padding-bottom: 12px;
+      border-bottom: 1px solid var(--border-soft);
     }
     button {
-      background: #ffffff;
-      color: #152636;
-      border: 1px solid #cfd7de;
+      background: var(--surface);
+      color: var(--ink);
+      border: 1.5px solid var(--border-strong);
       border-radius: 8px;
-      padding: 8px 10px;
+      padding: 7px 9px;
       cursor: pointer;
-      font: 600 12.5px system-ui, sans-serif;
-      min-height: 36px;
+      font: 500 12.5px system-ui, sans-serif;
+      min-height: 34px;
+      box-shadow: 0 1px 0 rgba(28, 25, 23, .08);
       transition: all .15s;
     }
-    button:hover:not(:disabled) { border-color: #152636; }
+    button:hover:not(:disabled) { border-color: var(--ink); background: #f3ece0; }
     button.primary {
-      background: #152636;
+      background: var(--ink);
       color: #ffffff;
-      border-color: #152636;
+      border-color: var(--ink);
+      font-weight: 600;
+      box-shadow: 0 1px 2px rgba(28, 25, 23, .22);
     }
-    button.primary:hover { background: #233849; }
-    button:disabled { opacity: .38; cursor: default; }
+    button.primary:hover { background: var(--accent); border-color: var(--accent); }
+    button:disabled { opacity: .4; cursor: default; box-shadow: none; }
 
-    /* Vertical Step 1 -> Step 7 list */
+    /* Vertical Layer 01 -> Layer 04 list */
     .step-list {
       display: flex;
       flex-direction: column;
@@ -139,81 +180,85 @@
       width: 100%;
       text-align: left;
       display: grid;
-      grid-template-columns: 30px 1fr;
-      gap: 10px;
+      grid-template-columns: 28px 1fr;
+      gap: 9px;
       align-items: center;
       padding: 9px 10px;
       border-radius: 10px;
-      border: 1px solid #e2e7ea;
-      background: #f9fbfb;
+      border: 1.5px solid var(--border);
+      background: var(--surface-soft);
       min-height: 0;
+      box-shadow: none;
     }
     .step-item:hover {
-      background: #f1f5f7;
-      border-color: #b7c5d0;
+      background: var(--surface);
+      border-color: var(--ink);
     }
     .step-num {
-      width: 28px;
-      height: 28px;
-      border-radius: 8px;
+      width: 26px;
+      height: 26px;
+      border-radius: 7px;
       display: grid;
       place-items: center;
-      font: 700 11.5px ui-monospace, SFMono-Regular, Menlo, monospace;
-      background: #eef2f5;
-      color: #536675;
-      border: 1px solid #d4dde3;
+      font: 500 11px ui-monospace, SFMono-Regular, Menlo, monospace;
+      background: var(--trough);
+      color: #44403c;
+      border: 1px solid var(--border-strong);
       transition: all .2s;
     }
     .step-body b {
       display: block;
       font-size: 13px;
-      color: #152636;
+      font-weight: 500;
+      color: var(--ink);
       line-height: 1.25;
     }
     .step-body span {
       display: block;
-      font-size: 11.5px;
-      font-weight: 500;
-      color: #627381;
+      font-size: 11px;
+      font-weight: 400;
+      color: var(--muted);
       margin-top: 2px;
-      line-height: 1.25;
+      line-height: 1.3;
     }
 
-    /* Active (red) & Completed (green) vertical step states */
+    /* Active (terracotta) & Completed (mint-emerald) vertical layer states */
     .step-item.active {
-      background: #fff1f1;
-      border-color: #c52c2c;
-      box-shadow: 0 2px 10px rgba(197, 44, 44, .08);
+      background: var(--accent-soft);
+      border: 2px solid var(--accent);
+      box-shadow: 0 2px 10px rgba(201, 93, 60, .14);
     }
     .step-item.active .step-num {
-      background: #c52c2c;
+      background: var(--accent);
       color: #ffffff;
-      border-color: #c52c2c;
+      border-color: var(--accent);
+      font-weight: 600;
     }
-    .step-item.active .step-body b { color: #9c1f1f; }
+    .step-item.active .step-body b { color: #9a3d20; font-weight: 600; }
 
     .step-item.done {
-      background: #edf8f2;
-      border-color: #88c7ad;
+      background: var(--ok-soft);
+      border-color: var(--ok-border);
     }
     .step-item.done .step-num {
-      background: #449675;
+      background: var(--ok);
       color: #ffffff;
-      border-color: #449675;
+      border-color: var(--ok);
     }
 
     .kbd-hint {
       margin-top: 12px;
       font-size: 11.5px;
-      color: #72828e;
+      color: var(--muted);
       text-align: center;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
     }
 
     /* Right Panel: 2D SVG Stage + Caption */
     .stage {
-      background: #ffffff;
-      border: 1px solid #dce2e5;
-      border-radius: 16px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
       padding: 14px 16px 12px;
     }
     .diagram {
@@ -224,56 +269,57 @@
       margin: 0 auto;
     }
 
-    svg text { font-family: system-ui, -apple-system, sans-serif; fill: #233849; }
+    svg text { font-family: system-ui, -apple-system, sans-serif; fill: #1c1917; }
     svg .label { font-size: 15px; font-weight: 700; }
-    svg .sublabel { font-size: 12px; fill: #627381; }
-    svg .lane-title { font-size: 11.5px; font-weight: 700; fill: #627381; letter-spacing: .06em; }
-    svg .lane { fill: #f7f9fa; stroke: #dce2e5; stroke-width: 1.2; }
-    svg .box { fill: #ffffff; stroke: #aab9c5; stroke-width: 1.5; transition: fill .25s, stroke .25s; }
-    svg .wire { fill: none; stroke: #b9c3cb; stroke-width: 2; marker-end: url(#arrow); transition: stroke .25s, stroke-width .25s; }
+    svg .sublabel { font-size: 12px; fill: #57534e; }
+    svg .lane-title { font-size: 11.5px; font-weight: 700; fill: #78716c; letter-spacing: .06em; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+    svg .lane { fill: #faf6ef; stroke: #ddd5c7; stroke-width: 1.2; }
+    svg .box { fill: #ffffff; stroke: #b8ada0; stroke-width: 1.5; transition: fill .25s, stroke .25s; }
+    svg .wire { fill: none; stroke: #bfb5a7; stroke-width: 2; marker-end: url(#arrow); transition: stroke .25s, stroke-width .25s; }
 
     svg .part { transition: opacity .3s ease; cursor: pointer; }
     svg .muted { opacity: .34; }
-    svg .focus .box { fill: #fff1f1; stroke: #c52c2c; stroke-width: 2.5; }
-    svg .past .box { fill: #edf8f2; stroke: #449675; stroke-width: 1.8; }
-    svg .focus.wire { stroke: #c52c2c; stroke-width: 3; marker-end: url(#redArrow); }
-    svg .past.wire { stroke: #449675; stroke-width: 2.2; marker-end: url(#greenArrow); }
+    svg .focus .box { fill: #fcece4; stroke: #c95d3c; stroke-width: 2.5; }
+    svg .past .box { fill: #e6f5f0; stroke: #1d8a68; stroke-width: 1.8; }
+    svg .focus.wire { stroke: #c95d3c; stroke-width: 3; marker-end: url(#redArrow); }
+    svg .past.wire { stroke: #1d8a68; stroke-width: 2.2; marker-end: url(#greenArrow); }
 
-    svg .chip rect { fill: #f1f4f6; stroke: #b7c5d0; stroke-width: 1.2; transition: all .25s; }
-    svg .chip text { font: 600 11.5px ui-monospace, SFMono-Regular, Menlo, monospace; fill: #516270; }
-    svg .chip.keep rect { fill: #e1f3e9; stroke: #449675; }
-    svg .chip.keep text { fill: #176947; }
-    svg .chip.active rect { fill: #eaf2fc; stroke: #5283b0; }
-    svg .chip.active text { fill: #285b88; }
-    svg .chip.drop rect { fill: #f5f6f7; stroke: #d4dce2; stroke-dasharray: 3 2; }
-    svg .chip.drop text { fill: #9aa7b2; }
+    svg .chip rect { fill: #faf6ef; stroke: #c5baa9; stroke-width: 1.2; transition: all .25s; }
+    svg .chip text { font: 600 11.5px ui-monospace, SFMono-Regular, Menlo, monospace; fill: #44403c; }
+    svg .chip.keep rect { fill: #e6f5f0; stroke: #1d8a68; }
+    svg .chip.keep text { fill: #14694f; }
+    svg .chip.active rect { fill: #ecf3fe; stroke: #3b6fd8; }
+    svg .chip.active text { fill: #2450ad; }
+    svg .chip.drop rect { fill: #f5efe6; stroke: #d4cab8; stroke-dasharray: 3 2; }
+    svg .chip.drop text { fill: #8c8173; }
 
     .caption {
       display: grid;
       grid-template-columns: 92px 1fr;
       gap: 12px;
       align-items: center;
-      border-top: 1px solid #e2e7e9;
+      border-top: 1px solid var(--border-soft);
       padding: 14px 8px 4px;
       margin-top: 10px;
       min-height: 76px;
     }
     .caption small {
       font-size: 11px;
-      color: #b72828;
+      color: var(--accent);
       font-weight: 800;
       letter-spacing: .1em;
       text-transform: uppercase;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
     }
     .caption strong {
       font-size: clamp(16px, 1.7vw, 20px);
       display: block;
-      color: #152636;
+      color: var(--ink);
     }
     .caption p {
       margin: 4px 0 0;
       font-size: 13.5px;
-      color: #61717d;
+      color: var(--muted);
       line-height: 1.45;
     }
 
@@ -281,9 +327,9 @@
       text-align: center;
       font-size: 14px;
       margin: 20px 0 18px;
-      color: #536675;
+      color: var(--muted);
     }
-    .takeaway b { color: #152636; }
+    .takeaway b { color: var(--ink); }
 
     .summary-grid {
       display: grid;
@@ -291,36 +337,37 @@
       gap: 12px;
     }
     .mini-card {
-      background: #ffffff;
-      border: 1px solid #dce2e5;
+      background: var(--surface);
+      border: 1px solid var(--border);
       border-radius: 12px;
       padding: 14px 16px;
     }
     .mini-card small {
       display: block;
       font-size: 11px;
-      font-weight: 700;
-      color: #627381;
+      font-weight: 800;
+      color: var(--accent);
       letter-spacing: .06em;
       text-transform: uppercase;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
       margin-bottom: 4px;
     }
     .mini-card strong {
       display: block;
       font-size: 14.5px;
-      color: #152636;
+      color: var(--ink);
       margin-bottom: 4px;
     }
     .mini-card p {
       margin: 0;
       font-size: 13px;
-      color: #60717e;
+      color: var(--muted);
       line-height: 1.45;
     }
     .bounds-card {
       margin-top: 14px;
-      background: #ffffff;
-      border: 1px solid #dce2e5;
+      background: var(--surface);
+      border: 1px solid var(--border);
       border-radius: 14px;
       padding: 16px 18px;
     }
@@ -332,8 +379,8 @@
       flex-wrap: wrap;
       margin-bottom: 10px;
     }
-    .bounds-head strong { font-size: 14.5px; color: #152636; }
-    .bounds-head span { font-size: 12px; color: #627381; }
+    .bounds-head strong { font-size: 14.5px; color: var(--ink); }
+    .bounds-head span { font-size: 12px; color: var(--muted); }
     .bounds-table {
       width: 100%;
       border-collapse: collapse;
@@ -342,26 +389,27 @@
     .bounds-table th {
       text-align: left;
       font-size: 11px;
-      font-weight: 700;
+      font-weight: 800;
       letter-spacing: .05em;
       text-transform: uppercase;
-      color: #627381;
-      background: #f7f9fa;
-      padding: 7px 10px;
-      border-bottom: 1px solid #dce2e5;
+      color: var(--muted);
+      background: var(--surface-soft);
+      padding: 8px 10px;
+      border-bottom: 1px solid var(--border);
     }
     .bounds-table td {
-      padding: 7px 10px;
-      border-bottom: 1px solid #ebeff2;
-      color: #233849;
+      padding: 8px 10px;
+      border-bottom: 1px solid var(--border-soft);
+      color: var(--ink);
       vertical-align: top;
     }
     .bounds-table tr:last-child td { border-bottom: none; }
     code {
       font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
       font-size: 12px;
-      background: #f1f4f6;
-      color: #152636;
+      background: var(--surface-soft);
+      border: 1px solid var(--border-soft);
+      color: var(--ink);
       padding: 1px 5px;
       border-radius: 4px;
     }
@@ -396,84 +444,63 @@
 
   <main>
     <div class="workspace">
-      <!-- LEFT PANEL: Animation Controls + Vertical Steps 1..7 -->
-      <aside class="sidebar" aria-label="Animation controls and steps">
+      <!-- LEFT PANEL: Simplified Layer-by-Layer Controls (01..04) -->
+      <aside class="sidebar" aria-label="Architecture layer controls">
         <div class="ctrl-head">
-          <small>Walkthrough Controls</small>
-          <span id="count" class="count">Step 1 / 7</span>
+          <small>Layers</small>
+          <span id="count" class="count">1 / 4</span>
         </div>
         <div class="progress"><i id="bar"></i></div>
         <div class="controls">
           <button id="play" class="primary">Play</button>
-          <button id="prev" title="Previous step">&larr;</button>
-          <button id="next" title="Next step">&rarr;</button>
+          <button id="prev" title="Previous layer">&larr;</button>
+          <button id="next" title="Next layer">&rarr;</button>
           <button id="restart" title="Restart">&#8634;</button>
         </div>
 
         <div class="step-list" id="stepList">
           <button class="step-item" onclick="go(0)">
             <span class="step-num">01</span>
-            <span class="step-body"><b>Intake &amp; 50s SLA</b><span>name + file &middot; YAML schema</span></span>
+            <span class="step-body"><b>Intake &amp; SLA Router</b><span>50s budget &middot; dual YAML</span></span>
           </button>
           <button class="step-item" onclick="go(1)">
             <span class="step-num">02</span>
-            <span class="step-body"><b>Excel Parser</b><span>2D table split &middot; 0 OCR</span></span>
+            <span class="step-body"><b>Modality Parsers</b><span>Excel &middot; PDF &middot; Triage &middot; Image</span></span>
           </button>
           <button class="step-item" onclick="go(2)">
             <span class="step-num">03</span>
-            <span class="step-body"><b>Small PDF (&le; 9 pages)</b><span>Markdown tables + scan OCR</span></span>
+            <span class="step-body"><b>Qwen3.8 Inference</b><span>Smart chunk &middot; glossary</span></span>
           </button>
           <button class="step-item" onclick="go(3)">
             <span class="step-num">04</span>
-            <span class="step-body"><b>Large PDF (&gt; 9p Triage)</b><span>Doc-aware score &rarr; 8&ndash;12p MD</span></span>
-          </button>
-          <button class="step-item" onclick="go(4)">
-            <span class="step-num">05</span>
-            <span class="step-body"><b>Images &amp; WebM</b><span>HEIC/WEBM/JPG &rarr; &le;1024px</span></span>
-          </button>
-          <button class="step-item" onclick="go(5)">
-            <span class="step-num">06</span>
-            <span class="step-body"><b>Local Qwen3.8 Chunks</b><span>Density-aware &middot; Glossary</span></span>
-          </button>
-          <button class="step-item" onclick="go(6)">
-            <span class="step-num">07</span>
-            <span class="step-body"><b>Verify, Persist &amp; CSV</b><span>Grounding &middot; Math &middot; /ui</span></span>
+            <span class="step-body"><b>Verify, CSV &amp; UI</b><span>Grounding &middot; math &middot; report</span></span>
           </button>
         </div>
 
-        <div class="kbd-hint">Use &uarr;/&darr; or &larr;/&rarr; keys, or click any box</div>
+        <div class="kbd-hint">&uarr;/&darr; or click any layer</div>
       </aside>
 
       <!-- RIGHT PANEL: 2D Interactive SVG Diagram + Caption -->
       <section class="stage">
-        <svg class="diagram" viewBox="0 0 960 656" role="img" aria-labelledby="dt dd">
+        <svg class="diagram" viewBox="0 64 960 592" role="img" aria-labelledby="dt dd">
           <title id="dt">Layered financial extraction pipeline architecture</title>
           <desc id="dd">Incoming documents enter a 50-second SLA router, branch into four specialized modality parsers (Excel with 2D table segmentation, small PDF with table-aware Markdown and scan OCR, large PDF with PyMuPDF/PaddleOCR triage and top-8 selection, and images/WebM), converge into chunked local Qwen3.8 inference with on-demand domain glossary injection, pass through deterministic grounding and arithmetic verification, and output 15-column CSV plus persisted Review UI runs.</desc>
 
           <defs>
             <marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
-              <path d="M0 0 L8 4 L0 8Z" fill="#b9c3cb" />
+              <path d="M0 0 L8 4 L0 8Z" fill="#bfb5a7" />
             </marker>
             <marker id="redArrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
-              <path d="M0 0 L8 4 L0 8Z" fill="#c52c2c" />
+              <path d="M0 0 L8 4 L0 8Z" fill="#c95d3c" />
             </marker>
             <marker id="greenArrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
-              <path d="M0 0 L8 4 L0 8Z" fill="#449675" />
+              <path d="M0 0 L8 4 L0 8Z" fill="#1d8a68" />
             </marker>
           </defs>
-
-          <!-- TOP INPUT NODE -->
-          <g id="input" class="part" onclick="go(0)">
-            <rect class="box" x="255" y="10" width="450" height="46" rx="10" />
-            <text class="label" x="480" y="31" text-anchor="middle">Client Upload: name + file</text>
-            <text class="sublabel" x="480" y="47" text-anchor="middle">POST /extract, /api/runs/upload (UI), or batch_run.py</text>
-          </g>
 
           <!-- LANE 01: INTAKE & CONTROL -->
           <rect class="lane" x="14" y="74" width="932" height="94" rx="12" />
           <text class="lane-title" x="32" y="96">01 / INTAKE &amp; SLA CONTROL</text>
-
-          <path id="w_in" class="wire part" d="M480 56 V96" />
 
           <g id="router" class="part" onclick="go(0)">
             <rect class="box" x="180" y="100" width="600" height="54" rx="10" />
@@ -503,7 +530,7 @@
           </g>
 
           <!-- Solution B: Small PDF (Table-Aware Markdown + Scan OCR) -->
-          <g id="s_spdf" class="part" onclick="go(2)">
+          <g id="s_spdf" class="part" onclick="go(1)">
             <rect class="box" x="264" y="218" width="200" height="146" rx="10" />
             <text class="label" x="364" y="242" text-anchor="middle">Small PDF (&le;9p)</text>
             <text class="sublabel" x="364" y="260" text-anchor="middle">PyMuPDF find_tables() &rarr; MD</text>
@@ -515,7 +542,7 @@
           </g>
 
           <!-- Solution C: Large PDF (>9p Triage) -->
-          <g id="s_lpdf" class="part" onclick="go(3)">
+          <g id="s_lpdf" class="part" onclick="go(1)">
             <rect class="box" x="496" y="218" width="200" height="146" rx="10" />
             <text class="label" x="596" y="242" text-anchor="middle">Large PDF (&gt;9p)</text>
             <text class="sublabel" x="596" y="260" text-anchor="middle">Text probe + scan OCR (:8866)</text>
@@ -528,7 +555,7 @@
           </g>
 
           <!-- Solution D: Images & WebM -->
-          <g id="s_img" class="part" onclick="go(4)">
+          <g id="s_img" class="part" onclick="go(1)">
             <rect class="box" x="728" y="218" width="200" height="146" rx="10" />
             <text class="label" x="828" y="242" text-anchor="middle">Images &amp; WebM</text>
             <text class="sublabel" x="828" y="260" text-anchor="middle">HEIC · WEBM · JPG · PNG · WEBP</text>
@@ -548,7 +575,7 @@
           <rect class="lane" x="14" y="400" width="932" height="154" rx="12" />
           <text class="lane-title" x="32" y="422">03 / QWEN3.8 INFERENCE (LOCAL OR COORDINATOR &middot; BOUNDED CONTEXT, GLOSSARY &amp; CONCURRENCY)</text>
 
-          <g id="qwen" class="part" onclick="go(5)">
+          <g id="qwen" class="part" onclick="go(2)">
             <rect class="box" x="62" y="432" width="836" height="110" rx="10" />
             <text class="label" x="84" y="460">Qwen3.8 Engine</text>
             <text class="sublabel" x="84" y="479">Local :8081 | Coordinator</text>
@@ -565,7 +592,7 @@
 
           <!-- OUTPUT WIRE & NODE -->
           <path id="w_out" class="wire part" d="M480 542 V570" />
-          <g id="output" class="part" onclick="go(6)">
+          <g id="output" class="part" onclick="go(3)">
             <rect class="box" x="108" y="574" width="744" height="72" rx="10" />
             <text class="label" x="480" y="597" text-anchor="middle">Deterministic Verifier + 15-Col CSV + Foldable Review UI &amp; Output Report</text>
             <text class="sublabel" x="480" y="616" text-anchor="middle">Numeric parsing &amp; dedup &rarr; Verbatim grounding (0.35&ndash;0.98) + 5 financial math checks (&lt;2ms, 0 LLM)</text>
@@ -669,53 +696,43 @@
   <script>
     const frames = [
       {
-        title: 'Receive minimal client input and start the 50s SLA clock.',
+        title: 'Layer 01 — Intake, Format Router & 50s SLA Control.',
         message: 'Only name and file are required (document_type and schema_version are optional) across POST /extract, the /ui uploader, and batch_run.py. DeadlineBudget tracks the 50s hard SLA (4s soft margin; 180s/file in batch mode) while config.yaml selects v1_standard (8 types, 65 keys) or v2_ylp_target (10 YLP types, 67 keys).',
-        focus: ['w_in', 'router'],
-        past: ['input'],
+        focus: ['router'],
+        past: [],
         chips: {}
       },
       {
-        title: 'Solution A — Personal Excel: 2D connected-region table segmentation (Qwen3.8 only).',
-        message: 'openpyxl(data_only=True) reads cells only (0 OCR, max 2000 rows x 40 cols per sheet). _find_table_regions() runs 4-connected component + bounding-box merging to separate stacked or side-by-side tables on a single sheet (excel_table / excel_multi_table), tagging each block with sheet coordinates (e.g. A1:F10).',
-        focus: ['w_xl', 's_excel'],
-        past: ['input', 'w_in', 'router'],
-        chips: { c_xl1: 'active', c_xl2: 'keep' }
+        title: 'Layer 02 — Four Specialized Modality Parsers (Excel, Small PDF, Large PDF Triage, Images/WebM).',
+        message: 'Routes each file to its optimal parser: Excel runs cell-only 2D table splitting (0 OCR, <=2000x40); Small PDF (<=9p) extracts column-locked Markdown tables + scan OCR (<60 chars); Large PDF (>9p) runs doc-aware triage + adaptive 8–12p selection (local :8866 or single-call Coordinator whole-PDF OCR); Images/WebM clamp to <=1024px JPEG and fuse row-aligned PaddleOCR with Qwen3.8 Vision.',
+        focus: ['w_xl', 'w_spdf', 'w_lpdf', 'w_img', 's_excel', 's_spdf', 's_lpdf', 's_img'],
+        past: ['router'],
+        chips: {
+          c_xl1: 'active', c_xl2: 'keep',
+          c_sp1: 'keep', c_sp2: 'keep', c_sp3: 'active',
+          c_lp1: 'keep', c_lp2: 'keep', c_lp_drop: 'drop', c_lp3: 'keep',
+          c_im1: 'active', c_im2: 'keep'
+        }
       },
       {
-        title: 'Solution B — Small PDF (<= 9 pages): Markdown table extraction + scan OCR.',
-        message: 'Digital pages use PyMuPDF find_tables() to lock columns into compact Markdown tables (falling back to whitespace-compacted sort=True text when unruled). Only scanned pages (<60 embedded chars) route to PaddleOCR — fast, deterministic, and zero vision-token bloat.',
-        focus: ['w_spdf', 's_spdf'],
-        past: ['input', 'w_in', 'router'],
-        chips: { c_sp1: 'keep', c_sp2: 'keep', c_sp3: 'active' }
-      },
-      {
-        title: 'Solution C — Large PDF (> 9 pages): doc-aware triage + adaptive 8–12p selection + Markdown.',
-        message: 'Fast PyMuPDF probe inspects all pages first; scanned pages (<60 chars) run through local PaddleOCR (:8866, batch_concurrency=4, front-10/back-8/stride, 48% soft-budget guard) or remote Coordinator whole-PDF OCR in 1 call. Document-type-aware YAML + word-boundary glossary scoring damps running headers and glossary walls, keeping top-8 (adaptively up to 12 when SLA headroom >=30s & score >=18.0) with Markdown tables on digital pages.',
-        focus: ['w_lpdf', 's_lpdf'],
-        past: ['input', 'w_in', 'router'],
-        chips: { c_lp1: 'keep', c_lp2: 'keep', c_lp_drop: 'drop', c_lp3: 'keep' }
-      },
-      {
-        title: 'Solution D — Images & WebM: universal decode + 1024px clamp + OCR/Vision fusion.',
-        message: 'Decodes HEIC/HEIF (pillow-heif), WebM sharpest keyframe (OpenCV Laplacian variance), JPG, PNG, WEBP, TIFF, BMP, GIF, and AVIF. Clamps longest edge to <=1024px JPEG (q=85), then pairs row-aligned PaddleOCR (y/14px buckets joined by " | ") with Qwen3.8 Vision cross-checking.',
-        focus: ['w_img', 's_img'],
-        past: ['input', 'w_in', 'router'],
-        chips: { c_im1: 'active', c_im2: 'keep' }
-      },
-      {
-        title: 'Density-aware Qwen3.8 inference (Local or Coordinator) with on-demand Glossary & compact JSON.',
-        message: 'Bounded by max_concurrent_calls=1 (sync) or --workers 1..4 (batch). Sparse text-only PDFs (<=30 numeric tokens, <=22k chars) merge up to 12 pages into 1 fast call; dense tables chunk by pages_per_call (4), max_chars_per_call (12k), and max_numeric_tokens_per_call (300) within max_tokens=1536. match_glossary_terms() injects only seen terms, and enable_thinking=false + {"r":[[...]]} cuts output tokens ~75%.',
+        title: 'Layer 03 — Bounded Qwen3.8 Inference (Local or Coordinator) with On-Demand Glossary.',
+        message: 'Guarded by max_concurrent_calls=1 (sync) or --workers 1..4 (batch). Sparse text-only PDFs (<=30 numeric tokens, <=22k chars) merge up to 12 pages into 1 call; dense tables chunk by pages_per_call (4), max_chars_per_call (12k), and max_numeric_tokens_per_call (300) within max_tokens=1536. match_glossary_terms() injects only seen terms, and enable_thinking=false + {"r":[[...]]} cuts output tokens ~75%.',
         focus: ['w_m_xl', 'w_m_spdf', 'w_m_lpdf', 'w_m_img', 'qwen'],
-        past: ['input', 'w_in', 'router', 's_excel', 's_spdf', 's_lpdf', 's_img'],
-        chips: { ck1: 'keep', ck2: 'keep', ck3: 'active', ck4: 'active', c_lp1: 'keep', c_lp2: 'keep', c_lp_drop: 'drop', c_lp3: 'keep' }
+        past: ['router', 'w_xl', 'w_spdf', 'w_lpdf', 'w_img', 's_excel', 's_spdf', 's_lpdf', 's_img'],
+        chips: {
+          ck1: 'keep', ck2: 'keep', ck3: 'active', ck4: 'active',
+          c_xl2: 'keep', c_sp1: 'keep', c_lp1: 'keep', c_lp2: 'keep', c_lp_drop: 'drop', c_lp3: 'keep', c_im2: 'keep'
+        }
       },
       {
-        title: 'Deterministic verification, 15-col CSV, run_meta.csv, and foldable Review & Report UI.',
-        message: 'parse_numeric_value() and deduplicate_and_number() clean rows before solutions/verifier.py (<2ms, 0 LLM) checks verbatim grounding (confidence 0.35-0.98) and 5 currency-scoped financial math equations across v1 & v2 categories. Results persist to runs/, update run_meta.csv, and feed the foldable /ui document & key-value viewer, outputs/feedback/ log, and interactive Output Report latency scatter chart.',
+        title: 'Layer 04 — Deterministic Verifier, 15-Col CSV, run_meta.csv & Foldable Review / Report UI.',
+        message: 'parse_numeric_value() and deduplicate_and_number() clean rows before solutions/verifier.py (<2ms, 0 LLM) checks verbatim grounding (0.35-0.98) and 5 currency-scoped financial math checks across v1 & v2 schemas. Results persist to runs/, update run_meta.csv, and feed the 3-pane foldable /ui Review & Output Report latency scatter view.',
         focus: ['w_out', 'output'],
-        past: ['input', 'w_in', 'router', 'w_xl', 'w_spdf', 'w_lpdf', 'w_img', 's_excel', 's_spdf', 's_lpdf', 's_img', 'w_m_xl', 'w_m_spdf', 'w_m_lpdf', 'w_m_img', 'qwen'],
-        chips: { ck1: 'keep', ck2: 'keep', ck3: 'keep', ck4: 'keep', c_xl2: 'keep', c_lp1: 'keep', c_lp2: 'keep', c_lp_drop: 'drop', c_lp3: 'keep', c_im2: 'keep' }
+        past: ['router', 'w_xl', 'w_spdf', 'w_lpdf', 'w_img', 's_excel', 's_spdf', 's_lpdf', 's_img', 'w_m_xl', 'w_m_spdf', 'w_m_lpdf', 'w_m_img', 'qwen'],
+        chips: {
+          ck1: 'keep', ck2: 'keep', ck3: 'keep', ck4: 'keep',
+          c_xl2: 'keep', c_sp1: 'keep', c_lp1: 'keep', c_lp2: 'keep', c_lp_drop: 'drop', c_lp3: 'keep', c_im2: 'keep'
+        }
       }
     ];
 
@@ -744,8 +761,8 @@
 
       q('headline').textContent = f.title;
       q('message').textContent = f.message;
-      q('stageLabel').textContent = 'STEP ' + String(index + 1).padStart(2, '0');
-      q('count').textContent = 'Step ' + (index + 1) + ' / ' + frames.length;
+      q('stageLabel').textContent = 'LAYER ' + String(index + 1).padStart(2, '0');
+      q('count').textContent = (index + 1) + ' / ' + frames.length;
       q('bar').style.width = (100 * (index + 1) / frames.length) + '%';
       q('prev').disabled = index === 0;
       q('next').disabled = index === frames.length - 1;
