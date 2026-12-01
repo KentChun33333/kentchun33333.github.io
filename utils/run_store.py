@@ -169,6 +169,7 @@ def save_file_result(
     csv_text: str = "",
     units: Optional[List[PageUnit]] = None,
     error: Optional[str] = None,
+    replace_existing: bool = False,
 ) -> Dict[str, Any]:
     """Persist one file's source bytes, raw extraction result, and initial empty labels."""
     run_dir = _safe_run_dir(runs_dir, run_id)
@@ -177,8 +178,19 @@ def save_file_result(
         raise FileNotFoundError(f"Run not found: {run_id}")
     manifest = _read_json(manifest_path)
 
-    existing_ids = {f["file_id"] for f in manifest.get("files", [])}
-    file_id = _make_file_id(filename, existing_ids)
+    manifest_files = manifest.setdefault("files", [])
+    replace_idx: Optional[int] = None
+    if replace_existing:
+        for idx, existing in enumerate(manifest_files):
+            if existing.get("filename") == filename:
+                replace_idx = idx
+                break
+
+    if replace_idx is not None:
+        file_id = manifest_files[replace_idx]["file_id"]
+    else:
+        existing_ids = {f["file_id"] for f in manifest_files}
+        file_id = _make_file_id(filename, existing_ids)
     fdir = _safe_file_dir(runs_dir, run_id, file_id)
     fdir.mkdir(parents=True, exist_ok=True)
 
@@ -248,7 +260,10 @@ def save_file_result(
         "label_status": labels["status"],
         "issue_tags": [],
     }
-    manifest.setdefault("files", []).append(entry)
+    if replace_idx is not None:
+        manifest_files[replace_idx] = entry
+    else:
+        manifest_files.append(entry)
     manifest["updated_at"] = _utc_now_iso()
     _atomic_write_json(manifest_path, manifest)
     return entry

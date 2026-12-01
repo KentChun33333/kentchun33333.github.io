@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import logging
 import re
+import time
 from collections import defaultdict
 from functools import lru_cache
 from typing import Any, Dict, List, Optional, Set, Tuple
@@ -424,6 +425,7 @@ async def extract_and_triage_pdf_pages(
     doc_type_hint: Optional[str] = None,
     schema: Optional[dict[str, Any]] = None,
     filename: str = "document.pdf",
+    timings: Optional[Dict[str, float]] = None,
 ) -> Tuple[List[PageUnit], int, bool, int, List[str]]:
     """
     Parse a PDF into PageUnits.
@@ -432,6 +434,7 @@ async def extract_and_triage_pdf_pages(
         (selected_units, total_pages, used_large_triage, ocr_pages_count, warnings)
     """
     warnings: List[str] = []
+    t_parse_start = time.perf_counter()
     doc = pymupdf.open(stream=pdf_bytes, filetype="pdf")
     total_pages = len(doc)
     if total_pages == 0:
@@ -459,8 +462,10 @@ async def extract_and_triage_pdf_pages(
             needs_ocr = True
         if needs_ocr:
             pages_needing_ocr.append(idx)
+    parse_sec = time.perf_counter() - t_parse_start
 
     # Step 2: Run OCR on scanned pages (whole-PDF centralized OCR fast path when provider == coordinator)
+    t_ocr_start = time.perf_counter()
     ocr_pages_count = 0
     if pages_needing_ocr and getattr(ocr_client, "supports_whole_pdf_ocr", False) and len(pages_needing_ocr) > 1:
         whole_timeout = min(
@@ -536,7 +541,10 @@ async def extract_and_triage_pdf_pages(
                 logger.warning("PaddleOCR batch failed: %s", exc)
                 break
 
+    ocr_sec = time.perf_counter() - t_ocr_start
+
     # Step 3: Score all pages (doc-type-aware + running-header damping) & adaptively select top-K if > 9 pages
+    t_triage_start = time.perf_counter()
     active_schema = schema or load_extraction_schema(cfg)
     keywords_by_cat = _load_schema_keywords_by_category(active_schema)
     dominant_doc_types: Set[str] = set()
@@ -581,7 +589,10 @@ async def extract_and_triage_pdf_pages(
         if not selected:
             selected = pages[: cfg.pdf.max_selected_pages]
 
+    triage_sec = time.perf_counter() - t_triage_start
+
     # Step 4: Table-aware Markdown extraction on selected digital pages (simple 2-path: digital Markdown vs scanned OCR)
+    t_table_start = time.perf_counter()
     table_aware = bool(cfg.pdf.get("table_aware_extraction", True))
 
     for unit in selected:
@@ -606,5 +617,10 @@ async def extract_and_triage_pdf_pages(
             unit.original_size = orig_sz
             unit.resized_size = res_sz
 
+    parse_sec += time.perf_counter() - t_table_start
     doc.close()
+    if timings is not None:
+        timings["parse_sec"] = round(parse_sec, 3)
+        timings["ocr_sec"] = round(ocr_sec, 3)
+        timings["triage_sec"] = round(triage_sec, 3)
     return selected, total_pages, is_large_pdf, ocr_pages_count, warnings

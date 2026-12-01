@@ -842,6 +842,248 @@
       background: var(--surface-soft);
     }
 
+    /* ---------------- View Switcher & Output Report ---------------- */
+    .view-tabs {
+      display: inline-flex;
+      background: var(--surface-soft);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 2px;
+      gap: 2px;
+      margin-left: 8px;
+    }
+    .view-tab {
+      border: none;
+      background: transparent;
+      color: var(--muted);
+      font: 650 12px var(--sans);
+      padding: 5px 11px;
+      border-radius: 6px;
+      cursor: pointer;
+      transition: all .12s;
+    }
+    .view-tab:hover { color: var(--ink); }
+    .view-tab.active {
+      background: var(--surface);
+      color: var(--accent);
+      box-shadow: 0 1px 3px rgba(15, 23, 42, .08);
+    }
+
+    .report-shell {
+      flex: 1 1 auto;
+      min-height: 0;
+      overflow-y: auto;
+      padding: 16px 20px 32px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      max-width: 1440px;
+      width: 100%;
+      margin: 0 auto;
+    }
+    .report-toolbar {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 12px 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .report-toolbar-left, .report-toolbar-right {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .live-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      border-radius: 99px;
+      border: 1px solid var(--border);
+      background: var(--surface-soft);
+      font-size: 11.5px;
+      font-weight: 650;
+      color: var(--muted);
+      font-variant-numeric: tabular-nums;
+    }
+    .live-pill.on {
+      background: var(--ok-soft);
+      border-color: var(--ok-border);
+      color: var(--ok);
+    }
+    .live-pill i {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: currentColor;
+      display: inline-block;
+    }
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+      gap: 10px;
+    }
+    .kpi-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 11px 14px;
+    }
+    .kpi-card small {
+      display: block;
+      font-size: 10.5px;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: .06em;
+      color: var(--muted);
+    }
+    .kpi-card strong {
+      display: block;
+      font-size: 20px;
+      font-weight: 750;
+      margin-top: 2px;
+      font-variant-numeric: tabular-nums;
+      color: var(--ink);
+    }
+    .kpi-card span {
+      display: block;
+      font-size: 11.2px;
+      color: var(--muted);
+      margin-top: 2px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .report-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      overflow: hidden;
+    }
+    .report-card-head {
+      padding: 11px 14px;
+      border-bottom: 1px solid var(--border-soft);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .report-card-title {
+      font-weight: 750;
+      font-size: 13.5px;
+    }
+    .axis-toggle {
+      display: inline-flex;
+      background: var(--surface-soft);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 2px;
+      gap: 2px;
+    }
+    .axis-btn {
+      border: none;
+      background: transparent;
+      color: var(--muted);
+      font: 650 11.5px var(--sans);
+      padding: 4px 10px;
+      border-radius: 6px;
+      cursor: pointer;
+    }
+    .axis-btn.active {
+      background: var(--ink);
+      color: #fff;
+    }
+
+    .scatter-wrap {
+      position: relative;
+      padding: 14px 16px 10px;
+    }
+    .scatter-svg {
+      width: 100%;
+      height: 310px;
+      display: block;
+    }
+    .scatter-legend {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      flex-wrap: wrap;
+      font-size: 11.5px;
+      color: var(--muted);
+      padding: 0 16px 12px;
+    }
+    .scatter-legend span {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+    }
+    .scatter-legend i {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      display: inline-block;
+    }
+    .scatter-tooltip {
+      position: absolute;
+      pointer-events: none;
+      background: rgba(21, 38, 54, .95);
+      color: #f8fafc;
+      border-radius: 8px;
+      padding: 8px 11px;
+      font-size: 11.5px;
+      line-height: 1.45;
+      box-shadow: 0 8px 22px rgba(15, 23, 42, .24);
+      display: none;
+      z-index: 20;
+      max-width: 280px;
+      font-variant-numeric: tabular-nums;
+    }
+    .report-table-wrap {
+      overflow-x: auto;
+    }
+    .rep-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12px;
+      font-variant-numeric: tabular-nums;
+    }
+    .rep-table th {
+      text-align: left;
+      padding: 8px 10px;
+      font-size: 10.5px;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: .05em;
+      color: var(--muted);
+      background: var(--surface-soft);
+      border-bottom: 1px solid var(--border);
+      white-space: nowrap;
+    }
+    .rep-table td {
+      padding: 8px 10px;
+      border-bottom: 1px solid var(--border-soft);
+      white-space: nowrap;
+    }
+    .rep-table tr:hover td { background: #fafcfd; }
+    .rep-table tr.rep-highlight td { background: #eff6ff; }
+    .st-pill {
+      display: inline-block;
+      padding: 1px 7px;
+      border-radius: 99px;
+      font-size: 10.5px;
+      font-weight: 700;
+      text-transform: uppercase;
+    }
+    .st-ok { background: var(--ok-soft); color: var(--ok); }
+    .st-error { background: var(--bad-soft); color: var(--bad); }
+    .st-running { background: var(--blue-soft); color: var(--blue); }
+    .st-pending { background: var(--warn-soft); color: var(--warn); }
+
     @media (max-width: 1180px) {
       .shell { grid-template-columns: 240px 1fr; }
       #previewPane { display: none; }
@@ -856,7 +1098,11 @@
         <div class="brand-title">Financial Plan Review</div>
         <div class="brand-sub">Local Qwen3.8 + PaddleOCR</div>
       </div>
-      <div class="run-picker">
+      <div class="view-tabs" role="tablist" aria-label="Workspace mode">
+        <button class="view-tab active" id="viewReviewBtn" role="tab" aria-selected="true">Review</button>
+        <button class="view-tab" id="viewReportBtn" role="tab" aria-selected="false">Output Report</button>
+      </div>
+      <div class="run-picker" id="runPickerWrap">
         <select id="runSelect" class="run-select" aria-label="Select run"></select>
         <button class="btn btn-ghost btn-sm" id="deleteRunBtn" title="Delete current run">Delete</button>
       </div>
@@ -873,7 +1119,7 @@
     </div>
   </header>
 
-  <main class="shell">
+  <main class="shell" id="reviewShell">
     <!-- Left Rail: File Queue -->
     <section class="pane" id="queuePane">
       <div class="pane-head">
@@ -936,6 +1182,84 @@
           <h3>Ready to review</h3>
           <p>Approve, flag, or edit extracted financial metrics. Shortcuts: <b>A</b> Approve · <b>F</b> Needs Fix · <b>R</b> Reject · <b>J/K</b> Next/Prev file.</p>
         </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Batch Output Folder Live Report View -->
+  <main class="report-shell" id="reportShell" style="display:none;">
+    <div class="report-toolbar">
+      <div class="report-toolbar-left">
+        <label for="outputFolderSelect" style="font-size:11.5px;font-weight:750;color:var(--muted);text-transform:uppercase;letter-spacing:.05em;">Output Folder</label>
+        <select id="outputFolderSelect" style="min-width:220px;"></select>
+        <input type="text" id="customFolderInput" placeholder="or path e.g. outputs/run_v2" style="width:200px;" />
+        <button class="btn btn-sm" id="loadCustomFolderBtn">Load</button>
+        <button class="btn btn-sm" id="refreshReportBtn">Refresh</button>
+      </div>
+      <div class="report-toolbar-right">
+        <label style="display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:600;cursor:pointer;">
+          <input type="checkbox" id="autoRefreshChk" checked /> Auto-update (3s)
+        </label>
+        <span class="live-pill on" id="reportLivePill"><i></i><span id="reportLiveText">Idle</span></span>
+        <button class="btn btn-sm" id="downloadMetaCsvBtn" disabled>Download run_meta.csv</button>
+        <button class="btn btn-sm" id="openLinkedRunBtn" disabled>Open in Review</button>
+      </div>
+    </div>
+
+    <div class="kpi-grid" id="reportKpis"></div>
+
+    <section class="report-card">
+      <div class="report-card-head">
+        <div>
+          <div class="report-card-title" id="scatterTitle">Latency (s) vs File Size (MB)</div>
+          <div style="font-size:11.5px;color:var(--muted);" id="scatterSub">Hover any point for per-step latency breakdown; click to highlight row below.</div>
+        </div>
+        <div class="axis-toggle" role="group" aria-label="Scatter chart X axis">
+          <button class="axis-btn active" id="axisSizeBtn" data-axis="file_size_mb">X: File Size (MB)</button>
+          <button class="axis-btn" id="axisPagesBtn" data-axis="total_pages">X: Page Number</button>
+        </div>
+      </div>
+      <div class="scatter-wrap">
+        <svg class="scatter-svg" id="scatterSvg" viewBox="0 0 920 310" preserveAspectRatio="xMidYMid meet"></svg>
+        <div class="scatter-tooltip" id="scatterTooltip"></div>
+      </div>
+      <div class="scatter-legend">
+        <span><i style="background:#1d4ed8;"></i>PDF</span>
+        <span><i style="background:#087f5b;"></i>Excel</span>
+        <span><i style="background:#d97706;"></i>Image / WebM</span>
+        <span><i style="background:#dc2626;"></i>Error</span>
+        <span style="margin-left:auto;">Dashed line = 50s SLA target</span>
+      </div>
+    </section>
+
+    <section class="report-card">
+      <div class="report-card-head">
+        <span class="report-card-title">Per-File Step Latency &amp; Status (<code>run_meta.csv</code>)</span>
+        <span style="font-size:11.5px;color:var(--muted);" id="reportSourceNote"></span>
+      </div>
+      <div class="report-table-wrap">
+        <table class="rep-table">
+          <thead>
+            <tr>
+              <th>Filename</th>
+              <th>Kind</th>
+              <th>Status</th>
+              <th>Size (MB)</th>
+              <th>Pages</th>
+              <th>Rows</th>
+              <th>Parse (s)</th>
+              <th>OCR (s)</th>
+              <th>Triage (s)</th>
+              <th>LLM (s)</th>
+              <th>Verify (s)</th>
+              <th>Total (s)</th>
+              <th>Updated</th>
+            </tr>
+          </thead>
+          <tbody id="reportTableBody">
+            <tr><td colspan="13" style="text-align:center;color:var(--muted);padding:20px;">Select an output folder above to load live report.</td></tr>
+          </tbody>
+        </table>
       </div>
     </section>
   </main>
@@ -1018,6 +1342,13 @@
     addingRow: false,
     saveTimer: null,
     selectedUploadFiles: [],
+    activeView: "review",        // review | report
+    outputFolders: [],
+    currentOutputFolder: "",
+    outputReport: null,
+    scatterXAxis: "file_size_mb", // file_size_mb | total_pages
+    highlightedFile: "",
+    reportPollTimer: null,
   };
 
   const $ = (id) => document.getElementById(id);
@@ -1076,7 +1407,328 @@
       state.meta = await api("/api/meta");
     } catch (_) {}
     await loadRuns();
+    const params = new URLSearchParams(location.search);
+    if (params.get("view") === "report" || params.get("folder")) {
+      switchView("report", params.get("folder") || "");
+    }
   }
+
+  // ---------------- Output Folder Live Report & Scatter Chart ----------------
+  function stopReportPolling() {
+    if (state.reportPollTimer) {
+      clearInterval(state.reportPollTimer);
+      state.reportPollTimer = null;
+    }
+  }
+
+  function syncReportPolling() {
+    stopReportPolling();
+    const enabled = state.activeView === "report" && $("autoRefreshChk").checked;
+    const pill = $("reportLivePill");
+    pill.classList.toggle("on", enabled);
+    if (!enabled) {
+      $("reportLiveText").textContent = "Auto-update paused";
+      return;
+    }
+    state.reportPollTimer = setInterval(() => {
+      if (state.activeView === "report" && state.currentOutputFolder) {
+        loadOutputReport(state.currentOutputFolder, true);
+      }
+    }, 3000);
+  }
+
+  async function switchView(view, folderOverride = "") {
+    state.activeView = view;
+    const isReport = view === "report";
+    $("reviewShell").style.display = isReport ? "none" : "grid";
+    $("reportShell").style.display = isReport ? "flex" : "none";
+    $("runPickerWrap").style.display = isReport ? "none" : "flex";
+    $("viewReviewBtn").classList.toggle("active", !isReport);
+    $("viewReportBtn").classList.toggle("active", isReport);
+    $("viewReviewBtn").setAttribute("aria-selected", String(!isReport));
+    $("viewReportBtn").setAttribute("aria-selected", String(isReport));
+
+    if (isReport) {
+      await loadOutputFolders(folderOverride || state.currentOutputFolder);
+      syncReportPolling();
+    } else {
+      stopReportPolling();
+    }
+  }
+
+  async function loadOutputFolders(preferredFolder = "") {
+    const sel = $("outputFolderSelect");
+    try {
+      const data = await api("/api/outputs");
+      state.outputFolders = data.folders || [];
+      if (!state.outputFolders.length) {
+        sel.innerHTML = '<option value="">No output folders found</option>';
+        if (preferredFolder) {
+          state.currentOutputFolder = preferredFolder;
+          await loadOutputReport(preferredFolder);
+        }
+        return;
+      }
+      sel.innerHTML = state.outputFolders
+        .map((f) => {
+          const statusTxt = `${f.succeeded}/${f.total_files} ok` + (f.failed ? ` · ${f.failed} err` : "") + (f.running ? ` · ${f.running} live` : "");
+          return `<option value="${esc(f.folder)}">${esc(f.label)} (${esc(statusTxt)})</option>`;
+        })
+        .join("");
+      const target = preferredFolder || state.currentOutputFolder || state.outputFolders[0].folder;
+      if (state.outputFolders.some((f) => f.folder === target)) {
+        sel.value = target;
+      }
+      state.currentOutputFolder = target;
+      await loadOutputReport(target);
+    } catch (err) {
+      $("reportLiveText").textContent = `Error: ${err.message}`;
+    }
+  }
+
+  async function loadOutputReport(folder, silent = false) {
+    if (!folder) return;
+    state.currentOutputFolder = folder;
+    try {
+      if (!silent) $("reportLiveText").textContent = "Loading...";
+      // Refresh folder list quietly in background so status counts in dropdown stay fresh too
+      const [report, foldersResp] = await Promise.all([
+        api(`/api/outputs/report?folder=${encodeURIComponent(folder)}`),
+        silent ? api("/api/outputs").catch(() => null) : Promise.resolve(null),
+      ]);
+      if (foldersResp && foldersResp.folders) {
+        state.outputFolders = foldersResp.folders;
+        const sel = $("outputFolderSelect");
+        const curVal = sel.value;
+        sel.innerHTML = state.outputFolders
+          .map((f) => {
+            const statusTxt = `${f.succeeded}/${f.total_files} ok` + (f.failed ? ` · ${f.failed} err` : "") + (f.running ? ` · ${f.running} live` : "");
+            return `<option value="${esc(f.folder)}">${esc(f.label)} (${esc(statusTxt)})</option>`;
+          })
+          .join("");
+        if (state.outputFolders.some((f) => f.folder === curVal)) sel.value = curVal;
+      }
+      state.outputReport = report;
+      renderOutputReport();
+      const nowStr = new Date().toLocaleTimeString();
+      const runningCnt = report.summary?.running || 0;
+      $("reportLiveText").textContent = runningCnt > 0
+        ? `Live (${runningCnt} running) · ${nowStr}`
+        : `Updated ${nowStr}`;
+    } catch (err) {
+      $("reportLiveText").textContent = `Load error: ${err.message}`;
+    }
+  }
+
+  function renderOutputReport() {
+    const rep = state.outputReport;
+    if (!rep) return;
+    const s = rep.summary || {};
+    const avgSteps = s.avg_steps || {};
+
+    $("downloadMetaCsvBtn").disabled = !rep.has_meta_csv;
+    $("openLinkedRunBtn").disabled = !rep.run_id;
+    $("reportSourceNote").textContent = `Source: ${rep.source} · Folder: ${rep.folder}`;
+
+    $("reportKpis").innerHTML = `
+      <div class="kpi-card">
+        <small>Files Status</small>
+        <strong>${s.succeeded ?? 0} / ${s.total_files ?? 0} OK</strong>
+        <span>${s.failed ?? 0} error · ${s.running ?? 0} running/pending</span>
+      </div>
+      <div class="kpi-card">
+        <small>Latency (Avg / P95)</small>
+        <strong>${Number(s.avg_latency_sec || 0).toFixed(2)}s</strong>
+        <span>P95: ${Number(s.p95_latency_sec || 0).toFixed(2)}s</span>
+      </div>
+      <div class="kpi-card">
+        <small>Extracted Rows</small>
+        <strong>${s.total_records ?? 0}</strong>
+        <span>Avg size ${Number(s.avg_file_size_mb || 0).toFixed(2)} MB · ${Number(s.avg_total_pages || 0).toFixed(1)} pages</span>
+      </div>
+      <div class="kpi-card">
+        <small>Avg Step Breakdown</small>
+        <strong>LLM ${Number(avgSteps.llm_sec || 0).toFixed(2)}s</strong>
+        <span>Parse ${Number(avgSteps.parse_sec || 0).toFixed(2)}s · OCR ${Number(avgSteps.ocr_sec || 0).toFixed(2)}s · Triage ${Number(avgSteps.triage_sec || 0).toFixed(2)}s · Ver ${Number(avgSteps.verify_sec || 0).toFixed(2)}s</span>
+      </div>
+    `;
+
+    renderScatterChart(rep.rows || []);
+    renderReportTable(rep.rows || []);
+  }
+
+  function renderScatterChart(rows) {
+    const svg = $("scatterSvg");
+    const tooltip = $("scatterTooltip");
+    const xKey = state.scatterXAxis;
+    const xLabel = xKey === "file_size_mb" ? "File Size (MB)" : "Total Pages / Sheets";
+    $("scatterTitle").textContent = `Latency (s) vs ${xLabel}`;
+
+    const W = 920, H = 310;
+    const pad = { top: 20, right: 26, bottom: 44, left: 60 };
+    const plotW = W - pad.left - pad.right;
+    const plotH = H - pad.top - pad.bottom;
+
+    const pts = rows.filter((r) => r.status === "ok" || r.status === "error");
+    if (!pts.length) {
+      svg.innerHTML = `<text x="${W / 2}" y="${H / 2}" text-anchor="middle" fill="#627381" font-size="13">No completed file metrics yet.</text>`;
+      return;
+    }
+
+    const xVals = pts.map((r) => Number(r[xKey] || 0));
+    const yVals = pts.map((r) => Number(r.total_latency_sec || 0));
+    const maxX = Math.max(xKey === "file_size_mb" ? 0.1 : 1, ...xVals) * 1.12;
+    const maxY = Math.max(55, ...yVals) * 1.12;
+
+    const sx = (v) => pad.left + (Math.max(0, v) / maxX) * plotW;
+    const sy = (v) => pad.top + plotH - (Math.max(0, v) / maxY) * plotH;
+
+    const colorOf = (r) => {
+      if (r.status === "error") return "#dc2626";
+      if (r.file_kind === "excel") return "#087f5b";
+      if (r.file_kind === "image") return "#d97706";
+      return "#1d4ed8";
+    };
+
+    const yTicks = 5;
+    const xTicks = 5;
+    let out = "";
+
+    // Grid & axes
+    for (let i = 0; i <= yTicks; i++) {
+      const val = (maxY / yTicks) * i;
+      const y = sy(val);
+      out += `<line x1="${pad.left}" y1="${y.toFixed(1)}" x2="${W - pad.right}" y2="${y.toFixed(1)}" stroke="#e9eef1" stroke-width="1"/>`;
+      out += `<text x="${pad.left - 8}" y="${(y + 4).toFixed(1)}" text-anchor="end" fill="#627381" font-size="11">${val.toFixed(0)}s</text>`;
+    }
+    for (let i = 0; i <= xTicks; i++) {
+      const val = (maxX / xTicks) * i;
+      const x = sx(val);
+      out += `<line x1="${x.toFixed(1)}" y1="${pad.top}" x2="${x.toFixed(1)}" y2="${H - pad.bottom}" stroke="#f1f5f7" stroke-width="1"/>`;
+      const lbl = xKey === "file_size_mb" ? val.toFixed(2) : Math.round(val);
+      out += `<text x="${x.toFixed(1)}" y="${H - pad.bottom + 18}" text-anchor="middle" fill="#627381" font-size="11">${lbl}</text>`;
+    }
+
+    // 50s SLA line
+    const slaY = sy(50);
+    if (slaY >= pad.top && slaY <= H - pad.bottom) {
+      out += `<line x1="${pad.left}" y1="${slaY.toFixed(1)}" x2="${W - pad.right}" y2="${slaY.toFixed(1)}" stroke="#b72828" stroke-width="1.4" stroke-dasharray="5 4"/>`;
+      out += `<text x="${W - pad.right - 4}" y="${(slaY - 5).toFixed(1)}" text-anchor="end" fill="#b72828" font-size="10.5" font-weight="700">50s SLA</text>`;
+    }
+
+    // Axis borders & titles
+    out += `<line x1="${pad.left}" y1="${pad.top}" x2="${pad.left}" y2="${H - pad.bottom}" stroke="#b9c5ce" stroke-width="1.2"/>`;
+    out += `<line x1="${pad.left}" y1="${H - pad.bottom}" x2="${W - pad.right}" y2="${H - pad.bottom}" stroke="#b9c5ce" stroke-width="1.2"/>`;
+    out += `<text x="${pad.left + plotW / 2}" y="${H - 8}" text-anchor="middle" fill="#152636" font-size="12" font-weight="700">${esc(xLabel)}</text>`;
+    out += `<text x="16" y="${pad.top + plotH / 2}" text-anchor="middle" fill="#152636" font-size="12" font-weight="700" transform="rotate(-90 16 ${pad.top + plotH / 2})">Latency (seconds)</text>`;
+
+    // Data points
+    pts.forEach((r, idx) => {
+      const cx = sx(Number(r[xKey] || 0));
+      const cy = sy(Number(r.total_latency_sec || 0));
+      const col = colorOf(r);
+      const isHi = state.highlightedFile === r.filename;
+      out += `<circle class="scatter-dot" data-idx="${idx}" cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${isHi ? 8 : 6}" fill="${col}" fill-opacity="0.86" stroke="${isHi ? "#152636" : "#ffffff"}" stroke-width="${isHi ? 2.5 : 1.5}" style="cursor:pointer;"/>`;
+    });
+
+    svg.innerHTML = out;
+    svg.querySelectorAll(".scatter-dot").forEach((dot) => {
+      const r = pts[Number(dot.dataset.idx)];
+      dot.addEventListener("mouseenter", (e) => {
+        tooltip.innerHTML = `
+          <div style="font-weight:750;margin-bottom:3px;">${esc(r.filename)}</div>
+          <div>Status: <b>${esc(r.status)}</b> · Kind: ${esc(r.file_kind)}</div>
+          <div>Size: <b>${Number(r.file_size_mb || 0).toFixed(3)} MB</b> · Pages: <b>${r.selected_pages}/${r.total_pages}</b> · Rows: <b>${r.records_count}</b></div>
+          <div>Total Latency: <b>${Number(r.total_latency_sec || 0).toFixed(2)}s</b></div>
+          <div style="color:#cbd5e1;margin-top:2px;">Parse ${Number(r.parse_sec || 0).toFixed(2)}s · OCR ${Number(r.ocr_sec || 0).toFixed(2)}s · Triage ${Number(r.triage_sec || 0).toFixed(2)}s · LLM ${Number(r.llm_sec || 0).toFixed(2)}s · Ver ${Number(r.verify_sec || 0).toFixed(2)}s</div>
+          ${r.error ? `<div style="color:#fca5a5;margin-top:2px;">Error: ${esc(r.error)}</div>` : ""}
+        `;
+        tooltip.style.display = "block";
+        const wrapRect = svg.parentElement.getBoundingClientRect();
+        const left = Math.min(wrapRect.width - 290, Math.max(8, e.clientX - wrapRect.left + 12));
+        const top = Math.max(8, e.clientY - wrapRect.top - 90);
+        tooltip.style.left = `${left}px`;
+        tooltip.style.top = `${top}px`;
+      });
+      dot.addEventListener("mouseleave", () => { tooltip.style.display = "none"; });
+      dot.addEventListener("click", () => {
+        state.highlightedFile = r.filename;
+        renderScatterChart(rows);
+        renderReportTable(rows);
+        const rowEl = document.querySelector(`tr[data-rep-file="${CSS.escape(r.filename)}"]`);
+        if (rowEl) rowEl.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      });
+    });
+  }
+
+  function renderReportTable(rows) {
+    const tbody = $("reportTableBody");
+    if (!rows.length) {
+      tbody.innerHTML = '<tr><td colspan="13" style="text-align:center;color:var(--muted);padding:20px;">No file metrics in this output folder yet.</td></tr>';
+      return;
+    }
+    tbody.innerHTML = rows
+      .map((r) => {
+        const stCls = r.status === "ok" ? "st-ok" : r.status === "error" ? "st-error" : r.status === "running" ? "st-running" : "st-pending";
+        const hi = state.highlightedFile === r.filename ? "rep-highlight" : "";
+        const ts = (r.updated_at || "").replace("T", " ").replace("Z", "");
+        return `
+          <tr class="${hi}" data-rep-file="${esc(r.filename)}" title="${esc(r.error || "")}">
+            <td><b>${esc(r.filename)}</b>${r.error ? `<div style="color:var(--bad);font-size:11px;white-space:normal;max-width:260px;">${esc(r.error)}</div>` : ""}</td>
+            <td><code>${esc(r.file_kind)}</code></td>
+            <td><span class="st-pill ${stCls}">${esc(r.status)}</span></td>
+            <td>${Number(r.file_size_mb || 0).toFixed(3)}</td>
+            <td>${r.selected_pages}/${r.total_pages}</td>
+            <td>${r.records_count}</td>
+            <td>${Number(r.parse_sec || 0).toFixed(2)}</td>
+            <td>${Number(r.ocr_sec || 0).toFixed(2)}</td>
+            <td>${Number(r.triage_sec || 0).toFixed(2)}</td>
+            <td>${Number(r.llm_sec || 0).toFixed(2)}</td>
+            <td>${Number(r.verify_sec || 0).toFixed(2)}</td>
+            <td><b>${Number(r.total_latency_sec || 0).toFixed(2)}</b></td>
+            <td style="color:var(--muted);font-size:11px;">${esc(ts)}</td>
+          </tr>
+        `;
+      })
+      .join("");
+  }
+
+  $("viewReviewBtn").onclick = () => switchView("review");
+  $("viewReportBtn").onclick = () => switchView("report");
+  $("outputFolderSelect").onchange = (e) => {
+    state.highlightedFile = "";
+    loadOutputReport(e.target.value);
+  };
+  $("loadCustomFolderBtn").onclick = () => {
+    const val = $("customFolderInput").value.trim();
+    if (val) {
+      state.highlightedFile = "";
+      loadOutputReport(val);
+    }
+  };
+  $("refreshReportBtn").onclick = () => loadOutputFolders(state.currentOutputFolder);
+  $("autoRefreshChk").onchange = syncReportPolling;
+  $("axisSizeBtn").onclick = () => {
+    state.scatterXAxis = "file_size_mb";
+    $("axisSizeBtn").classList.add("active");
+    $("axisPagesBtn").classList.remove("active");
+    if (state.outputReport) renderScatterChart(state.outputReport.rows || []);
+  };
+  $("axisPagesBtn").onclick = () => {
+    state.scatterXAxis = "total_pages";
+    $("axisPagesBtn").classList.add("active");
+    $("axisSizeBtn").classList.remove("active");
+    if (state.outputReport) renderScatterChart(state.outputReport.rows || []);
+  };
+  $("downloadMetaCsvBtn").onclick = () => {
+    if (!state.currentOutputFolder) return;
+    window.location.href = `/api/outputs/meta-csv?folder=${encodeURIComponent(state.currentOutputFolder)}`;
+  };
+  $("openLinkedRunBtn").onclick = async () => {
+    if (!state.outputReport?.run_id) return;
+    await switchView("review");
+    await loadRuns(state.outputReport.run_id);
+  };
 
   async function loadRuns(preferRunId = null) {
     const data = await api("/api/runs");

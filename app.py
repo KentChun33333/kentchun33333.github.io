@@ -45,6 +45,13 @@ from solutions.pipeline import process_document_with_units
 from solutions.qwen_client import QwenClient, build_system_prompt
 from utils import PROJECT_ROOT, active_llm_model, load_config, load_extraction_schema
 from utils.models import VALID_DOC_TYPES
+from utils.output_report import (
+    RUN_META_FILENAME,
+    get_output_folder_report,
+    list_output_folders,
+    resolve_output_folder,
+    resolve_outputs_root,
+)
 from utils.run_store import (
     DEFAULT_ISSUE_TAGS,
     VALID_LABEL_STATUSES,
@@ -86,6 +93,10 @@ app = FastAPI(
 
 def _runs_dir() -> Path:
     return resolve_runs_dir(cfg)
+
+
+def _outputs_root() -> Path:
+    return resolve_outputs_root(cfg)
 
 
 def _schema_hash() -> str:
@@ -606,6 +617,49 @@ async def api_export_run_golden(
         content=jsonl_text,
         media_type="application/x-ndjson; charset=utf-8",
         headers={"Content-Disposition": f'attachment; filename="{run_id}_golden_{suffix}.jsonl"'},
+    )
+
+
+# =============================================================================
+# Batch Output Folder Live Report API (/api/outputs/*)
+# =============================================================================
+
+@app.get("/api/outputs")
+async def api_list_outputs() -> dict:
+    """List available batch output folders under `batch.output_dir` for the live report UI."""
+    folders = await asyncio.to_thread(list_output_folders, _outputs_root(), _runs_dir())
+    return {"root": str(_outputs_root()), "folders": folders}
+
+
+@app.get("/api/outputs/report")
+async def api_get_output_report(
+    folder: str = Query(..., description="Output folder name under outputs/ or workspace-relative path"),
+) -> dict:
+    """Return live status, per-step latency table, and scatter chart data for an output folder."""
+    try:
+        return await asyncio.to_thread(get_output_folder_report, _outputs_root(), folder, _runs_dir())
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    except FileNotFoundError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+@app.get("/api/outputs/meta-csv")
+async def api_download_output_meta_csv(
+    folder: str = Query(..., description="Output folder name under outputs/ or workspace-relative path"),
+):
+    """Download the live `run_meta.csv` for a selected batch output folder."""
+    try:
+        fdir = await asyncio.to_thread(resolve_output_folder, _outputs_root(), folder)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    meta_path = fdir / RUN_META_FILENAME
+    if not meta_path.is_file():
+        raise HTTPException(status_code=404, detail=f"{RUN_META_FILENAME} not found in {folder}")
+    return Response(
+        content=meta_path.read_text(encoding="utf-8"),
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": f'attachment; filename="{fdir.name}_{RUN_META_FILENAME}"'},
     )
 
 

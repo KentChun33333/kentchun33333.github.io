@@ -14,6 +14,7 @@ import httpx
 from fastapi.testclient import TestClient
 
 import app as api_app
+import batch_run
 from solutions.ocr_client import PaddleOCRClient, parse_coordinator_ocr_response
 from solutions.page_triage import (
     _analyze_document_triage_profile,
@@ -84,6 +85,15 @@ def _sample_result(filename: str) -> ExtractionResult:
         total_pages_or_sheets=2,
         selected_pages_or_sheets=["Page 1"],
         records_extracted=2,
+        file_size_bytes=524288,
+        step_latencies={
+            "parse_sec": 0.12,
+            "ocr_sec": 0.0,
+            "triage_sec": 0.03,
+            "llm_sec": 2.95,
+            "verify_sec": 0.10,
+            "total_sec": 3.20,
+        },
         elapsed_sec=3.2,
         within_sla=True,
         verification={
@@ -473,6 +483,201 @@ class TestVerifierAndUI(unittest.TestCase):
         fake_ocr.ocr_pdf_file.assert_awaited_once()
         fake_ocr.ocr_batch.assert_not_awaited()
         self.assertEqual([u.page_number for u in selected], [1, 60])
+
+    def test_batch_run_skips_existing_by_default_and_retries_errors(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            td_path = Path(td)
+            in_dir = td_path / "in"
+            out_dir = td_path / "out"
+            runs_dir = td_path / "runs"
+            in_dir.mkdir()
+            f_a = in_dir / "doc_a.pdf"
+            f_b = in_dir / "doc_b.pdf"
+            f_a.write_bytes(b"%PDF-1.4 A")
+            f_b.write_bytes(b"%PDF-1.4 B")
+
+            calls: list[str] = []
+            fail_b = {"flag": True}
+
+            async def _fake_process(*, file_bytes, filename, client_name, cfg, **kwargs):
+                calls.append(filename)
+                if filename == "doc_b.pdf" and fail_b["flag"]:
+                    raise RuntimeError("transient timeout")
+                res = _sample_result(filename)
+                from utils.models import records_to_csv
+                csv_text = records_to_csv(res.records, list(cfg.csv.columns))
+                units = [PageUnit(unit_id="p1", page_number=1, section_or_sheet="Page 1", text="$25,000.00")]
+                return res, csv_text, units
+
+            cfg_path = Path(__file__).resolve().parents[1] / "config.yaml"
+            with (
+                patch.object(batch_run, "process_document_with_units", side_effect=_fake_process),
+                patch.object(batch_run, "resolve_runs_dir", return_value=runs_dir),
+            ):
+                # Run 1: doc_a succeeds, doc_b fails
+                s1 = asyncio.run(
+                    batch_run.run_batch(
+                        files=[f_a, f_b],
+                        output_dir=out_dir,
+                        client_name="Kent Chiu",
+                        document_type=None,
+                        workers=1,
+                        config_path=cfg_path,
+                    )
+                )
+                self.assertEqual(s1["succeeded"], 1)
+                self.assertEqual(s1["failed"], 1)
+                self.assertEqual(calls, ["doc_a.pdf", "doc_b.pdf"])
+                self.assertTrue((out_dir / "doc_a.csv").is_file())
+                self.assertFalse((out_dir / "doc_b.csv").is_file())
+
+                # Run 2 (default skip_existing=True): skips doc_a, retries only doc_b, reuses same run_id in-place
+                calls.clear()
+                fail_b["flag"] = False
+                s2 = asyncio.run(
+                    batch_run.run_batch(
+                        files=[f_a, f_b],
+                        output_dir=out_dir,
+                        client_name="Kent Chiu",
+                        document_type=None,
+                        workers=1,
+                        config_path=cfg_path,
+                    )
+                )
+                self.assertEqual(calls, ["doc_b.pdf"])
+                self.assertEqual(s2["run_id"], s1["run_id"])
+                self.assertEqual(s2["skipped_existing"], 1)
+                self.assertEqual(s2["succeeded"], 2)
+                self.assertEqual(s2["failed"], 0)
+                self.assertEqual(s2["total_records"], 4)  # 2 from cached doc_a + 2 from retried doc_b
+                manifest = get_run(runs_dir, s2["run_id"])
+                self.assertEqual(len(manifest["files"]), 2)
+                self.assertEqual({f["extract_status"] for f in manifest["files"]}, {"ok"})
+
+                # Run 3 (--overwrite / skip_existing=False): re-runs both files cleanly
+                calls.clear()
+                s3 = asyncio.run(
+                    batch_run.run_batch(
+                        files=[f_a, f_b],
+                        output_dir=out_dir,
+                        client_name="Kent Chiu",
+                        document_type=None,
+                        workers=1,
+                        config_path=cfg_path,
+                        skip_existing=False,
+                    )
+                )
+                self.assertEqual(calls, ["doc_a.pdf", "doc_b.pdf"])
+                self.assertEqual(s3["skipped_existing"], 0)
+                self.assertNotEqual(s3["run_id"], s2["run_id"])
+
+    def test_multi_input_dirs_run_meta_csv_and_output_report_api(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            td_path = Path(td)
+            ds1 = td_path / "ds1"
+            ds2 = td_path / "ds2"
+            outputs_root = td_path / "outputs"
+            run_out = outputs_root / "exp1"
+            runs_dir = td_path / "runs"
+            ds1.mkdir()
+            ds2.mkdir()
+            f1 = ds1 / "alpha.pdf"
+            f2 = ds2 / "beta.xlsx"
+            f1.write_bytes(b"%PDF-1.4 " + b"x" * 2048)
+            f2.write_bytes(b"PK\x03\x04" + b"y" * 4096)
+
+            # Verify CLI accepts multiple input folders in both space-separated and repeated forms
+            args = batch_run.parse_args(
+                ["--input-dir", str(ds1), str(ds2), "--output-dir", str(run_out), "--workers", "2"]
+            )
+            self.assertEqual(args.input_dirs, [ds1, ds2])
+            self.assertTrue(args.skip_existing)
+
+            collected = batch_run.collect_files(args.input_dirs, "*")
+            self.assertEqual([p.name for p in collected], ["alpha.pdf", "beta.xlsx"])
+
+            fail_beta = {"flag": True}
+
+            async def _fake_proc(*, file_bytes, filename, client_name, cfg, **kwargs):
+                if filename == "beta.xlsx" and fail_beta["flag"]:
+                    raise RuntimeError("beta failed first")
+                res = _sample_result(filename)
+                res.stats.file_kind = "excel" if filename.endswith(".xlsx") else "pdf"
+                res.stats.total_pages_or_sheets = 12 if filename.endswith(".pdf") else 3
+                res.stats.elapsed_sec = 14.5 if filename.endswith(".pdf") else 6.2
+                res.stats.step_latencies = {
+                    "parse_sec": 0.4,
+                    "ocr_sec": 1.1 if filename.endswith(".pdf") else 0.0,
+                    "triage_sec": 0.2,
+                    "llm_sec": 12.7 if filename.endswith(".pdf") else 5.7,
+                    "verify_sec": 0.1,
+                    "total_sec": res.stats.elapsed_sec,
+                }
+                from utils.models import records_to_csv
+                return res, records_to_csv(res.records, list(cfg.csv.columns)), []
+
+            cfg_path = Path(__file__).resolve().parents[1] / "config.yaml"
+            with (
+                patch.object(batch_run, "process_document_with_units", side_effect=_fake_proc),
+                patch.object(batch_run, "resolve_runs_dir", return_value=runs_dir),
+                patch.object(api_app, "_outputs_root", return_value=outputs_root),
+                patch.object(api_app, "_runs_dir", return_value=runs_dir),
+            ):
+                # Pass 1: alpha ok, beta error -> run_meta.csv records both
+                asyncio.run(
+                    batch_run.run_batch(
+                        files=collected,
+                        output_dir=run_out,
+                        client_name="Kent",
+                        document_type=None,
+                        workers=1,
+                        config_path=cfg_path,
+                    )
+                )
+                self.assertTrue((run_out / "run_meta.csv").is_file())
+
+                client = TestClient(api_app.app)
+                r_list = client.get("/api/outputs")
+                self.assertEqual(r_list.status_code, 200)
+                self.assertEqual(r_list.json()["folders"][0]["folder"], "exp1")
+                self.assertEqual(r_list.json()["folders"][0]["failed"], 1)
+
+                # Pass 2: rerun same output folder -> skips alpha, updates beta to ok in run_meta.csv
+                fail_beta["flag"] = False
+                asyncio.run(
+                    batch_run.run_batch(
+                        files=collected,
+                        output_dir=run_out,
+                        client_name="Kent",
+                        document_type=None,
+                        workers=1,
+                        config_path=cfg_path,
+                    )
+                )
+
+                r_rep = client.get("/api/outputs/report?folder=exp1")
+                self.assertEqual(r_rep.status_code, 200)
+                rep = r_rep.json()
+                self.assertEqual(rep["source"], "run_meta.csv")
+                self.assertEqual(rep["summary"]["succeeded"], 2)
+                self.assertEqual(rep["summary"]["failed"], 0)
+                by_fn = {r["filename"]: r for r in rep["rows"]}
+                self.assertEqual(by_fn["alpha.pdf"]["total_pages"], 12)
+                self.assertEqual(by_fn["alpha.pdf"]["llm_sec"], 12.7)
+                self.assertGreater(by_fn["alpha.pdf"]["file_size_mb"], 0.0)
+                self.assertEqual(by_fn["beta.xlsx"]["status"], "ok")
+                self.assertEqual(by_fn["beta.xlsx"]["total_pages"], 3)
+
+                r_csv = client.get("/api/outputs/meta-csv?folder=exp1")
+                self.assertEqual(r_csv.status_code, 200)
+                self.assertIn("parse_sec,ocr_sec,triage_sec,llm_sec,verify_sec", r_csv.text)
+                self.assertIn("beta.xlsx", r_csv.text)
+
+                # UI includes scatter chart X-axis toggles and auto-refresh control
+                r_ui = client.get("/ui")
+                self.assertIn("axisSizeBtn", r_ui.text)
+                self.assertIn("axisPagesBtn", r_ui.text)
+                self.assertIn("autoRefreshChk", r_ui.text)
 
     def test_run_store_lifecycle_labeling_and_exports(self) -> None:
         with tempfile.TemporaryDirectory() as td:

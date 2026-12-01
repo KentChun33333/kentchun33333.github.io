@@ -50,7 +50,9 @@ class ProcessingStats(BaseModel):
     ocr_pages_count: int = 0
     llm_calls_count: int = 0
     records_extracted: int = 0
+    file_size_bytes: int = 0
     table_tiers: dict[str, int] = Field(default_factory=dict)
+    step_latencies: dict[str, float] = Field(default_factory=dict)
     elapsed_sec: float = 0.0
     sla_timeout_sec: float = 50.0
     within_sla: bool = True

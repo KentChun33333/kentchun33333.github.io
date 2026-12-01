@@ -7,6 +7,7 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import time
 from pathlib import Path
 from typing import List, Optional, Tuple
 
@@ -92,8 +93,16 @@ async def process_document_with_units(
     warnings: List[str] = []
     use_vision = False
     solution_mode = "small_pdf"
+    step_latencies: dict[str, float] = {
+        "parse_sec": 0.0,
+        "ocr_sec": 0.0,
+        "triage_sec": 0.0,
+        "llm_sec": 0.0,
+        "verify_sec": 0.0,
+    }
 
     if file_kind == "pdf":
+        pdf_timings: dict[str, float] = {}
         units, total_units, used_large_triage, ocr_pages_count, pdf_warnings = (
             await extract_and_triage_pdf_pages(
                 pdf_bytes=file_bytes,
@@ -103,15 +112,21 @@ async def process_document_with_units(
                 doc_type_hint=document_type,
                 schema=schema,
                 filename=filename,
+                timings=pdf_timings,
             )
         )
+        step_latencies["parse_sec"] = pdf_timings.get("parse_sec", 0.0)
+        step_latencies["ocr_sec"] = pdf_timings.get("ocr_sec", 0.0)
+        step_latencies["triage_sec"] = pdf_timings.get("triage_sec", 0.0)
         warnings.extend(pdf_warnings)
         use_vision = cfg.llm.prefer_vision_for_pdf
         solution_mode = "large_pdf_triage" if used_large_triage else "small_pdf"
 
     elif file_kind == "excel":
         # Excel: cell-only, multi-sheet, no embedded images -> local Qwen3.8 only
+        t0 = time.perf_counter()
         units, total_units, xl_warnings = parse_excel_to_units(file_bytes, cfg)
+        step_latencies["parse_sec"] = round(time.perf_counter() - t0, 3)
         warnings.extend(xl_warnings)
         use_vision = False
         solution_mode = "excel"
@@ -119,13 +134,16 @@ async def process_document_with_units(
     elif file_kind == "image":
         solution_mode = "image_media"
         # Image / WebM: clamp max(w, h) <= 1024px -> PaddleOCR text + optional Qwen3.8 vision
+        t0 = time.perf_counter()
         jpeg_bytes, orig_sz, resized_sz = normalize_image_bytes(
             file_bytes,
             max_dimension=cfg.image.max_dimension,
             jpeg_quality=cfg.image.jpeg_quality,
             filename=filename,
         )
+        step_latencies["parse_sec"] = round(time.perf_counter() - t0, 3)
         ocr_text = ""
+        t_ocr = time.perf_counter()
         try:
             ocr_text = await ocr_client.ocr_image(
                 jpeg_bytes,
@@ -136,6 +154,7 @@ async def process_document_with_units(
         except Exception as exc:
             warnings.append(f"PaddleOCR unavailable for image ({exc}); falling back to Qwen3.8 vision.")
             logger.warning("PaddleOCR image OCR failed: %s", exc)
+        step_latencies["ocr_sec"] = round(time.perf_counter() - t_ocr, 3)
 
         units = [
             PageUnit(
@@ -191,6 +210,7 @@ async def process_document_with_units(
             logger.warning("LLM chunk %d failed for %s: %s", chunk_idx + 1, filename, err_msg)
             return []
 
+    t_llm_start = time.perf_counter()
     if chunks:
         # Execute chunks concurrently under the shared semaphore + hard SLA wait_for guard
         tasks = [asyncio.create_task(_run_chunk(i, ch)) for i, ch in enumerate(chunks)]
@@ -212,7 +232,9 @@ async def process_document_with_units(
             for p in pending:
                 p.cancel()
             await asyncio.gather(*pending, return_exceptions=True)
+    step_latencies["llm_sec"] = round(time.perf_counter() - t_llm_start, 3)
 
+    t_verify_start = time.perf_counter()
     deduped = deduplicate_and_number(all_records)
     deduped, verification = verify_extraction(deduped, units)
     for chk in verification.get("checks") or []:
@@ -224,7 +246,9 @@ async def process_document_with_units(
         )
 
     detected_types = sorted({r.document_type for r in deduped if r.document_type})
+    step_latencies["verify_sec"] = round(time.perf_counter() - t_verify_start, 3)
     elapsed = round(budget.elapsed, 3)
+    step_latencies["total_sec"] = elapsed
 
     tier_counts: dict[str, int] = {}
     for u in units:
@@ -239,7 +263,9 @@ async def process_document_with_units(
         ocr_pages_count=ocr_pages_count,
         llm_calls_count=llm_calls_count,
         records_extracted=len(deduped),
+        file_size_bytes=len(file_bytes),
         table_tiers=tier_counts,
+        step_latencies=step_latencies,
         elapsed_sec=elapsed,
         sla_timeout_sec=cfg.server.sla_timeout_sec,
         within_sla=elapsed <= cfg.server.sla_timeout_sec,
