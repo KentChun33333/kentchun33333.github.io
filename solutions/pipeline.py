@@ -17,6 +17,7 @@ from solutions.page_triage import extract_and_triage_pdf_pages
 from solutions.qwen_client import QwenClient, chunk_units_for_llm
 from solutions.table_fastpath import (
     build_residual_units_after_fastpath,
+    commit_atomic_table_fastpath,
     emit_records_from_table_mapping,
     extract_candidate_tables,
 )
@@ -222,13 +223,14 @@ async def process_document_with_units(
 
     t_llm_start = time.perf_counter()
 
-    # Lever #1: Homogeneous Table Header-Mapper + Python Row Emitter (Excel & digital PDFs)
+    # Lever #1: Homogeneous Table Header-Mapper + Python Row Emitter (Excel & optionally digital PDFs)
     llm_input_units: List[PageUnit] = list(units)
     tf_cfg = cfg.llm.get("table_fastpath") or {}
-    if file_kind in ("excel", "pdf") and not use_vision and bool(tf_cfg.get("enabled", False)) and units:
+    tf_apply_to = {str(x).strip().lower() for x in (tf_cfg.get("apply_to") or ["excel"])}
+    if file_kind in tf_apply_to and not use_vision and bool(tf_cfg.get("enabled", False)) and units:
         cand_tables, rejected_tables = extract_candidate_tables(
             units,
-            min_rows=int(tf_cfg.get("min_rows", 5)),
+            min_rows=int(tf_cfg.get("min_rows", 8)),
             max_tables=int(tf_cfg.get("max_tables", 12)),
         )
         accepted_tables = []
@@ -249,9 +251,10 @@ async def process_document_with_units(
                 warnings.append(f"Table header fastpath fallback ({exc}); running full LLM extraction.")
                 logger.warning("Table header mapping failed for %s: %s", filename, exc)
 
+            emitted_by_id: dict[str, List[ExtractedRecord]] = {}
             for tb in cand_tables:
                 m = mappings.get(tb.table_id)
-                emitted = emit_records_from_table_mapping(
+                emitted_by_id[tb.table_id] = emit_records_from_table_mapping(
                     table=tb,
                     mapping=m or {},
                     client_name=client_name,
@@ -259,12 +262,14 @@ async def process_document_with_units(
                     schema=schema,
                     doc_type_hint=document_type,
                 )
-                if emitted:
-                    all_records.extend(emitted)
-                    accepted_tables.append(tb)
-                    fastpath_rec_count += len(emitted)
-                else:
-                    llm_rejected_tables.append(f"{tb.table_id}:{tb.section_or_sheet}")
+
+            accepted_tables, committed_recs, llm_rejected_tables = commit_atomic_table_fastpath(
+                cand_tables,
+                emitted_by_id,
+            )
+            if committed_recs:
+                all_records.extend(committed_recs)
+                fastpath_rec_count = len(committed_recs)
 
             if accepted_tables:
                 llm_input_units = build_residual_units_after_fastpath(units, accepted_tables)
@@ -430,6 +435,8 @@ async def process_document_with_units(
     gate_cfg = cfg.llm.get("vision_gate") or {}
     if (
         file_kind == "image"
+        and vision_gate_summary is not None
+        and vision_gate_summary.get("mode") == "confidence_gated"
         and fastpath_text_image_units
         and bool(gate_cfg.get("enable_fallback_retry", True))
         and cfg.llm.vision_for_images

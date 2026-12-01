@@ -10,9 +10,13 @@ and visual-chart signals before deciding whether Qwen3.8 needs the raw image tok
 
 from __future__ import annotations
 
+import io
 import re
 from dataclasses import dataclass, field
 from typing import Any, Dict, List, Optional, Sequence
+
+import numpy as np
+from PIL import Image
 
 from solutions.qwen_client import count_numeric_tokens
 from utils.models import ExtractedRecord, PageUnit
@@ -46,6 +50,61 @@ def _orphan_token_ratio(text: str) -> float:
     return orphans / len(tokens)
 
 
+def detect_colorful_graphic_region(
+    image_jpeg_bytes: Optional[bytes],
+    *,
+    min_multi_hue_ratio: float = 0.04,
+    min_single_hue_ratio: float = 0.10,
+    min_active_rows: float = 0.16,
+) -> Dict[str, Any]:
+    """
+    Fast (<5ms) Pillow/NumPy HSV color-block detector for embedded visual charts
+    (pie/donut/bar/area charts) even when paired with a dense text table on the same page.
+
+    Excludes top 12% header banner & bottom 6% footer bar so solid brand app navigation bars
+    do not cause false positives.
+    """
+    empty = {"checked": False, "color_ratio": 0.0, "distinct_hues": 0, "active_rows": 0.0, "is_chart": False}
+    if not image_jpeg_bytes or len(image_jpeg_bytes) < 64:
+        return empty
+    try:
+        img = Image.open(io.BytesIO(image_jpeg_bytes)).convert("HSV").resize(
+            (160, 160), Image.Resampling.BILINEAR
+        )
+        arr = np.asarray(img, dtype=np.uint8)
+        body = arr[19:150, :, :]  # exclude top ~12% app header and bottom ~6% footer
+        h_ch, s_ch, v_ch = body[:, :, 0], body[:, :, 1], body[:, :, 2]
+
+        sat_mask = (s_ch >= 65) & (v_ch >= 45) & (v_ch <= 245)
+        color_ratio = float(np.mean(sat_mask))
+
+        hue_bins = (h_ch[sat_mask].astype(np.int32) * 12) // 256
+        total_body = body.shape[0] * body.shape[1]
+        counts = np.bincount(hue_bins, minlength=12) if hue_bins.size else np.zeros(12, dtype=int)
+        distinct_hues = int(np.sum(counts >= int(total_body * 0.012)))
+
+        row_density = np.mean(sat_mask, axis=1)
+        active_rows = float(np.mean(row_density >= 0.06))
+
+        is_chart = (
+            color_ratio >= min_multi_hue_ratio
+            and distinct_hues >= 2
+            and active_rows >= min_active_rows
+        ) or (
+            color_ratio >= min_single_hue_ratio
+            and active_rows >= max(0.25, min_active_rows)
+        )
+        return {
+            "checked": True,
+            "color_ratio": round(color_ratio, 4),
+            "distinct_hues": distinct_hues,
+            "active_rows": round(active_rows, 3),
+            "is_chart": bool(is_chart),
+        }
+    except Exception:
+        return empty
+
+
 def evaluate_image_vision_gate(
     unit: PageUnit,
     ocr_meta: Optional[Dict[str, Any]] = None,
@@ -64,6 +123,7 @@ def evaluate_image_vision_gate(
     min_numeric_tokens = int(cfg.get("min_numeric_tokens", 2))
     min_text_area_ratio = float(cfg.get("min_text_area_ratio", 0.02))
     max_orphan_ratio = float(cfg.get("max_orphan_token_ratio", 0.35))
+    detect_color_charts = bool(cfg.get("detect_color_charts", True))
 
     text = (unit.text or "").strip()
     char_count = len(text)
@@ -76,6 +136,16 @@ def evaluate_image_vision_gate(
     text_area_ratio = float(meta.get("text_area_ratio", 0.0))
     orphan_ratio = round(_orphan_token_ratio(text), 4)
     has_chart_cue = bool(_CHART_HINT_RE.search(text))
+    color_gfx = (
+        detect_colorful_graphic_region(
+            unit.image_jpeg_bytes,
+            min_multi_hue_ratio=float(cfg.get("chart_min_color_ratio", 0.04)),
+            min_single_hue_ratio=float(cfg.get("chart_min_single_hue_ratio", 0.10)),
+            min_active_rows=float(cfg.get("chart_min_active_rows", 0.16)),
+        )
+        if detect_color_charts
+        else {"checked": False, "color_ratio": 0.0, "distinct_hues": 0, "active_rows": 0.0, "is_chart": False}
+    )
 
     metrics = {
         "char_count": char_count,
@@ -88,6 +158,7 @@ def evaluate_image_vision_gate(
         "text_area_ratio": round(text_area_ratio, 4),
         "orphan_ratio": orphan_ratio,
         "has_chart_cue": has_chart_cue,
+        "color_chart": color_gfx,
     }
 
     # Gate 1: Empty OCR or low PaddleOCR recognition confidence
@@ -98,11 +169,17 @@ def evaluate_image_vision_gate(
     if has_scores and low_conf_ratio > max_low_conf_ratio:
         return VisionGateDecision(True, f"low_conf_ratio:{low_conf_ratio:.2f}>{max_low_conf_ratio:.2f}", metrics)
 
-    # Gate 2: Sparse text, weak numeric yield, suspected visual chart, or garbled OCR
+    # Gate 2: Sparse text, weak numeric yield, visual chart/color graphic region, or garbled OCR
     if char_count < min_chars:
         return VisionGateDecision(True, f"sparse_text:{char_count}<{min_chars}", metrics)
     if num_tokens < min_numeric_tokens:
         return VisionGateDecision(True, f"low_numeric_yield:{num_tokens}<{min_numeric_tokens}", metrics)
+    if color_gfx.get("is_chart"):
+        return VisionGateDecision(
+            True,
+            f"colorful_chart_region:ratio={color_gfx['color_ratio']:.3f},hues={color_gfx['distinct_hues']}",
+            metrics,
+        )
     if (
         has_scores
         and 0.0 < text_area_ratio < min_text_area_ratio
@@ -155,16 +232,19 @@ def find_units_needing_vision_retry(
 
         # Condition B: high NUMERIC ungrounded ratio on this frame
         # (Ignore categorical/enum text values like "Stocks"/"Private Equity" that aren't verbatim substrings)
-        if ungrounded_ids:
-            numeric_recs = [r for r in page_recs if r.value_numeric is not None]
-            if numeric_recs:
-                ungrounded_here = sum(1 for r in numeric_recs if r.record_id in ungrounded_ids)
-                if (ungrounded_here / len(numeric_recs)) > max_ungrounded_ratio:
-                    flagged.append(unit)
-                    continue
+        numeric_recs = [r for r in page_recs if r.value_numeric is not None]
+        ungrounded_numeric = (
+            sum(1 for r in numeric_recs if r.record_id in ungrounded_ids)
+            if ungrounded_ids and numeric_recs
+            else 0
+        )
+        if numeric_recs and (ungrounded_numeric / len(numeric_recs)) > max_ungrounded_ratio:
+            flagged.append(unit)
+            continue
 
-        # Condition C: global math mismatch and this single-frame doc only had 1 fastpath unit
-        if has_math_mismatch and len(fastpath_units) == 1:
+        # Condition C: global math mismatch ONLY when numeric grounding also has suspect numbers
+        # (If 100% of numbers are verbatim-grounded in OCR text, VLM retry cannot resolve a structural subtotal mismatch)
+        if has_math_mismatch and ungrounded_numeric > 0 and len(fastpath_units) == 1:
             flagged.append(unit)
             continue
 

@@ -566,10 +566,10 @@
           <!-- Solution D: Images & WebM -->
           <g id="s_img" class="part" onclick="go(1)">
             <rect class="box" x="728" y="218" width="200" height="146" rx="10" />
-            <text class="label" x="828" y="256" text-anchor="middle">Images &amp; WebM</text>
-            <text class="sublabel" x="828" y="280" text-anchor="middle">HEIC &middot; WEBM &middot; JPG &middot; PNG</text>
+            <text class="label" x="828" y="256" text-anchor="middle">Images &amp; Media</text>
+            <text class="sublabel" x="828" y="280" text-anchor="middle">HEIC (&le;8f) &middot; WEBM &middot; PNG</text>
             <g id="c_im1" class="chip"><rect x="744" y="306" width="80" height="26" rx="6" /><text x="784" y="323" text-anchor="middle">1024px</text></g>
-            <g id="c_im2" class="chip"><rect x="832" y="306" width="80" height="26" rx="6" /><text x="872" y="323" text-anchor="middle">OCR+VL</text></g>
+            <g id="c_im2" class="chip"><rect x="832" y="306" width="80" height="26" rx="6" /><text x="872" y="323" text-anchor="middle">Gate VL</text></g>
           </g>
 
           <!-- CONVERGING WIRES INTO INFERENCE LANE -->
@@ -592,7 +592,7 @@
             <g id="ck2" class="chip"><rect x="416" y="458" width="144" height="34" rx="6" /><text x="488" y="480" text-anchor="middle">YAML Schema</text></g>
             <g id="ck3" class="chip"><rect x="570" y="458" width="152" height="34" rx="6" /><text x="646" y="480" text-anchor="middle">Match Glossary</text></g>
             <g id="ck4" class="chip"><rect x="732" y="458" width="148" height="34" rx="6" /><text x="806" y="480" text-anchor="middle">{"r":[[...]]}</text></g>
-            <text class="sublabel" x="284" y="518">Sparse &le;12p (1 call) &middot; Dense &le;4p / 300 nums &middot; enable_thinking: false</text>
+            <text class="sublabel" x="284" y="518">Table Fastpath (&ge;8r) &middot; Vision Gate &middot; Sparse &le;12p &middot; enable_thinking: false</text>
           </g>
 
           <!-- OUTPUT WIRE & NODE -->
@@ -632,6 +632,16 @@
         <small>Local &amp; Remote Coordinator</small>
         <strong>PaddleOCR + Qwen3.8 Dual Provider</strong>
         <p>Switch <code>llm.provider</code> / <code>paddle_ocr.provider</code> between local (<code>:8081</code>, <code>:8866</code>) and remote Coordinator (JWT/Cookie, SSE/JSON, single-call whole-PDF OCR) via gitignored <code>config.local.yaml</code>.</p>
+      </div>
+      <div class="mini-card">
+        <small>Speed Lever #1 &middot; Tabular Fastpath</small>
+        <strong><code>solutions/table_fastpath.py</code> (Header Map &rarr; Python)</strong>
+        <p>For homogeneous tables (<code>&ge;8</code> rows), splits mixed sections, gates out retail ledgers &amp; KV cards, maps column headers in 1 tiny LLM call (<code>max_tokens: 640</code>), and emits all rows in &lt;2ms with 0 truncation &amp; lossless residual fallback.</p>
+      </div>
+      <div class="mini-card">
+        <small>Speed Lever #2 &middot; Vision Gate</small>
+        <strong><code>solutions/vision_gate.py</code> (<code>confidence_gated</code>)</strong>
+        <p>Multi-frame HEIC/TIFF/GIF (<code>&le;8</code> frames) runs concurrent PaddleOCR first: crisp frames (<code>avg_score &ge; 0.88</code>) skip visual tokens, blurry/chart frames trigger VLM, and Gate 3 retries flagged numeric errors.</p>
       </div>
       <div class="mini-card">
         <small>Foldable UI &amp; Resumable Batch</small>
@@ -686,9 +696,19 @@
               <td>Text-only sparse PDFs (&le;<code>30</code> numeric tokens) merge into 1 call; Vision always caps at <code>4p</code>. <code>max_tokens: 1536</code>, <code>temperature: 0.0</code>, <code>enable_thinking: false</code>.</td>
             </tr>
             <tr>
+              <td><strong>Table Header Fastpath</strong></td>
+              <td><code>apply_to: ["excel"]</code> &middot; <code>min_rows: 8</code> &middot; <code>max_tokens: 640</code></td>
+              <td>Homogeneity Gate filters clean multi-row tables (rejects bank transaction ledgers &amp; sparse KV cards); 1-shot LLM maps column indices validated strictly against active YAML schema keys, with All-or-Nothing atomic parent-block commit so partial sub-section rejections never drop rows.</td>
+            </tr>
+            <tr>
+              <td><strong>Confidence-Gated Vision</strong></td>
+              <td><code>image_vision_mode: confidence_gated</code> &middot; <code>avg_score &ge; 0.88</code></td>
+              <td>Runs concurrent PaddleOCR + &lt;5ms HSV color-block chart detector per frame first; skips VLM visual tokens on crisp dense screenshots (<code>low_conf &le; 15%</code>, <code>&ge;120</code> chars, <code>&ge;2</code> numbers), auto-enables VLM on blur/handwriting/embedded charts, and Gate 3 retries only frames with 0 rows or ungrounded numeric errors.</td>
+            </tr>
+            <tr>
               <td><strong>Media &amp; Input Caps</strong></td>
-              <td>Upload <code>100 MB</code> &middot; Image <code>&le;1024px</code> &middot; Excel <code>2000&times;40</code></td>
-              <td>Longest edge clamped to <code>1024px</code> JPEG (q=85) for HEIC/WEBM/JPG/PNG/WEBP/TIFF; Excel reads cell values only up to <code>2000</code> rows &times; <code>40</code> cols per sheet.</td>
+              <td>Upload <code>100 MB</code> &middot; Image <code>&le;1024px</code> &middot; Multi-frame <code>&le;8f</code> &middot; Excel <code>2000&times;40</code></td>
+              <td>Extracts up to <code>8</code> frames from multi-frame HEIC/HEIF/TIFF/GIF (clamped to <code>1024px</code> JPEG q=85) alongside JPG/PNG/WEBP/WEBM; Excel reads cell values only up to <code>2000</code> rows &times; <code>40</code> cols per sheet.</td>
             </tr>
           </tbody>
         </table>
@@ -706,8 +726,8 @@
         chips: {}
       },
       {
-        title: 'Layer 02 — Four Specialized Modality Parsers (Excel, Small PDF, Large PDF Triage, Images/WebM).',
-        message: 'Routes each file to its optimal parser: Excel runs cell-only 2D table splitting (0 OCR, <=2000x40); Small PDF (<=9p) extracts column-locked Markdown tables + scan OCR (<60 chars); Large PDF (>9p) supports dual triage_mode — hybrid_llm (language-agnostic structural geometry + PDF TOC + 1-shot 160-token LLM router with seamless fallback) or rule (deterministic keywords) — selecting 8–12p; Images/WebM clamp to <=1024px JPEG and fuse row-aligned PaddleOCR with Qwen3.8 Vision.',
+        title: 'Layer 02 — Four Specialized Modality Parsers (Excel, Small PDF, Large PDF Triage, Images/Media).',
+        message: 'Routes each file to its optimal parser: Excel runs cell-only 2D table splitting (0 OCR, <=2000x40); Small PDF (<=9p) extracts column-locked Markdown tables + scan OCR (<60 chars); Large PDF (>9p) supports dual triage_mode — hybrid_llm (language-agnostic structural geometry + PDF TOC + 1-shot 160-token LLM router with seamless fallback) or rule (deterministic keywords) — selecting 8–12p; Images/Media extract up to 8 frames from multi-frame HEIC/TIFF/GIF (clamped <=1024px), run concurrent PaddleOCR with box confidence, and apply Confidence-Gated Vision (OCR text fastpath on crisp screenshots; VLM on blur/charts).',
         focus: ['w_xl', 'w_spdf', 'w_lpdf', 'w_img', 's_excel', 's_spdf', 's_lpdf', 's_img'],
         past: ['router'],
         chips: {
@@ -718,8 +738,8 @@
         }
       },
       {
-        title: 'Layer 03 — Bounded Qwen3.8 Inference (Local or Coordinator) with On-Demand Glossary.',
-        message: 'Guarded by max_concurrent_calls=1 (sync) or --workers 1..4 (batch). Sparse text-only PDFs (<=30 numeric tokens, <=22k chars) merge up to 12 pages into 1 call; dense tables chunk by pages_per_call (4), max_chars_per_call (12k), and max_numeric_tokens_per_call (300) within max_tokens=1536. match_glossary_terms() injects only seen terms, and enable_thinking=false + {"r":[[...]]} cuts output tokens ~75%.',
+        title: 'Layer 03 — Bounded Qwen3.8 Inference + Table Header Fastpath & Vision Gate.',
+        message: 'Guarded by max_concurrent_calls=1 (sync) or --workers 1..4 (batch). Homogeneous tables (>=8 rows) run Lever #1 Table Header Fastpath (1 tiny 640-token column-mapping call -> deterministic Python row emitter with lossless residual fallback). Images run Lever #2 Confidence-Gated Vision (skipping visual tokens when OCR avg_score >= 0.88, with Gate 3 numeric fallback retry). Residual chunks use density-aware merging (sparse <=12p in 1 call; dense <=4p / 300 nums), on-demand glossary injection, and compact {"r":[[...]]} JSON.',
         focus: ['w_m_xl', 'w_m_spdf', 'w_m_lpdf', 'w_m_img', 'qwen'],
         past: ['router', 'w_xl', 'w_spdf', 'w_lpdf', 'w_img', 's_excel', 's_spdf', 's_lpdf', 's_img'],
         chips: {

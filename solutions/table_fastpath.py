@@ -403,7 +403,7 @@ def build_header_mapping_prompts(
         "7. `notes_cols`: optional 0-based indices for broker/account/status/remarks columns.\n"
         "8. `metrics`: array of `{\"col\": int, \"metric_key\": str, \"unit\": str}` for ONLY financial metric columns (skip text/ID/date columns).\n"
         "9. Output ONLY compact minified JSON (no markdown fences, no commentary):\n"
-        '{"tables":[{"table_id":"t0","use_fastpath":true,"document_type":"investment","entity_cols":[0,1],"currency_col":null,"default_currency":"USD","date_col":8,"default_date":"","notes_cols":[2],"metrics":[{"col":3,"metric_key":"quantity_shares","unit":"shares"},{"col":6,"metric_key":"market_value","unit":""}]}]}'
+        '{"tables":[{"table_id":"t0","use_fastpath":true,"document_type":"investment","entity_cols":[0,1],"currency_col":null,"default_currency":"USD","date_col":8,"default_date":"","notes_cols":[2],"metrics":[{"col":3,"metric_key":"shares","unit":"shares"},{"col":6,"metric_key":"market_value","unit":""}]}]}'
     )
 
     user_parts: List[str] = []
@@ -526,6 +526,17 @@ def emit_records_from_table_mapping(
     if not isinstance(raw_metrics, list) or not raw_metrics:
         return []
 
+    # Strict schema key validation against active YAML schema (prevents hallucinated metric_keys)
+    doc_types_spec = schema.get("document_types") or {}
+    type_keys = set((doc_types_spec.get(doc_type) or {}).get("keys", {}).keys())
+    all_schema_keys = {
+        str(k).strip().lower()
+        for spec in doc_types_spec.values()
+        if isinstance(spec, dict)
+        for k in (spec.get("keys") or {}).keys()
+    }
+    strict_allowed_keys = {k.strip().lower() for k in type_keys} if type_keys else all_schema_keys
+
     # Validate metric columns
     valid_metrics: List[Dict[str, Any]] = []
     seen_cols: set[int] = set()
@@ -535,6 +546,8 @@ def emit_records_from_table_mapping(
         col_idx = _valid_col_idx(m.get("col"), n_cols)
         m_key = str(m.get("metric_key") or "").strip().lower().replace(" ", "_")
         if col_idx is None or not m_key or col_idx in seen_cols:
+            continue
+        if strict_allowed_keys and m_key not in strict_allowed_keys and m_key not in all_schema_keys:
             continue
         seen_cols.add(col_idx)
         hdr_curr = _infer_currency_from_text(table.headers[col_idx])
@@ -648,6 +661,49 @@ def emit_records_from_table_mapping(
             )
 
     return records
+
+
+def commit_atomic_table_fastpath(
+    candidate_tables: Sequence[CandidateTable],
+    emitted_by_table_id: Dict[str, List[ExtractedRecord]],
+) -> Tuple[List[CandidateTable], List[ExtractedRecord], List[str]]:
+    """
+    All-or-Nothing atomic parent-block commit:
+    When a single parent table block (`unit_idx`, `raw_block_text`) was split into multiple
+    sub-sections (e.g., Equities + Fixed Income), commit fastpath records ONLY if ALL
+    sibling sub-sections succeeded. If ANY sibling was rejected or emitted 0 records, roll
+    back the entire parent block so `raw_block_text` remains 100% intact for full LLM.
+    """
+    groups: Dict[Tuple[int, str], List[CandidateTable]] = {}
+    group_order: List[Tuple[int, str]] = []
+    for tb in candidate_tables:
+        key = (tb.unit_idx, tb.raw_block_text)
+        if key not in groups:
+            groups[key] = []
+            group_order.append(key)
+        groups[key].append(tb)
+
+    accepted: List[CandidateTable] = []
+    committed_records: List[ExtractedRecord] = []
+    rejected_labels: List[str] = []
+
+    for key in group_order:
+        siblings = groups[key]
+        all_ok = all(bool(emitted_by_table_id.get(tb.table_id)) for tb in siblings)
+        if all_ok:
+            for tb in siblings:
+                accepted.append(tb)
+                committed_records.extend(emitted_by_table_id[tb.table_id])
+        else:
+            for tb in siblings:
+                tag = (
+                    f"{tb.table_id}:{tb.section_or_sheet}"
+                    if len(siblings) == 1
+                    else f"{tb.table_id}:{tb.section_or_sheet}(atomic_rollback)"
+                )
+                rejected_labels.append(tag)
+
+    return accepted, committed_records, rejected_labels
 
 
 def build_residual_units_after_fastpath(

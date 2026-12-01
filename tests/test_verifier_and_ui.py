@@ -1258,6 +1258,45 @@ class TestVerifierAndUI(unittest.TestCase):
         flagged = find_units_needing_vision_retry([u1, u2], recs, verification={"ungrounded_record_ids": [2], "checks": []})
         self.assertEqual([u.unit_id for u in flagged], ["image_2"])
 
+        # 6. Gate 3 does NOT retry on structural math mismatch when 100% of numeric values are grounded
+        flagged_mismatch_clean = find_units_needing_vision_retry(
+            [u1],
+            recs,
+            verification={"ungrounded_record_ids": [], "checks": [{"name": "holdings_sum", "status": "mismatch"}]},
+        )
+        self.assertEqual(flagged_mismatch_clean, [])
+        # But DOES retry when math mismatch coincides with an ungrounded numeric record
+        flagged_mismatch_dirty = find_units_needing_vision_retry(
+            [u1],
+            recs,
+            verification={"ungrounded_record_ids": [1], "checks": [{"name": "holdings_sum", "status": "mismatch"}]},
+        )
+        self.assertEqual([u.unit_id for u in flagged_mismatch_dirty], ["image_1"])
+
+        # 7. Fast <5ms HSV color-block detector catches mixed "Top Pie Chart + Bottom Dense Table" screenshots
+        import io
+        from PIL import Image, ImageDraw
+        mixed_img = Image.new("RGB", (900, 1100), (255, 255, 255))
+        draw = ImageDraw.Draw(mixed_img)
+        draw.pieslice([80, 140, 380, 440], 0, 200, fill=(59, 111, 216))
+        draw.pieslice([80, 140, 380, 440], 200, 300, fill=(29, 138, 104))
+        draw.pieslice([80, 140, 380, 440], 300, 360, fill=(201, 93, 60))
+        buf = io.BytesIO()
+        mixed_img.save(buf, format="JPEG", quality=85)
+        mixed_unit = PageUnit(
+            unit_id="image_mixed",
+            page_number=1,
+            section_or_sheet="Image",
+            text=crisp_text + "\n" + crisp_text,
+            image_jpeg_bytes=buf.getvalue(),
+        )
+        dec_mixed = evaluate_image_vision_gate(
+            mixed_unit,
+            {"has_scores": True, "avg_score": 0.98, "low_conf_ratio": 0.0, "text_area_ratio": 0.15, "line_count": 16},
+        )
+        self.assertTrue(dec_mixed.need_vision)
+        self.assertIn("colorful_chart_region", dec_mixed.reason)
+
     def test_table_fastpath_header_mapper_and_mixed_fallback(self) -> None:
         from solutions.table_fastpath import (
             build_residual_units_after_fastpath,
@@ -1336,10 +1375,10 @@ class TestVerifierAndUI(unittest.TestCase):
             "date_col": 7,
             "notes_cols": [2],
             "metrics": [
-                {"col": 3, "metric_key": "quantity_shares", "unit": "shares"},
+                {"col": 3, "metric_key": "shares", "unit": "shares"},
                 {"col": 4, "metric_key": "cost_basis", "unit": ""},
                 {"col": 5, "metric_key": "market_value", "unit": ""},
-                {"col": 6, "metric_key": "unrealized_pnl", "unit": ""},
+                {"col": 6, "metric_key": "unrealized_pl", "unit": ""},
             ],
         }
         emitted = emit_records_from_table_mapping(
@@ -1371,6 +1410,50 @@ class TestVerifierAndUI(unittest.TestCase):
         # Strip ONLY accepted table (u_hold); BankPage + MultiAsset stay 100% intact for full LLM
         residuals = build_residual_units_after_fastpath(units, [cands[0]])
         self.assertEqual([u.unit_id for u in residuals], ["u_bank", "u_mix"])
+
+        # Strict schema key validation: hallucinated metric_key outside active YAML schema is rejected
+        bad_key_emit = emit_records_from_table_mapping(
+            cands[0],
+            {
+                "table_id": cands[0].table_id,
+                "use_fastpath": True,
+                "document_type": "investment",
+                "entity_cols": [0],
+                "metrics": [{"col": 5, "metric_key": "hallucinated_nonexistent_metric"}],
+            },
+            client_name="Kent",
+            source_file="big_portfolio.xlsx",
+            schema=schema,
+        )
+        self.assertEqual(bad_key_emit, [])
+
+        # All-or-Nothing atomic parent-block rollback: MultiAsset split into cands[1] (Equities) + cands[2] (Fixed Income).
+        # If cands[1] emits records but cands[2] is rejected, BOTH roll back so u_mix stays 100% intact for full LLM!
+        from solutions.table_fastpath import commit_atomic_table_fastpath
+        eq_emit = emit_records_from_table_mapping(
+            cands[1],
+            {
+                "table_id": cands[1].table_id,
+                "use_fastpath": True,
+                "document_type": "investment",
+                "entity_cols": [0],
+                "currency_col": 2,
+                "metrics": [{"col": 4, "metric_key": "market_value"}],
+            },
+            client_name="Kent",
+            source_file="big_portfolio.xlsx",
+            schema=schema,
+        )
+        self.assertEqual(len(eq_emit), 5)
+        acc, comm_recs, rej_tags = commit_atomic_table_fastpath(
+            cands,
+            {cands[0].table_id: emitted, cands[1].table_id: eq_emit, cands[2].table_id: []},
+        )
+        self.assertEqual([t.table_id for t in acc], [cands[0].table_id])
+        self.assertEqual(len(comm_recs), 80)
+        self.assertTrue(any("atomic_rollback" in tag for tag in rej_tags))
+        residuals_atomic = build_residual_units_after_fastpath(units, acc)
+        self.assertEqual([u.unit_id for u in residuals_atomic], ["u_bank", "u_mix"])
 
 
 if __name__ == "__main__":

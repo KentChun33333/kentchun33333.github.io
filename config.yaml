@@ -39,10 +39,15 @@ llm:
     min_numeric_tokens: 2           # Minimum numeric signals required to skip visual tokens
     min_text_area_ratio: 0.02       # Sparse box coverage + chart cues triggers VLM
     max_orphan_token_ratio: 0.35    # Garbled 1-char token noise threshold
+    detect_color_charts: true       # <5ms HSV color-block + multi-hue detector for embedded pie/bar charts
+    chart_min_color_ratio: 0.04     # Multi-hue graphic coverage threshold (>=2 distinct saturated hues)
+    chart_min_single_hue_ratio: 0.10 # Single-hue graphic coverage threshold (large bar/area charts)
+    chart_min_active_rows: 0.16     # Minimum vertical span of saturated graphic region
     enable_fallback_retry: true     # Gate 3: auto-retry flagged fastpath frames with VLM if verification fails
-    max_ungrounded_ratio: 0.30      # Max ungrounded ratio on a fastpath frame before VLM retry
+    max_ungrounded_ratio: 0.30      # Max numeric ungrounded ratio on a fastpath frame before VLM retry
   table_fastpath:
     enabled: true                   # Lever #1: 1-shot LLM header mapping + Python row emission for homogeneous tables
+    apply_to: ["excel"]             # Modalities allowed for header fastpath ("excel", optional "pdf")
     min_rows: 8                     # Minimum homogeneous data rows to qualify (avoids 2nd call overhead on tiny 5-row sheets)
     max_tables: 12                  # Max candidate tables mapped per document
     max_tokens: 640                 # Compact output token cap for column-mapping JSON
