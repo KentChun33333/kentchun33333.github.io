@@ -997,31 +997,77 @@
     .report-shell {
       flex: 1 1 auto;
       min-height: 0;
+      display: grid;
+      grid-template-columns: 268px 1fr 264px;
+      gap: 10px;
+      padding: 10px;
+      width: 100%;
+    }
+    .report-shell.left-collapsed {
+      grid-template-columns: 1fr 264px;
+    }
+    .report-shell.left-collapsed #reportControlPane {
+      display: none;
+    }
+    .report-shell.right-collapsed {
+      grid-template-columns: 268px 1fr;
+    }
+    .report-shell.right-collapsed #reportSummaryPane {
+      display: none;
+    }
+    .report-shell.left-collapsed.right-collapsed {
+      grid-template-columns: 1fr;
+    }
+    .report-summary-body {
+      flex: 1 1 auto;
+      min-height: 0;
       overflow-y: auto;
-      padding: 16px 20px 32px;
+      padding: 10px 12px 14px;
       display: flex;
       flex-direction: column;
-      gap: 14px;
-      max-width: 1440px;
-      width: 100%;
-      margin: 0 auto;
+      gap: 10px;
     }
-    .report-toolbar {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: var(--radius);
-      padding: 12px 14px;
+    .report-ctrl-body {
+      flex: 1 1 auto;
+      min-height: 0;
+      overflow-y: auto;
+      padding: 10px 12px 14px;
       display: flex;
-      align-items: center;
-      justify-content: space-between;
+      flex-direction: column;
       gap: 12px;
-      flex-wrap: wrap;
     }
-    .report-toolbar-left, .report-toolbar-right {
+    .report-ctrl-section {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    .report-ctrl-label {
+      font-size: 10.5px;
+      font-weight: 800;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: .06em;
+    }
+    .report-ctrl-row {
       display: flex;
       align-items: center;
-      gap: 8px;
-      flex-wrap: wrap;
+      gap: 6px;
+    }
+    .report-ctrl-row input[type="text"] {
+      flex: 1 1 auto;
+      min-width: 0;
+    }
+    .report-main {
+      min-width: 0;
+      min-height: 0;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      padding-right: 2px;
+    }
+    .report-main > * {
+      flex-shrink: 0;
     }
     .live-pill {
       display: inline-flex;
@@ -1035,6 +1081,7 @@
       font-weight: 650;
       color: var(--muted);
       font-variant-numeric: tabular-nums;
+      align-self: flex-start;
     }
     .live-pill.on {
       background: var(--ok-soft);
@@ -1049,26 +1096,25 @@
       display: inline-block;
     }
     .kpi-grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
-      gap: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
     }
     .folder-strip {
       display: flex;
-      align-items: stretch;
-      gap: 8px;
-      flex-wrap: wrap;
+      flex-direction: column;
+      gap: 6px;
     }
     .folder-card {
-      background: var(--surface);
+      background: var(--surface-soft);
       border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 8px 12px;
+      border-radius: 9px;
+      padding: 8px 10px;
       cursor: pointer;
       display: flex;
       flex-direction: column;
       gap: 3px;
-      min-width: 175px;
+      width: 100%;
       text-align: left;
       transition: all .12s;
     }
@@ -1138,11 +1184,12 @@
       background: var(--surface);
       border: 1px solid var(--border);
       border-radius: var(--radius);
-      overflow: hidden;
+      flex-shrink: 0;
     }
     .report-card-head {
       padding: 11px 14px;
       border-bottom: 1px solid var(--border-soft);
+      border-radius: var(--radius) var(--radius) 0 0;
       display: flex;
       align-items: center;
       justify-content: space-between;
@@ -1178,10 +1225,13 @@
     .scatter-wrap {
       position: relative;
       padding: 14px 16px 10px;
+      overflow: visible;
     }
     .scatter-svg {
       width: 100%;
-      height: 310px;
+      height: auto;
+      min-height: 300px;
+      max-height: 380px;
       display: block;
     }
     .scatter-legend {
@@ -1364,82 +1414,120 @@
     </section>
   </main>
 
-  <!-- Batch Output Folder Live Report View -->
+  <!-- Batch Output Folder Live Report View (Foldable Left Run Controls + Focused Chart Main) -->
   <main class="report-shell" id="reportShell" style="display:none;">
-    <div class="report-toolbar">
-      <div class="report-toolbar-left">
-        <label for="outputFolderSelect" style="font-size:11.5px;font-weight:750;color:var(--muted);text-transform:uppercase;letter-spacing:.05em;">Output Folder</label>
-        <select id="outputFolderSelect" style="min-width:220px;"></select>
-        <input type="text" id="customFolderInput" placeholder="or path e.g. outputs/run_v2" style="width:200px;" />
-        <button class="btn btn-sm" id="loadCustomFolderBtn">Load</button>
-        <button class="btn btn-sm" id="refreshReportBtn">Refresh</button>
-      </div>
-      <div class="report-toolbar-right">
-        <label style="display:inline-flex;align-items:center;gap:5px;font-size:12px;font-weight:600;cursor:pointer;">
-          <input type="checkbox" id="autoRefreshChk" checked /> Auto-update (3s)
-        </label>
-        <span class="live-pill on" id="reportLivePill"><i></i><span id="reportLiveText">Idle</span></span>
-        <button class="btn btn-sm" id="downloadMetaCsvBtn" disabled>Download run_meta.csv</button>
-        <button class="btn btn-sm" id="openLinkedRunBtn" disabled>Open in Review</button>
-      </div>
-    </div>
-
-    <div class="folder-strip" id="outputFolderList" aria-label="Detected output folders"></div>
-
-    <div class="kpi-grid" id="reportKpis"></div>
-
-    <section class="report-card">
-      <div class="report-card-head">
-        <div>
-          <div class="report-card-title" id="scatterTitle">Latency (s) vs File Size (MB)</div>
-          <div style="font-size:11.5px;color:var(--muted);" id="scatterSub">Hover any point for per-step latency breakdown; click to highlight row below.</div>
-        </div>
-        <div class="axis-toggle" role="group" aria-label="Scatter chart X axis">
-          <button class="axis-btn active" id="axisSizeBtn" data-axis="file_size_mb">X: File Size (MB)</button>
-          <button class="axis-btn" id="axisPagesBtn" data-axis="total_pages">X: Page Number</button>
+    <section class="pane" id="reportControlPane" aria-label="Output report run controls">
+      <div class="pane-head">
+        <span class="pane-title">Run Controls</span>
+        <div style="display:flex;align-items:center;gap:4px;">
+          <button class="btn btn-ghost btn-sm" id="refreshReportBtn" title="Refresh output folders and metrics">Refresh</button>
+          <button class="btn btn-ghost btn-sm" id="collapseReportLeftBtn" title="Fold left controls ([)">&lsaquo;</button>
         </div>
       </div>
-      <div class="scatter-wrap">
-        <svg class="scatter-svg" id="scatterSvg" viewBox="0 0 920 310" preserveAspectRatio="xMidYMid meet"></svg>
-        <div class="scatter-tooltip" id="scatterTooltip"></div>
-      </div>
-      <div class="scatter-legend">
-        <span><i style="background:#1d4ed8;"></i>PDF</span>
-        <span><i style="background:#087f5b;"></i>Excel</span>
-        <span><i style="background:#d97706;"></i>Image / WebM</span>
-        <span><i style="background:#dc2626;"></i>Error</span>
-        <span style="margin-left:auto;">Dashed line = 50s SLA target</span>
+      <div class="report-ctrl-body">
+        <div class="report-ctrl-section">
+          <div class="report-ctrl-label">Output Folders</div>
+          <select id="outputFolderSelect" style="width:100%;"></select>
+          <div class="folder-strip" id="outputFolderList" aria-label="Detected output folders"></div>
+        </div>
+
+        <div class="report-ctrl-section">
+          <div class="report-ctrl-label">Custom Folder Path</div>
+          <div class="report-ctrl-row">
+            <input type="text" id="customFolderInput" placeholder="e.g. outputs/run_v3" />
+            <button class="btn btn-sm" id="loadCustomFolderBtn">Load</button>
+          </div>
+        </div>
+
+        <div class="report-ctrl-section">
+          <div class="report-ctrl-label">Live Sync</div>
+          <label style="display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:600;cursor:pointer;">
+            <input type="checkbox" id="autoRefreshChk" checked /> Auto-update every 3s
+          </label>
+          <span class="live-pill on" id="reportLivePill"><i></i><span id="reportLiveText">Idle</span></span>
+        </div>
+
+        <div class="report-ctrl-section">
+          <div class="report-ctrl-label">Actions</div>
+          <button class="btn btn-sm" id="downloadMetaCsvBtn" style="width:100%;justify-content:center;" disabled>Download run_meta.csv</button>
+          <button class="btn btn-sm" id="openLinkedRunBtn" style="width:100%;justify-content:center;" disabled>Open Linked Run in Review</button>
+        </div>
       </div>
     </section>
 
-    <section class="report-card">
-      <div class="report-card-head">
-        <span class="report-card-title">Per-File Step Latency &amp; Status (<code>run_meta.csv</code>)</span>
-        <span style="font-size:11.5px;color:var(--muted);" id="reportSourceNote"></span>
+    <div class="report-main" id="reportMain">
+      <section class="report-card">
+        <div class="report-card-head">
+          <div style="display:flex;align-items:center;gap:10px;min-width:0;flex-wrap:wrap;">
+            <button class="btn btn-sm" id="toggleReportLeftBtn" title="Fold or unfold run controls ([)">&lsaquo; Controls</button>
+            <div>
+              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                <span class="report-card-title" id="scatterTitle">Latency (s) vs File Size (MB)</span>
+                <span class="meta-tag" id="reportActiveFolderBadge" style="display:none;"></span>
+              </div>
+              <div style="font-size:11.5px;color:var(--muted);" id="scatterSub">Hover any point for per-step latency breakdown; click to highlight row below.</div>
+            </div>
+          </div>
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            <div class="axis-toggle" role="group" aria-label="Scatter chart X axis">
+              <button class="axis-btn active" id="axisSizeBtn" data-axis="file_size_mb">X: File Size (MB)</button>
+              <button class="axis-btn" id="axisPagesBtn" data-axis="total_pages">X: Page Number</button>
+            </div>
+            <button class="btn btn-sm" id="toggleReportRightBtn" title="Fold or unfold right summary panel (])">Hide Summary &rsaquo;</button>
+          </div>
+        </div>
+        <div class="scatter-wrap">
+          <svg class="scatter-svg" id="scatterSvg" viewBox="0 0 920 340" preserveAspectRatio="xMidYMid meet"></svg>
+          <div class="scatter-tooltip" id="scatterTooltip"></div>
+        </div>
+        <div class="scatter-legend">
+          <span><i style="background:#1d4ed8;"></i>PDF</span>
+          <span><i style="background:#087f5b;"></i>Excel</span>
+          <span><i style="background:#d97706;"></i>Image / WebM</span>
+          <span><i style="background:#dc2626;"></i>Error</span>
+          <span style="margin-left:auto;">Dashed line = 50s SLA target</span>
+        </div>
+      </section>
+
+      <section class="report-card">
+        <div class="report-card-head">
+          <span class="report-card-title">Per-File Step Latency &amp; Status (<code>run_meta.csv</code>)</span>
+          <span style="font-size:11.5px;color:var(--muted);" id="reportSourceNote"></span>
+        </div>
+        <div class="report-table-wrap">
+          <table class="rep-table">
+            <thead>
+              <tr>
+                <th>Filename</th>
+                <th>Kind</th>
+                <th>Status</th>
+                <th>Size (MB)</th>
+                <th>Pages</th>
+                <th>Rows</th>
+                <th>Parse (s)</th>
+                <th>OCR (s)</th>
+                <th>Triage (s)</th>
+                <th>LLM (s)</th>
+                <th>Verify (s)</th>
+                <th>Total (s)</th>
+                <th>Updated</th>
+              </tr>
+            </thead>
+            <tbody id="reportTableBody">
+              <tr><td colspan="13" style="text-align:center;color:var(--muted);padding:20px;">Select an output folder on the left to load live report.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+
+    <section class="pane" id="reportSummaryPane" aria-label="Output report KPI summary">
+      <div class="pane-head">
+        <span class="pane-title">Summary</span>
+        <button class="btn btn-ghost btn-sm" id="collapseReportRightBtn" title="Fold right summary panel (])">&rsaquo;</button>
       </div>
-      <div class="report-table-wrap">
-        <table class="rep-table">
-          <thead>
-            <tr>
-              <th>Filename</th>
-              <th>Kind</th>
-              <th>Status</th>
-              <th>Size (MB)</th>
-              <th>Pages</th>
-              <th>Rows</th>
-              <th>Parse (s)</th>
-              <th>OCR (s)</th>
-              <th>Triage (s)</th>
-              <th>LLM (s)</th>
-              <th>Verify (s)</th>
-              <th>Total (s)</th>
-              <th>Updated</th>
-            </tr>
-          </thead>
-          <tbody id="reportTableBody">
-            <tr><td colspan="13" style="text-align:center;color:var(--muted);padding:20px;">Select an output folder above to load live report.</td></tr>
-          </tbody>
-        </table>
+      <div class="report-summary-body">
+        <div class="kpi-grid" id="reportKpis"></div>
       </div>
     </section>
   </main>
@@ -1531,6 +1619,8 @@
     reportPollTimer: null,
     leftCollapsed: false,
     rightCollapsed: false,
+    reportLeftCollapsed: false,
+    reportRightCollapsed: false,
     rowScope: "page",            // page | all
     feedbackItems: [],
   };
@@ -1621,11 +1711,28 @@
     }, 3000);
   }
 
+  function applyReportPaneCollapse() {
+    const shell = $("reportShell");
+    if (!shell) return;
+    shell.classList.toggle("left-collapsed", state.reportLeftCollapsed);
+    shell.classList.toggle("right-collapsed", state.reportRightCollapsed);
+    const lBtn = $("toggleReportLeftBtn");
+    if (lBtn) {
+      lBtn.innerHTML = state.reportLeftCollapsed ? "Controls &rsaquo;" : "&lsaquo; Controls";
+      lBtn.title = state.reportLeftCollapsed ? "Show run controls ([)" : "Fold run controls ([)";
+    }
+    const rBtn = $("toggleReportRightBtn");
+    if (rBtn) {
+      rBtn.innerHTML = state.reportRightCollapsed ? "&lsaquo; Summary" : "Hide Summary &rsaquo;";
+      rBtn.title = state.reportRightCollapsed ? "Show summary panel (])" : "Fold summary panel (])";
+    }
+  }
+
   async function switchView(view, folderOverride = "") {
     state.activeView = view;
     const isReport = view === "report";
     $("reviewShell").style.display = isReport ? "none" : "grid";
-    $("reportShell").style.display = isReport ? "flex" : "none";
+    $("reportShell").style.display = isReport ? "grid" : "none";
     $("runPickerWrap").style.display = isReport ? "none" : "flex";
     $("viewReviewBtn").classList.toggle("active", !isReport);
     $("viewReportBtn").classList.toggle("active", isReport);
@@ -1633,6 +1740,7 @@
     $("viewReportBtn").setAttribute("aria-selected", String(isReport));
 
     if (isReport) {
+      applyReportPaneCollapse();
       await loadOutputFolders(folderOverride || state.currentOutputFolder);
       syncReportPolling();
     } else {
@@ -1751,6 +1859,11 @@
     $("downloadMetaCsvBtn").disabled = !rep.has_meta_csv;
     $("openLinkedRunBtn").disabled = !rep.run_id;
     $("reportSourceNote").textContent = `Source: ${rep.source} · Folder: ${rep.folder}`;
+    const badge = $("reportActiveFolderBadge");
+    if (badge) {
+      badge.textContent = rep.folder || "";
+      badge.style.display = rep.folder ? "inline-block" : "none";
+    }
 
     $("reportKpis").innerHTML = `
       <div class="kpi-card">
@@ -1786,16 +1899,19 @@
     const xLabel = xKey === "file_size_mb" ? "File Size (MB)" : "Total Pages / Sheets";
     $("scatterTitle").textContent = `Latency (s) vs ${xLabel}`;
 
-    const W = 920, H = 310;
-    const pad = { top: 20, right: 26, bottom: 44, left: 60 };
+    const W = 920, H = 340;
+    const pad = { top: 24, right: 34, bottom: 48, left: 62 };
     const plotW = W - pad.left - pad.right;
     const plotH = H - pad.top - pad.bottom;
 
     const pts = rows.filter((r) => r.status === "ok" || r.status === "error");
     if (!pts.length) {
+      $("scatterSub").textContent = "No completed file metrics in this output folder yet.";
       svg.innerHTML = `<text x="${W / 2}" y="${H / 2}" text-anchor="middle" fill="#627381" font-size="13">No completed file metrics yet.</text>`;
       return;
     }
+
+    $("scatterSub").textContent = `${pts.length} file${pts.length === 1 ? "" : "s"} plotted (1 dot = 1 file) · Hover any dot for step breakdown; click dot or table row to highlight.`;
 
     const xVals = pts.map((r) => Number(r[xKey] || 0));
     const yVals = pts.map((r) => Number(r.total_latency_sec || 0));
@@ -1810,6 +1926,11 @@
       if (r.file_kind === "excel") return "#087f5b";
       if (r.file_kind === "image") return "#d97706";
       return "#1d4ed8";
+    };
+
+    const shortName = (fn) => {
+      const stem = String(fn || "").replace(/\.[^.]+$/, "");
+      return stem.length > 20 ? stem.slice(0, 19) + "…" : stem;
     };
 
     const yTicks = 5;
@@ -1844,14 +1965,63 @@
     out += `<text x="${pad.left + plotW / 2}" y="${H - 8}" text-anchor="middle" fill="#152636" font-size="12" font-weight="700">${esc(xLabel)}</text>`;
     out += `<text x="16" y="${pad.top + plotH / 2}" text-anchor="middle" fill="#152636" font-size="12" font-weight="700" transform="rotate(-90 16 ${pad.top + plotH / 2})">Latency (seconds)</text>`;
 
-    // Data points
-    pts.forEach((r, idx) => {
-      const cx = sx(Number(r[xKey] || 0));
-      const cy = sy(Number(r.total_latency_sec || 0));
+    // Gentle deterministic collision separation so overlapping per-file dots stay individually visible & hoverable
+    const placed = [];
+    const coords = pts.map((r, idx) => {
+      let cx = sx(Number(r[xKey] || 0));
+      let cy = sy(Number(r.total_latency_sec || 0));
+      let tries = 0;
+      while (tries < 12 && placed.some((p) => Math.hypot(p.cx - cx, p.cy - cy) < 11)) {
+        tries += 1;
+        const angle = tries * 1.15;
+        const dist = 5 + tries * 1.8;
+        cx = Math.min(W - pad.right - 6, Math.max(pad.left + 6, cx + Math.cos(angle) * dist));
+        cy = Math.min(H - pad.bottom - 6, Math.max(pad.top + 6, cy + Math.sin(angle) * dist));
+      }
+      const pt = { idx, r, cx, cy };
+      placed.push(pt);
+      return pt;
+    });
+
+    // Draw non-overlapping per-file labels (always draw highlighted file label last on top)
+    const labelBoxes = [];
+    const orderedForLabels = [...coords].sort((a, b) => {
+      const aHi = state.highlightedFile === a.r.filename ? 1 : 0;
+      const bHi = state.highlightedFile === b.r.filename ? 1 : 0;
+      return bHi - aHi || Number(b.r.total_latency_sec || 0) - Number(a.r.total_latency_sec || 0);
+    });
+    const labelsHtml = [];
+    orderedForLabels.forEach(({ r, cx, cy }) => {
+      const isHi = state.highlightedFile === r.filename;
+      const text = shortName(r.filename);
+      const estW = text.length * 5.8 + 6;
+      const placeLeft = cx + 10 + estW > W - pad.right;
+      const lx = placeLeft ? cx - 9 : cx + 9;
+      const ly = cy + 3.5;
+      const box = {
+        x1: placeLeft ? lx - estW : lx,
+        x2: placeLeft ? lx : lx + estW,
+        y1: ly - 10,
+        y2: ly + 3,
+      };
+      const overlaps = labelBoxes.some(
+        (b) => !(box.x2 < b.x1 || box.x1 > b.x2 || box.y2 < b.y1 || box.y1 > b.y2)
+      );
+      if (!overlaps || isHi) {
+        labelBoxes.push(box);
+        labelsHtml.push(
+          `<text x="${lx.toFixed(1)}" y="${ly.toFixed(1)}" text-anchor="${placeLeft ? "end" : "start"}" fill="${isHi ? "#152636" : "#536675"}" font-size="${isHi ? "11" : "10"}" font-weight="${isHi ? "750" : "550"}" pointer-events="none">${esc(text)}</text>`
+        );
+      }
+    });
+
+    // Data points (1 dot = 1 file)
+    coords.forEach(({ idx, r, cx, cy }) => {
       const col = colorOf(r);
       const isHi = state.highlightedFile === r.filename;
-      out += `<circle class="scatter-dot" data-idx="${idx}" cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${isHi ? 8 : 6}" fill="${col}" fill-opacity="0.86" stroke="${isHi ? "#152636" : "#ffffff"}" stroke-width="${isHi ? 2.5 : 1.5}" style="cursor:pointer;"/>`;
+      out += `<circle class="scatter-dot" data-idx="${idx}" cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="${isHi ? 8 : 6}" fill="${col}" fill-opacity="0.88" stroke="${isHi ? "#152636" : "#ffffff"}" stroke-width="${isHi ? 2.5 : 1.5}" style="cursor:pointer;"/>`;
     });
+    out += labelsHtml.join("");
 
     svg.innerHTML = out;
     svg.querySelectorAll(".scatter-dot").forEach((dot) => {
@@ -1895,7 +2065,7 @@
         const hi = state.highlightedFile === r.filename ? "rep-highlight" : "";
         const ts = (r.updated_at || "").replace("T", " ").replace("Z", "");
         return `
-          <tr class="${hi}" data-rep-file="${esc(r.filename)}" title="${esc(r.error || "")}">
+          <tr class="${hi}" data-rep-file="${esc(r.filename)}" style="cursor:pointer;" title="${esc(r.error || "Click to highlight this file on scatter chart")}">
             <td><b>${esc(r.filename)}</b>${r.error ? `<div style="color:var(--bad);font-size:11px;white-space:normal;max-width:260px;">${esc(r.error)}</div>` : ""}</td>
             <td><code>${esc(r.file_kind)}</code></td>
             <td><span class="st-pill ${stCls}">${esc(r.status)}</span></td>
@@ -1913,6 +2083,13 @@
         `;
       })
       .join("");
+    tbody.querySelectorAll("tr[data-rep-file]").forEach((tr) => {
+      tr.onclick = () => {
+        state.highlightedFile = tr.dataset.repFile;
+        renderScatterChart(rows);
+        renderReportTable(rows);
+      };
+    });
   }
 
   $("viewReviewBtn").onclick = () => switchView("review");
@@ -1929,6 +2106,22 @@
     }
   };
   $("refreshReportBtn").onclick = () => loadOutputFolders(state.currentOutputFolder);
+  $("collapseReportLeftBtn").onclick = () => {
+    state.reportLeftCollapsed = true;
+    applyReportPaneCollapse();
+  };
+  $("toggleReportLeftBtn").onclick = () => {
+    state.reportLeftCollapsed = !state.reportLeftCollapsed;
+    applyReportPaneCollapse();
+  };
+  $("collapseReportRightBtn").onclick = () => {
+    state.reportRightCollapsed = true;
+    applyReportPaneCollapse();
+  };
+  $("toggleReportRightBtn").onclick = () => {
+    state.reportRightCollapsed = !state.reportRightCollapsed;
+    applyReportPaneCollapse();
+  };
   $("autoRefreshChk").onchange = syncReportPolling;
   $("axisSizeBtn").onclick = () => {
     state.scatterXAxis = "file_size_mb";
@@ -2656,9 +2849,20 @@
   document.addEventListener("keydown", (e) => {
     const tag = (e.target?.tagName || "").toLowerCase();
     if (tag === "input" || tag === "textarea" || tag === "select" || $("uploadModal").classList.contains("open")) return;
-    if (!state.fileDetail) return;
 
     const k = e.key.toLowerCase();
+    if (state.activeView === "report") {
+      if (k === "[") {
+        state.reportLeftCollapsed = !state.reportLeftCollapsed;
+        applyReportPaneCollapse();
+      } else if (k === "]") {
+        state.reportRightCollapsed = !state.reportRightCollapsed;
+        applyReportPaneCollapse();
+      }
+      return;
+    }
+    if (!state.fileDetail) return;
+
     if (k === "[") {
       state.leftCollapsed = !state.leftCollapsed;
       applyPaneCollapse();
