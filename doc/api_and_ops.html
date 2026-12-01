@@ -134,27 +134,82 @@
   </header>
 
   <main class="app">
-    <div class="eyebrow">Verified Telemetry &middot; Local Apple Silicon Deployment</div>
-    <h1>API Reference, 3-Pane Review UI, Verifier &amp; Benchmarks</h1>
+    <div class="eyebrow">Verified Telemetry &middot; Operational Boundaries &middot; Local &amp; Coordinator Providers</div>
+    <h1>Operational Boundaries, API, Foldable Review UI &amp; Benchmarks</h1>
     <p class="lead">
       Measured end-to-end against local <code>qwen3.8-flash-next-iq3_s</code> (<code>127.0.0.1:8081/v1</code>)
-      and self-hosted PaddleOCR PP-OCR ONNX (<code>127.0.0.1:8866</code>). All runtime settings live in
-      <code>config.yaml</code> (no separate <code>config.py</code>) and all schema/glossary definitions in <code>extraction_schema.yaml</code>.
+      and self-hosted PaddleOCR PP-OCR ONNX (<code>127.0.0.1:8866</code>), with drop-in remote Coordinator support
+      via gitignored <code>config.local.yaml</code>. All runtime limits live in <code>config.yaml</code>, and extraction
+      keys live in versioned YAML schemas (<code>v1_standard</code> &amp; <code>v2_ylp_target</code>).
     </p>
 
-    <!-- SECTION 1: LATEST 16-FILE BATCH BENCHMARK -->
+    <!-- SECTION 0: EXPLICIT SOLUTION BOUNDARIES & CONCURRENCY -->
     <section class="card" style="overflow-x:auto;">
-      <h2>1. Verified 16-File Dataset Run (<code>runs/20261130-181029-91e18a</code>)</h2>
+      <h2>1. Solution Boundaries, Workers &amp; Concurrency Guardrails (<code>config.yaml</code>)</h2>
+      <p class="muted" style="margin-bottom:10px;">
+        Every resource boundary is explicitly enforced in code so single-slot local servers and multi-slot remote coordinators stay within latency and memory envelopes.
+      </p>
+      <table>
+        <thead>
+          <tr>
+            <th>Dimension</th>
+            <th>Configured Boundary</th>
+            <th>Runtime Enforcement &amp; Tuning Guidance</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>Sync API LLM Concurrency</strong></td>
+            <td><code>llm.max_concurrent_calls: 1</code></td>
+            <td>Enforced by <code>GLOBAL_LLM_SEMAPHORE</code> in <code>app.py</code>. Keep <code>1</code> for single-slot local llama.cpp/Strata; raise to <code>2&ndash;4</code> for multi-slot vLLM or remote Coordinator.</td>
+          </tr>
+          <tr>
+            <td><strong>Batch CLI Workers</strong></td>
+            <td><code>--workers 1..4</code> (default <code>2</code>, hard cap <code>4</code>)</td>
+            <td><code>batch_run.py</code> clamps <code>workers</code> to <code>[1, batch.max_workers=4]</code> and shares one global semaphore across files. Default <code>--skip-existing</code> skips already-completed CSVs and retries only missing/errored files.</td>
+          </tr>
+          <tr>
+            <td><strong>OCR Concurrency</strong></td>
+            <td><code>paddle_ocr.batch_concurrency: 4</code></td>
+            <td>Local <code>:8866</code> runs up to <code>4</code> concurrent page OCR calls (<code>timeout_sec: 25.0</code>). Remote Coordinator mode uploads the entire scanned PDF in <strong>1 single request</strong> (<code>whole_pdf_ocr: true</code>, <code>timeout_sec: 120.0</code>).</td>
+          </tr>
+          <tr>
+            <td><strong>SLA &amp; Per-File Timeouts</strong></td>
+            <td>Sync: <code>50.0s</code> (<code>4.0s</code> soft margin) &middot; Batch: <code>180.0s</code>/file</td>
+            <td><code>DeadlineBudget</code> cancels remaining LLM chunks before hard expiry and returns partial rows (<code>X-Partial-Due-To-SLA: true</code>). Single LLM HTTP request timeout: <code>44.0s</code>; Coordinator retries: <code>max_retries: 2</code>.</td>
+          </tr>
+          <tr>
+            <td><strong>Large PDF Triage Budget</strong></td>
+            <td><code>&gt; 9</code> pages &rarr; <code>8</code> base / <code>12</code> adaptive max</td>
+            <td>Pages with <code>&lt;60</code> embedded chars trigger OCR (priority: front-10 / back-8 / stride, guarded at 48% soft budget). Retains score &ge;<code>2.0</code>; expands <code>8 &rarr; 12</code> pages only when SLA headroom &ge;<code>30s</code> and extra page score &ge;<code>18.0</code>.</td>
+          </tr>
+          <tr>
+            <td><strong>LLM Chunk &amp; Token Caps</strong></td>
+            <td>Dense: <code>4p</code> / <code>12,000 ch</code> / <code>300</code> nums &middot; Sparse: <code>12p</code> / <code>22,000 ch</code></td>
+            <td>Text-only sparse docs (&le;<code>30</code> numeric tokens) merge up to 12 pages into 1 call; Vision always caps at <code>4</code> pages. Generation cap: <code>max_tokens: 1536</code>, <code>temperature: 0.0</code>, <code>enable_thinking: false</code>.</td>
+          </tr>
+          <tr>
+            <td><strong>Upload, Media &amp; Excel Caps</strong></td>
+            <td>Upload <code>100 MB</code> &middot; Image <code>&le;1024px</code> &middot; Excel <code>2000&times;40</code></td>
+            <td>Longest image/keyframe edge clamped to <code>1024px</code> JPEG (q=85) for HEIC/WEBM/JPG/PNG/WEBP/TIFF; Excel parses cell values only (0 OCR) up to <code>2000</code> rows &times; <code>40</code> cols per sheet.</td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+
+    <!-- SECTION 2: LATEST 16-FILE BATCH BENCHMARK -->
+    <section class="card" style="overflow-x:auto;">
+      <h2>2. Verified 16-File Dataset Run (<code>outputs/run_v3</code> &middot; <code>runs/20261201-124257-cb12a4</code>)</h2>
       <p class="muted" style="margin-bottom:14px;">
-        Full-dataset batch run under current code &amp; <code>config.yaml</code> (<code>max_selected_pages: 8</code>, <code>pages_per_call: 4</code>, <code>max_chars_per_call: 12000</code>, <code>table_aware_extraction: true</code>, <code>batch_run.py --workers 2</code>, <code>per_file_timeout_sec: 180.0</code>).
+        Full-dataset batch run under current code &amp; <code>config.yaml</code> (<code>v1_standard</code>, adaptive <code>8&ndash;12p</code> triage, density-aware chunking, <code>table_aware_extraction: true</code>, <code>batch_run.py --workers 2</code>, <code>per_file_timeout_sec: 180.0</code>).
       </p>
 
       <div class="kpi-row">
         <div class="kpi"><small>Dataset Coverage</small><strong>16 / 16 OK</strong><span>PDF, Excel, HEIC, WebM, PNG, JPG, WEBP</span></div>
-        <div class="kpi"><small>Extracted Records</small><strong>561 rows</strong><span>Per-file sum across all 16 documents</span></div>
-        <div class="kpi"><small>Verbatim Grounding</small><strong>560 / 561 (99.82%)</strong><span>1 ungrounded candidate flagged (0.35 conf)</span></div>
-        <div class="kpi"><small>Arithmetic Checks</small><strong>57 checks</strong><span>46 pass &middot; 11 mismatches surfaced for UI review</span></div>
-        <div class="kpi"><small>Batch Wall-Clock</small><strong>457.19s</strong><span>2-worker shared semaphore on local Qwen3.8</span></div>
+        <div class="kpi"><small>Extracted Records</small><strong>621 rows</strong><span>+60 rows vs prior baseline (adaptive 8&ndash;12p)</span></div>
+        <div class="kpi"><small>Verbatim Grounding</small><strong>621 / 621 (100.0%)</strong><span>0 ungrounded rows across all 16 files</span></div>
+        <div class="kpi"><small>Arithmetic Checks</small><strong>14 mismatches</strong><span>Surfaced for review (currency-scoped checks)</span></div>
+        <div class="kpi"><small>Batch Wall-Clock</small><strong>484.58s</strong><span>2-worker shared semaphore on local Qwen3.8</span></div>
       </div>
 
       <table>
@@ -165,44 +220,44 @@
             <th>Units</th>
             <th>OCR</th>
             <th>LLM</th>
-            <th>Parse Tiers</th>
             <th>Rows</th>
             <th>Grounded</th>
-            <th>Math Checks</th>
+            <th>Mismatches</th>
             <th>Elapsed</th>
             <th>Detected Types</th>
           </tr>
         </thead>
         <tbody>
-          <tr><td><code>builders_bank_sample_statement.pdf</code></td><td>pdf</td><td>2 &rarr; 2</td><td>0</td><td>1</td><td><code>markdown_table:2</code></td><td>11</td><td><span class="pill-pass">11/11</span></td><td>1 (0 mis)</td><td>16.61s</td><td><code>bank_statement</code></td></tr>
-          <tr><td><code>carson_bank_sample_statement.pdf</code></td><td>pdf</td><td>6 &rarr; 6</td><td>0</td><td>2</td><td><code>markdown_table:5, sorted_text:1</code></td><td>42</td><td><span class="pill-pass">42/42</span></td><td>1 (0 mis)</td><td>50.74s</td><td><code>bank_statement, liability</code></td></tr>
-          <tr><td><code>equitable_sample_insurance_policy.pdf</code></td><td>pdf</td><td>57 &rarr; 8</td><td>1</td><td>2</td><td><code>markdown_table:2, sorted_text:6</code></td><td>2</td><td><span class="pill-pass">2/2</span></td><td>0</td><td>45.00s</td><td><code>insurance</code></td></tr>
-          <tr><td><code>greateastern_sample_insurance_policy.pdf</code></td><td>pdf</td><td>9 &rarr; 9</td><td>0</td><td>3</td><td><code>sorted_text:9</code></td><td>10</td><td><span class="pill-warn">9/10</span></td><td>0</td><td>28.68s</td><td><code>insurance</code></td></tr>
-          <tr><td><code>mixed_financial_bundle.pdf</code></td><td>pdf</td><td>4 &rarr; 4</td><td>0</td><td>1</td><td><code>markdown_table:4</code></td><td>25</td><td><span class="pill-pass">25/25</span></td><td>2 (0 mis)</td><td>43.10s</td><td><code>bank, funding, insurance, investment</code></td></tr>
-          <tr><td><code>scanned_insurance_65pages.pdf</code></td><td>pdf</td><td>65 &rarr; 4</td><td>65</td><td>1</td><td><code>paddle_ocr:4</code></td><td>30</td><td><span class="pill-pass">30/30</span></td><td>0</td><td>45.63s</td><td><code>insurance</code></td></tr>
-          <tr><td><code>schwab_sample_investment_statement.pdf</code></td><td>pdf</td><td>19 &rarr; 8</td><td>0</td><td>3</td><td><code>markdown_table:7, sorted_text:1</code></td><td>78</td><td><span class="pill-pass">78/78</span></td><td>3 (1 mis)</td><td>93.86s</td><td><code>bank_statement, investment</code></td></tr>
-          <tr><td><code>ubs_sample_portfolio.pdf</code></td><td>pdf</td><td>13 &rarr; 8</td><td>0</td><td>3</td><td><code>markdown_table:8</code></td><td>93</td><td><span class="pill-pass">93/93</span></td><td>12 (4 mis)</td><td>104.99s</td><td><code>investment</code></td></tr>
-          <tr><td><code>personal_wealth_multisheet.xlsx</code></td><td>excel</td><td>4 &rarr; 4</td><td>0</td><td>1</td><td><code>excel_table:4</code></td><td>40</td><td><span class="pill-pass">40/40</span></td><td>6 (1 mis)</td><td>42.15s</td><td><code>bank, funding, investment</code></td></tr>
-          <tr><td><code>messy_mixed_tables_single_sheet.xlsx</code></td><td>excel</td><td>2 &rarr; 2</td><td>0</td><td>1</td><td><code>excel_multi_table:2</code></td><td>48</td><td><span class="pill-pass">48/48</span></td><td>0</td><td>46.42s</td><td><code>bank, funding, tax, ins, inv, liab</code></td></tr>
-          <tr><td><code>sg_wealth_srs_tbill_private_fund.xlsx</code></td><td>excel</td><td>1 &rarr; 1</td><td>0</td><td>1</td><td><code>excel_multi_table:1</code></td><td>32</td><td><span class="pill-pass">32/32</span></td><td>2 (0 mis)</td><td>91.84s</td><td><code>bank, funding, insurance, investment</code></td></tr>
-          <tr><td><code>highres_brokerage_2048px.png</code></td><td>image</td><td>1 &rarr; 1</td><td>1</td><td>1</td><td><code>OCR + Vision</code></td><td>30</td><td><span class="pill-pass">30/30</span></td><td>6 (1 mis)</td><td>41.09s</td><td><code>funding, investment</code></td></tr>
-          <tr><td><code>sample_brokerage_iphone.heic</code></td><td>image</td><td>1 &rarr; 1</td><td>1</td><td>1</td><td><code>OCR + Vision</code></td><td>30</td><td><span class="pill-pass">30/30</span></td><td>6 (1 mis)</td><td>44.09s</td><td><code>funding, investment</code></td></tr>
-          <tr><td><code>sample_brokerage_clip.webm</code></td><td>image</td><td>1 &rarr; 1</td><td>1</td><td>1</td><td><code>OCR + Vision</code></td><td>30</td><td><span class="pill-pass">30/30</span></td><td>6 (1 mis)</td><td>45.46s</td><td><code>funding, investment</code></td></tr>
-          <tr><td><code>sample_brokerage_photo.jpg</code></td><td>image</td><td>1 &rarr; 1</td><td>1</td><td>1</td><td><code>OCR + Vision</code></td><td>30</td><td><span class="pill-pass">30/30</span></td><td>6 (1 mis)</td><td>44.43s</td><td><code>funding, investment</code></td></tr>
-          <tr><td><code>sample_brokerage_web.webp</code></td><td>image</td><td>1 &rarr; 1</td><td>1</td><td>1</td><td><code>OCR + Vision</code></td><td>30</td><td><span class="pill-pass">30/30</span></td><td>6 (1 mis)</td><td>45.03s</td><td><code>funding, investment</code></td></tr>
+          <tr><td><code>builders_bank_sample_statement.pdf</code></td><td>pdf</td><td>2 &rarr; 2</td><td>0</td><td>1</td><td>11</td><td><span class="pill-pass">11/11</span></td><td>0</td><td>16.68s</td><td><code>bank_statement</code></td></tr>
+          <tr><td><code>carson_bank_sample_statement.pdf</code></td><td>pdf</td><td>6 &rarr; 6</td><td>0</td><td>2</td><td>40</td><td><span class="pill-pass">40/40</span></td><td>0</td><td>50.04s</td><td><code>bank_statement, liability</code></td></tr>
+          <tr><td><code>equitable_sample_insurance_policy.pdf</code></td><td>pdf</td><td>57 &rarr; 8</td><td>1</td><td>1</td><td>2</td><td><span class="pill-pass">2/2</span></td><td>0</td><td>40.89s</td><td><code>insurance</code></td></tr>
+          <tr><td><code>greateastern_sample_insurance_policy.pdf</code></td><td>pdf</td><td>9 &rarr; 9</td><td>0</td><td>1</td><td>4</td><td><span class="pill-pass">4/4</span></td><td>0</td><td>16.93s</td><td><code>insurance</code></td></tr>
+          <tr><td><code>mixed_financial_bundle.pdf</code></td><td>pdf</td><td>4 &rarr; 4</td><td>0</td><td>1</td><td>25</td><td><span class="pill-pass">25/25</span></td><td>0</td><td>42.90s</td><td><code>bank, funding, insurance, investment</code></td></tr>
+          <tr><td><code>scanned_insurance_65pages.pdf</code></td><td>pdf</td><td>65 &rarr; 4</td><td>65</td><td>1</td><td>30</td><td><span class="pill-pass">30/30</span></td><td>0</td><td>45.27s</td><td><code>insurance</code></td></tr>
+          <tr><td><code>schwab_sample_investment_statement.pdf</code></td><td>pdf</td><td>19 &rarr; 11</td><td>0</td><td>3</td><td>96</td><td><span class="pill-pass">96/96</span></td><td>1</td><td>108.09s</td><td><code>bank_statement, investment</code></td></tr>
+          <tr><td><code>ubs_sample_portfolio.pdf</code></td><td>pdf</td><td>13 &rarr; 9</td><td>0</td><td>4</td><td>143</td><td><span class="pill-pass">143/143</span></td><td>7</td><td>131.48s</td><td><code>investment</code></td></tr>
+          <tr><td><code>personal_wealth_multisheet.xlsx</code></td><td>excel</td><td>4 &rarr; 4</td><td>0</td><td>1</td><td>40</td><td><span class="pill-pass">40/40</span></td><td>1</td><td>42.03s</td><td><code>bank, funding, investment</code></td></tr>
+          <tr><td><code>messy_mixed_tables_single_sheet.xlsx</code></td><td>excel</td><td>2 &rarr; 2</td><td>0</td><td>1</td><td>48</td><td><span class="pill-pass">48/48</span></td><td>0</td><td>46.54s</td><td><code>bank, funding, tax, ins, inv, liab</code></td></tr>
+          <tr><td><code>sg_wealth_srs_tbill_private_fund.xlsx</code></td><td>excel</td><td>1 &rarr; 1</td><td>0</td><td>1</td><td>32</td><td><span class="pill-pass">32/32</span></td><td>0</td><td>106.22s</td><td><code>bank, funding, insurance, investment</code></td></tr>
+          <tr><td><code>highres_brokerage_2048px.png</code></td><td>image</td><td>1 &rarr; 1</td><td>1</td><td>1</td><td>30</td><td><span class="pill-pass">30/30</span></td><td>1</td><td>32.73s</td><td><code>funding, investment</code></td></tr>
+          <tr><td><code>sample_brokerage_iphone.heic</code></td><td>image</td><td>1 &rarr; 1</td><td>1</td><td>1</td><td>30</td><td><span class="pill-pass">30/30</span></td><td>1</td><td>44.04s</td><td><code>funding, investment</code></td></tr>
+          <tr><td><code>sample_brokerage_clip.webm</code></td><td>image</td><td>1 &rarr; 1</td><td>1</td><td>1</td><td>30</td><td><span class="pill-pass">30/30</span></td><td>1</td><td>45.43s</td><td><code>funding, investment</code></td></tr>
+          <tr><td><code>sample_brokerage_photo.jpg</code></td><td>image</td><td>1 &rarr; 1</td><td>1</td><td>1</td><td>30</td><td><span class="pill-pass">30/30</span></td><td>1</td><td>44.08s</td><td><code>funding, investment</code></td></tr>
+          <tr><td><code>sample_brokerage_web.webp</code></td><td>image</td><td>1 &rarr; 1</td><td>1</td><td>1</td><td>30</td><td><span class="pill-pass">30/30</span></td><td>1</td><td>44.32s</td><td><code>funding, investment</code></td></tr>
         </tbody>
       </table>
 
       <div class="note-box">
-        <strong>Sync API SLA vs Batch Mode:</strong> The table above was collected under <code>batch_run.py --workers 2</code> (where 2 concurrent workers share a single local Qwen3.8 slot, so per-file wall time includes queue wait and uses <code>batch.per_file_timeout_sec: 180.0</code>). In synchronous API mode (<code>POST /extract</code>), <code>llm.max_concurrent_calls: 1</code> and <code>server.sla_timeout_sec: 50.0</code> (4s soft margin) enforce hard deadline cutoffs and return partial records gathered before timeout with <code>X-Partial-Due-To-SLA: true</code> if exceeded. Notice also that dense 8-page PDFs (Schwab, UBS) split into 3 LLM calls because chunking obeys both <code>pages_per_call: 4</code> and <code>max_chars_per_call: 12000</code>.
+        <strong>YLP v2 Validation Run (<code>outputs/run_ylp_v2_test</code> &middot; <code>--schema-version v2_ylp_target --workers 1</code>):</strong>
+        5 representative cross-category files (SG SRS/CPF/T-Bill Excel, mixed Excel, bank PDF, Great Eastern SG policy PDF, brokerage photo) completed <strong>5/5 OK &middot; 5/5 SLA PASS</strong> in <strong>80.11s</strong> (10.8s&ndash;22.7s/file), extracting <strong>98 rows</strong> with <strong>98/98 (100.0%)</strong> schema key compliance and <code>0</code> math mismatches.
       </div>
     </section>
 
-    <!-- SECTION 2: DETERMINISTIC VERIFIER & RESPONSE HEADERS -->
+    <!-- SECTION 3: DETERMINISTIC VERIFIER & RESPONSE HEADERS -->
     <div class="grid-2">
       <section class="card">
-        <h2>2. Deterministic Verifier (<code>solutions/verifier.py</code>)</h2>
-        <p class="muted">Runs automatically after deduplication in &lt;2ms with zero LLM calls, updating <code>record.confidence</code> and populating <code>stats.verification</code>:</p>
+        <h2>3. Deterministic Verifier (<code>solutions/verifier.py</code>)</h2>
+        <p class="muted">Runs automatically after deduplication in &lt;2ms with zero LLM calls, supporting both v1 &amp; v2 category names and populating <code>stats.verification</code>:</p>
         <table>
           <thead><tr><th>Check Stage</th><th>Logic &amp; Calibration</th></tr></thead>
           <tbody>
@@ -210,14 +265,14 @@
             <tr><td><strong>Bank Balance</strong></td><td><code>beginning_balance + total_deposits - total_withdrawals == ending_balance</code> (0.5% / $1 tol)</td></tr>
             <tr><td><strong>Position Math</strong></td><td><code>shares &times; market_price == market_value</code> per ticker (2% / $2 tol)</td></tr>
             <tr><td><strong>Unrealized P&amp;L</strong></td><td><code>market_value - cost_basis == unrealized_pl</code> per ticker (2% / $2 tol)</td></tr>
-            <tr><td><strong>Portfolio Sum</strong></td><td><code>&Sigma; holding market_value + cash_sweep == total_portfolio_value</code> (2% / $5 tol)</td></tr>
+            <tr><td><strong>Portfolio Sum</strong></td><td>Currency-scoped <code>&Sigma; holding market_value + cash_sweep == total_portfolio_value</code> (2% / $5 tol)</td></tr>
             <tr><td><strong>Fund Commitment</strong></td><td><code>called_capital + uncalled_capital == commitment</code> per private fund (1% / $2 tol)</td></tr>
           </tbody>
         </table>
       </section>
 
       <section class="card">
-        <h2>3. <code>POST /extract</code> Telemetry Headers</h2>
+        <h2>4. <code>POST /extract</code> Telemetry Headers</h2>
         <p class="muted">Every CSV or JSON extraction response includes live routing, tier, SLA, and persistence headers:</p>
         <table>
           <thead><tr><th>Header</th><th>Meaning</th></tr></thead>
@@ -238,25 +293,25 @@
       </section>
     </div>
 
-    <!-- SECTION 3: FULL API & REVIEW WORKBENCH ENDPOINTS -->
+    <!-- SECTION 5: FULL API & FOLDABLE REVIEW / REPORT UI ENDPOINTS -->
     <section class="card" style="overflow-x:auto;">
-      <h2>4. Full FastAPI &amp; 3-Pane Review / Labeling UI Endpoints (<code>app.py</code> v1.1.0)</h2>
-      <p class="muted">Opening <code>http://127.0.0.1:8000/</code> redirects to the 3-pane Review &amp; Labeling Workbench (<code>/ui</code>), backed by persistent run storage in <code>runs/</code> (<code>utils/run_store.py</code>).</p>
+      <h2>5. Full FastAPI, Foldable Review UI, Feedback &amp; Output Report Endpoints (<code>app.py</code>)</h2>
+      <p class="muted">Opening <code>http://127.0.0.1:8000/</code> redirects to the foldable Review &amp; Output Report UI (<code>/ui</code>) with collapsible left/right panes, timestamped <code>outputs/feedback/</code> saving, and an interactive latency scatter chart (File Size MB / Page Count toggle).</p>
       <table>
         <thead>
           <tr><th>Method</th><th>Endpoint</th><th>Purpose</th></tr>
         </thead>
         <tbody>
-          <tr><td><span class="method m-get">GET</span></td><td><code>/</code> &rarr; <code>/ui</code></td><td>Minimalist 3-pane Review &amp; Labeling Workbench (<code>ui/index.html</code>)</td></tr>
-          <tr><td><span class="method m-get">GET</span></td><td><code>/health</code></td><td>Checks local Qwen3.8 (<code>:8081</code>), PaddleOCR (<code>:8866</code>), and active SLA/guardrail config</td></tr>
-          <tr><td><span class="method m-get">GET</span></td><td><code>/schema</code></td><td>Returns live <code>extraction_schema.yaml</code> (8 doc types, 65 keys, 10 glossary entries)</td></tr>
-          <tr><td><span class="method m-get">GET</span></td><td><code>/prompts</code></td><td>Previews compiled system prompt, <code>solution_contexts</code>, and <code>domain_glossary_terms</code> (optional <code>?document_type=</code>)</td></tr>
-          <tr><td><span class="method m-post">POST</span></td><td><code>/extract</code></td><td>Upload <code>name</code> + <code>file</code> (+ optional <code>document_type</code>) &rarr; CSV (default) or JSON (<code>?format=json</code>); auto-persists to <code>runs/</code></td></tr>
+          <tr><td><span class="method m-get">GET</span></td><td><code>/</code> &rarr; <code>/ui</code></td><td>Foldable Document/Key-Value Review &amp; Output Report UI (<code>ui/index.html</code>)</td></tr>
+          <tr><td><span class="method m-get">GET</span></td><td><code>/health</code></td><td>Checks active LLM/OCR providers (local or Coordinator), active <code>schema_version</code>, and guardrails</td></tr>
+          <tr><td><span class="method m-get">GET</span></td><td><code>/schema</code></td><td>Returns active YAML schema (optional <code>?schema_version=v1_standard|v2_ylp_target</code>)</td></tr>
+          <tr><td><span class="method m-get">GET</span></td><td><code>/prompts</code></td><td>Previews compiled system prompt, <code>solution_contexts</code>, and glossary (<code>?document_type=&amp;schema_version=</code>)</td></tr>
+          <tr><td><span class="method m-post">POST</span></td><td><code>/extract</code></td><td>Upload <code>name</code> + <code>file</code> (+ optional <code>document_type</code>, <code>schema_version</code>) &rarr; CSV or JSON (<code>?format=json</code>)</td></tr>
           <tr><td><span class="method m-post">POST</span></td><td><code>/extract/json</code></td><td>Same upload, always returns JSON envelope with <code>run_id</code>, <code>file_id</code>, <code>result</code>, and <code>csv</code></td></tr>
-          <tr><td><span class="method m-get">GET</span></td><td><code>/api/meta</code></td><td>UI taxonomy metadata (valid <code>document_types</code>, <code>keys_by_type</code>, <code>label_statuses</code>, <code>issue_tags</code>)</td></tr>
-          <tr><td><span class="method m-get">GET</span></td><td><code>/api/runs</code></td><td>List persisted API, UI, and batch runs with review progress</td></tr>
+          <tr><td><span class="method m-get">GET</span></td><td><code>/api/meta</code></td><td>UI taxonomy metadata (<code>document_types</code>, <code>keys_by_type</code>, <code>schema_version</code>, <code>schema_versions</code>; optional <code>?schema_version=</code>)</td></tr>
+          <tr><td><span class="method m-get">GET</span></td><td><code>/api/runs</code></td><td>List persisted API, UI, and batch runs with progress stats</td></tr>
           <tr><td><span class="method m-get">GET</span></td><td><code>/api/runs/{run_id}</code></td><td>Fetch run manifest and file queue</td></tr>
-          <tr><td><span class="method m-post">POST</span></td><td><code>/api/runs/upload</code></td><td>Upload 1..N files directly from <code>/ui</code> into a new or existing persisted run</td></tr>
+          <tr><td><span class="method m-post">POST</span></td><td><code>/api/runs/upload</code></td><td>Upload 1..N files directly from <code>/ui</code> (supports optional <code>schema_version</code>)</td></tr>
           <tr><td><span class="method m-del">DELETE</span></td><td><code>/api/runs/{run_id}</code></td><td>Delete a persisted run directory from <code>runs/</code></td></tr>
           <tr><td><span class="method m-get">GET</span></td><td><code>/api/runs/{run_id}/files/{file_id}</code></td><td>Raw extraction, verification report, human labels, effective rows, and preview metadata</td></tr>
           <tr><td><span class="method m-put">PUT</span></td><td><code>/api/runs/{run_id}/files/{file_id}/labels</code></td><td>Save human verdict, ground-truth types, issue tags, notes, and inline row edits</td></tr>
@@ -264,22 +319,27 @@
           <tr><td><span class="method m-get">GET</span></td><td><code>/api/runs/{run_id}/files/{file_id}/preview</code></td><td>Render PDF page PNG (<code>?page=1</code>), normalized image JPEG, or Excel sheet JSON tables</td></tr>
           <tr><td><span class="method m-get">GET</span></td><td><code>/api/runs/{run_id}/export/csv</code></td><td>Export verified/effective 15-col CSV (<code>?approved_only=true|false</code>)</td></tr>
           <tr><td><span class="method m-get">GET</span></td><td><code>/api/runs/{run_id}/export/golden</code></td><td>Export Golden Eval JSONL (<code>?approved_only=true|false</code>) for regression benchmarking</td></tr>
+          <tr><td><span class="method m-get">GET</span></td><td><code>/api/outputs</code></td><td>Discover all batch output folders under <code>outputs/</code> with latest file/row/latency summary cards</td></tr>
+          <tr><td><span class="method m-get">GET</span></td><td><code>/api/outputs/report</code></td><td>Return live <code>run_meta.csv</code> rows &amp; summary metrics for a selected folder (<code>?folder=run_v3</code>)</td></tr>
+          <tr><td><span class="method m-get">GET</span></td><td><code>/api/outputs/meta-csv</code></td><td>Download raw <code>run_meta.csv</code> for a selected output folder (<code>?folder=run_v3</code>)</td></tr>
+          <tr><td><span class="method m-post">POST</span></td><td><code>/api/feedback</code></td><td>Save timestamped reviewer findings JSON into <code>outputs/feedback/</code></td></tr>
+          <tr><td><span class="method m-get">GET</span></td><td><code>/api/feedback</code></td><td>List saved reviewer feedback notes (filterable by <code>?run_id=</code> or <code>?filename=</code>)</td></tr>
         </tbody>
       </table>
     </section>
 
-    <!-- SECTION 4: STARTUP & CLI -->
+    <!-- SECTION 6: STARTUP & CLI -->
     <div class="grid-2">
       <section class="card">
-        <h3>5. Local PaddleOCR Microservice (Port 8866)</h3>
-        <p class="muted">Hosts official PaddleOCR PP-OCR ONNX models (<code>rapidocr</code>) with HEIC/HEIF/WebM/JPG/PNG/WEBP decoding. Switchable to native <code>paddleocr</code> or Ollama <code>MedAIBase/PaddleOCR-VL:0.9b</code> in <code>config.yaml</code>.</p>
+        <h3>6. Local PaddleOCR Microservice (Port 8866)</h3>
+        <p class="muted">Hosts official PaddleOCR PP-OCR ONNX models (<code>rapidocr</code>) with HEIC/HEIF/WebM/JPG/PNG/WEBP decoding. Switchable to native <code>paddleocr</code>, Ollama VL, or remote Coordinator <code>centralized-ocr</code>.</p>
         <pre>cd your-financial-plan
 .venv/bin/python -m utils.paddle_ocr_server
 curl http://127.0.0.1:8866/health</pre>
       </section>
       <section class="card">
-        <h3>6. FastAPI Extraction Server &amp; Review UI (Port 8000)</h3>
-        <p class="muted">Connects to local Qwen3.8 (<code>:8081/v1</code>) and local PaddleOCR (<code>:8866</code>). Open <code>http://127.0.0.1:8000/ui</code> for visual review &amp; labeling.</p>
+        <h3>7. FastAPI Extraction Server &amp; Review UI (Port 8000)</h3>
+        <p class="muted">Connects to local Qwen3.8 (<code>:8081/v1</code>) + PaddleOCR (<code>:8866</code>), or remote Coordinator via <code>config.local.yaml</code>. Open <code>http://127.0.0.1:8000/ui</code> for foldable review &amp; live Output Reports.</p>
         <pre>cd your-financial-plan
 .venv/bin/python app.py
 curl http://127.0.0.1:8000/health</pre>
@@ -287,10 +347,11 @@ curl http://127.0.0.1:8000/health</pre>
     </div>
 
     <section class="card">
-      <h2>7. API &amp; Batch CLI Examples</h2>
-      <pre># Sync API — CSV output (only name + file required; auto-persists to runs/ with X-Run-Id header)
+      <h2>8. API &amp; Batch CLI Examples</h2>
+      <pre># Sync API — CSV output (optional schema_version override: v1_standard | v2_ylp_target)
 curl -X POST "http://127.0.0.1:8000/extract" \
   -F "name=Kent Chiu" \
+  -F "schema_version=v2_ylp_target" \
   -F "file=@dataset/sample_brokerage_iphone.heic" \
   -o extracted.csv
 
@@ -300,15 +361,17 @@ curl -X POST "http://127.0.0.1:8000/extract?format=json" \
   -F "document_type=insurance" \
   -F "file=@dataset/scanned_insurance_65pages.pdf"
 
-# Batch CLI — workers bounded to 1..4 concurrent local Qwen3.8 calls; also persists a run for /ui review
+# Batch CLI — multi-input dirs, workers clamped to 1..4, skip-existing resume by default, writes run_meta.csv
 .venv/bin/python batch_run.py \
-  --input-dir dataset \
-  --output-dir outputs/run1 \
+  --schema-version v2_ylp_target \
+  --input-dir dataset extra_docs \
+  --output-dir outputs/run_ylp_v2 \
   --name "Kent Chiu" \
-  --workers 2</pre>
+  --workers 2
+# Add --overwrite to re-process already-completed files in the same --output-dir</pre>
     </section>
 
-    <footer>your-financial-plan &middot; Aligned with <code>app.py</code> v1.1.0, <code>config.yaml</code> &amp; <code>extraction_schema.yaml</code></footer>
+    <footer>your-financial-plan &middot; Aligned with <code>app.py</code>, <code>batch_run.py</code>, <code>config.yaml</code>, <code>extraction_schema.yaml</code> &amp; <code>extraction_schema_ylp_v2.yaml</code></footer>
   </main>
 </body>
 </html>

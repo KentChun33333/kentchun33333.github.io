@@ -317,6 +317,46 @@
       color: #60717e;
       line-height: 1.45;
     }
+    .bounds-card {
+      margin-top: 14px;
+      background: #ffffff;
+      border: 1px solid #dce2e5;
+      border-radius: 14px;
+      padding: 16px 18px;
+    }
+    .bounds-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      gap: 12px;
+      flex-wrap: wrap;
+      margin-bottom: 10px;
+    }
+    .bounds-head strong { font-size: 14.5px; color: #152636; }
+    .bounds-head span { font-size: 12px; color: #627381; }
+    .bounds-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12.5px;
+    }
+    .bounds-table th {
+      text-align: left;
+      font-size: 11px;
+      font-weight: 700;
+      letter-spacing: .05em;
+      text-transform: uppercase;
+      color: #627381;
+      background: #f7f9fa;
+      padding: 7px 10px;
+      border-bottom: 1px solid #dce2e5;
+    }
+    .bounds-table td {
+      padding: 7px 10px;
+      border-bottom: 1px solid #ebeff2;
+      color: #233849;
+      vertical-align: top;
+    }
+    .bounds-table tr:last-child td { border-bottom: none; }
     code {
       font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
       font-size: 12px;
@@ -438,7 +478,7 @@
           <g id="router" class="part" onclick="go(0)">
             <rect class="box" x="180" y="100" width="600" height="54" rx="10" />
             <text class="label" x="480" y="124" text-anchor="middle">Format Router + 50s DeadlineBudget (4s soft margin)</text>
-            <text class="sublabel" x="480" y="143" text-anchor="middle">config.yaml (no config.py) &middot; extraction_schema.yaml (8 doc types, 65 keys, 10 glossary terms)</text>
+            <text class="sublabel" x="480" y="143" text-anchor="middle">config.yaml &middot; Dual YAML Schema: v1_standard (8 types, 65 keys) | v2_ylp_target (10 types, 67 keys)</text>
           </g>
 
           <!-- BRANCHING WIRES FROM ROUTER TO 4 SOLUTIONS -->
@@ -504,20 +544,20 @@
           <path id="w_m_lpdf" class="wire part" d="M596 364 V392 H480 V418" />
           <path id="w_m_img" class="wire part" d="M828 364 V392 H480 V418" />
 
-          <!-- LANE 03: LOCAL INFERENCE -->
+          <!-- LANE 03: LOCAL / COORDINATOR INFERENCE -->
           <rect class="lane" x="14" y="400" width="932" height="154" rx="12" />
-          <text class="lane-title" x="32" y="422">03 / LOCAL QWEN3.8 INFERENCE (BOUNDED CONTEXT, GLOSSARY &amp; CONCURRENCY)</text>
+          <text class="lane-title" x="32" y="422">03 / QWEN3.8 INFERENCE (LOCAL OR COORDINATOR &middot; BOUNDED CONTEXT, GLOSSARY &amp; CONCURRENCY)</text>
 
           <g id="qwen" class="part" onclick="go(5)">
             <rect class="box" x="62" y="432" width="836" height="110" rx="10" />
-            <text class="label" x="84" y="460">Local Qwen3.8</text>
-            <text class="sublabel" x="84" y="479">127.0.0.1:8081/v1</text>
+            <text class="label" x="84" y="460">Qwen3.8 Engine</text>
+            <text class="sublabel" x="84" y="479">Local :8081 | Coordinator</text>
             <text class="sublabel" x="84" y="498">enable_thinking: false</text>
-            <text class="sublabel" x="84" y="517">Sync: 1 slot · Batch: 1..4</text>
+            <text class="sublabel" x="84" y="517">Sync: 1 call · Batch: 1..4</text>
 
             <text class="sublabel" x="284" y="456" font-weight="700">DENSITY-AWARE CHUNKING (SPARSE: 1 CALL &le;12p · DENSE: &le;4p &amp; &le;300 NUMS)</text>
             <g id="ck1" class="chip"><rect x="284" y="466" width="122" height="32" rx="6" /><text x="345" y="487" text-anchor="middle">Smart Chunk</text></g>
-            <g id="ck2" class="chip"><rect x="416" y="466" width="144" height="32" rx="6" /><text x="488" y="487" text-anchor="middle">YAML 65 Keys</text></g>
+            <g id="ck2" class="chip"><rect x="416" y="466" width="144" height="32" rx="6" /><text x="488" y="487" text-anchor="middle">YAML Schema</text></g>
             <g id="ck3" class="chip"><rect x="570" y="466" width="152" height="32" rx="6" /><text x="646" y="487" text-anchor="middle">Match Glossary</text></g>
             <g id="ck4" class="chip"><rect x="732" y="466" width="148" height="32" rx="6" /><text x="806" y="487" text-anchor="middle">{"r":[[...]]}</text></g>
             <text class="sublabel" x="284" y="520">On-demand glossary injects only terms seen in chunk (0 bloat) &middot; compact JSON cuts tokens ~75%</text>
@@ -527,9 +567,9 @@
           <path id="w_out" class="wire part" d="M480 542 V570" />
           <g id="output" class="part" onclick="go(6)">
             <rect class="box" x="108" y="574" width="744" height="72" rx="10" />
-            <text class="label" x="480" y="597" text-anchor="middle">Deterministic Verifier + 15-Col CSV + Persisted Review UI (/ui)</text>
-            <text class="sublabel" x="480" y="616" text-anchor="middle">Numeric parsing &amp; dedup &rarr; Verbatim grounding (confidence 0.35&ndash;0.98) + 5 financial math checks (&lt;2ms, 0 LLM)</text>
-            <text class="sublabel" x="480" y="633" text-anchor="middle">Persists to runs/ (X-Run-Id, X-Table-Tiers) &rarr; 3-pane Review &amp; Labeling Workbench + Golden Eval JSONL</text>
+            <text class="label" x="480" y="597" text-anchor="middle">Deterministic Verifier + 15-Col CSV + Foldable Review UI &amp; Output Report</text>
+            <text class="sublabel" x="480" y="616" text-anchor="middle">Numeric parsing &amp; dedup &rarr; Verbatim grounding (0.35&ndash;0.98) + 5 financial math checks (&lt;2ms, 0 LLM)</text>
+            <text class="sublabel" x="480" y="633" text-anchor="middle">Persists runs/ + run_meta.csv &rarr; Foldable /ui Document &amp; KV Review, outputs/feedback/ &amp; Latency Scatter</text>
           </g>
         </svg>
 
@@ -549,24 +589,79 @@
 
     <section class="summary-grid">
       <div class="mini-card">
-        <small>Single Config Source</small>
-        <strong><code>config.yaml</code> + <code>extraction_schema.yaml</code></strong>
-        <p>No redundant <code>config.py</code>. Governs SLA, 1024px clamp, 8 document types, 65 standardized keys, and 10 on-demand APAC/US glossary terms.</p>
+        <small>Dual Versioned YAML Schema</small>
+        <strong><code>v1_standard</code> &amp; <code>v2_ylp_target</code></strong>
+        <p>Configured in <code>config.yaml</code> (<code>extraction.schema_version</code> / <code>--schema-version</code>). Switch seamlessly between <code>extraction_schema.yaml</code> (8 types, 65 keys) and <code>extraction_schema_ylp_v2.yaml</code> (10 YLP types, 67 keys).</p>
       </div>
       <div class="mini-card">
         <small>Deterministic Verifier</small>
         <strong><code>solutions/verifier.py</code> (&lt;2ms, 0 LLM)</strong>
-        <p>Checks verbatim source grounding to calibrate confidence (<code>0.35&ndash;0.98</code>) and runs 5 cross-field financial math checks (560/561 grounded across 16-file batch).</p>
+        <p>Calibrates verbatim source grounding (<code>0.35&ndash;0.98</code>) and runs 5 currency-scoped financial math checks across both v1 &amp; v2 categories (621/621 grounded in latest 16-file batch).</p>
       </div>
       <div class="mini-card">
-        <small>Self-Hosted OCR &amp; Media</small>
-        <strong>PaddleOCR <code>:8866</code> + 1024px Clamp</strong>
-        <p>PP-OCR ONNX (<code>rapidocr</code>, switchable to <code>paddleocr</code> / Ollama VL) plus Apple HEIC (<code>pillow-heif</code>) and WebM sharpest keyframe (OpenCV).</p>
+        <small>Local &amp; Remote Coordinator</small>
+        <strong>PaddleOCR + Qwen3.8 Dual Provider</strong>
+        <p>Switch <code>llm.provider</code> / <code>paddle_ocr.provider</code> between local (<code>:8081</code>, <code>:8866</code>) and remote Coordinator (JWT/Cookie, SSE/JSON, single-call whole-PDF OCR) via gitignored <code>config.local.yaml</code>.</p>
       </div>
       <div class="mini-card">
-        <small>Review UI &amp; Batch CLI</small>
-        <strong><code>/ui</code> Workbench + <code>batch_run.py</code></strong>
-        <p>Persists API &amp; batch extractions to <code>runs/</code> for 3-pane visual review, inline edits, and Golden Eval JSONL export; <code>--workers 1..4</code> semaphore.</p>
+        <small>Foldable UI &amp; Resumable Batch</small>
+        <strong><code>/ui</code> Review + Output Report + <code>batch_run.py</code></strong>
+        <p>Foldable left/right panes, timestamped <code>outputs/feedback/</code> notes, live <code>run_meta.csv</code> latency scatter chart, multi-input <code>--input-dir</code>, and skip-existing resume by default.</p>
+      </div>
+    </section>
+
+    <section class="bounds-card" aria-label="Solution operational boundaries and concurrency limits">
+      <div class="bounds-head">
+        <strong>Solution Boundaries &amp; Concurrency Guardrails (<code>config.yaml</code>)</strong>
+        <span>Strict operational envelope enforced at runtime — zero silent overflow or unbounded parallelism</span>
+      </div>
+      <div style="overflow-x:auto;">
+        <table class="bounds-table">
+          <thead>
+            <tr>
+              <th>Boundary</th>
+              <th>Configured Limit</th>
+              <th>Scope &amp; Behavior When Reached</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>Sync API Concurrency</strong></td>
+              <td><code>llm.max_concurrent_calls: 1</code></td>
+              <td>Global <code>asyncio.Semaphore</code> in <code>app.py</code> protects single-slot local Strata/llama.cpp; raise to <code>2&ndash;4</code> only for multi-slot vLLM / remote Coordinator.</td>
+            </tr>
+            <tr>
+              <td><strong>Batch Workers</strong></td>
+              <td><code>--workers 1..4</code> (default <code>2</code>, max <code>4</code>)</td>
+              <td><code>batch_run.py</code> hard-clamps workers to <code>[1, 4]</code> and shares one global LLM semaphore across concurrent files; default <code>--skip-existing</code> resumes cleanly.</td>
+            </tr>
+            <tr>
+              <td><strong>OCR Parallelism</strong></td>
+              <td><code>paddle_ocr.batch_concurrency: 4</code></td>
+              <td>Local <code>:8866</code> scans up to 4 PDF pages concurrently; remote Coordinator mode uploads multi-page scanned PDFs in <strong>1 single call</strong> (<code>whole_pdf_ocr: true</code>, timeout <code>120s</code>).</td>
+            </tr>
+            <tr>
+              <td><strong>Latency SLA &amp; Timeouts</strong></td>
+              <td>Sync <code>50.0s</code> (<code>4s</code> soft margin) &middot; Batch <code>180.0s</code>/file</td>
+              <td><code>DeadlineBudget</code> cancels remaining chunks before hard timeout and returns partial results (<code>X-Partial-Due-To-SLA: true</code>). Per-call LLM timeout: <code>44.0s</code>; local OCR: <code>25.0s</code>.</td>
+            </tr>
+            <tr>
+              <td><strong>Large PDF Triage</strong></td>
+              <td><code>&gt; 9</code> pages &rarr; <code>8</code> base / <code>12</code> adaptive max</td>
+              <td>Pages with <code>&lt;60</code> embedded chars trigger OCR (guarded at 48% soft budget). Expands from 8 up to <code>dense_max_selected_pages: 12</code> only if SLA headroom &ge;30s and page score &ge;<code>18.0</code>.</td>
+            </tr>
+            <tr>
+              <td><strong>LLM Chunk &amp; Output Caps</strong></td>
+              <td>Dense: <code>4p</code> / <code>12k ch</code> / <code>300</code> nums &middot; Sparse: <code>12p</code> / <code>22k ch</code></td>
+              <td>Text-only sparse PDFs (&le;<code>30</code> numeric tokens) merge into 1 call; Vision always caps at <code>4p</code>. <code>max_tokens: 1536</code>, <code>temperature: 0.0</code>, <code>enable_thinking: false</code>.</td>
+            </tr>
+            <tr>
+              <td><strong>Media &amp; Input Caps</strong></td>
+              <td>Upload <code>100 MB</code> &middot; Image <code>&le;1024px</code> &middot; Excel <code>2000&times;40</code></td>
+              <td>Longest edge clamped to <code>1024px</code> JPEG (q=85) for HEIC/WEBM/JPG/PNG/WEBP/TIFF; Excel reads cell values only up to <code>2000</code> rows &times; <code>40</code> cols per sheet.</td>
+            </tr>
+          </tbody>
+        </table>
       </div>
     </section>
   </main>
@@ -575,49 +670,49 @@
     const frames = [
       {
         title: 'Receive minimal client input and start the 50s SLA clock.',
-        message: 'Only name and file are required (document_type is optional) across POST /extract, the /ui uploader, and batch_run.py. DeadlineBudget tracks the 50s hard SLA (4s soft margin) while config.yaml and extraction_schema.yaml configure routing, 65 keys, and 10 glossary terms.',
+        message: 'Only name and file are required (document_type and schema_version are optional) across POST /extract, the /ui uploader, and batch_run.py. DeadlineBudget tracks the 50s hard SLA (4s soft margin; 180s/file in batch mode) while config.yaml selects v1_standard (8 types, 65 keys) or v2_ylp_target (10 YLP types, 67 keys).',
         focus: ['w_in', 'router'],
         past: ['input'],
         chips: {}
       },
       {
         title: 'Solution A — Personal Excel: 2D connected-region table segmentation (Qwen3.8 only).',
-        message: 'openpyxl(data_only=True) reads cells only (0 OCR, no embedded images). _find_table_regions() runs 4-connected component + bounding-box merging to separate stacked or side-by-side tables on a single sheet (excel_table / excel_multi_table), tagging each block with sheet coordinates (e.g. A1:F10).',
+        message: 'openpyxl(data_only=True) reads cells only (0 OCR, max 2000 rows x 40 cols per sheet). _find_table_regions() runs 4-connected component + bounding-box merging to separate stacked or side-by-side tables on a single sheet (excel_table / excel_multi_table), tagging each block with sheet coordinates (e.g. A1:F10).',
         focus: ['w_xl', 's_excel'],
         past: ['input', 'w_in', 'router'],
         chips: { c_xl1: 'active', c_xl2: 'keep' }
       },
       {
         title: 'Solution B — Small PDF (<= 9 pages): Markdown table extraction + scan OCR.',
-        message: 'Digital pages use PyMuPDF find_tables() to lock columns into compact Markdown tables (falling back to visual sort=True text when unruled). Only scanned pages (<60 embedded chars) route to local PaddleOCR — fast, deterministic, and zero vision-token bloat.',
+        message: 'Digital pages use PyMuPDF find_tables() to lock columns into compact Markdown tables (falling back to whitespace-compacted sort=True text when unruled). Only scanned pages (<60 embedded chars) route to PaddleOCR — fast, deterministic, and zero vision-token bloat.',
         focus: ['w_spdf', 's_spdf'],
         past: ['input', 'w_in', 'router'],
         chips: { c_sp1: 'keep', c_sp2: 'keep', c_sp3: 'active' }
       },
       {
         title: 'Solution C — Large PDF (> 9 pages): doc-aware triage + adaptive 8–12p selection + Markdown.',
-        message: 'Fast PyMuPDF probe inspects all pages first; scanned pages (<60 chars, or all pages when force_paddle_ocr_for_large_pdf=true) run through PaddleOCR (:8866, <=1024px) with front-10/back-8/stride priority order and a 48% soft-budget guard. Document-type-aware YAML + word-boundary glossary scoring damps running headers/footers and caps glossary prose walls, keeping top-8 (adaptively up to dense_max_selected_pages=12 when SLA headroom >=30s and score >=18.0) and applying find_tables() Markdown to selected digital pages.',
+        message: 'Fast PyMuPDF probe inspects all pages first; scanned pages (<60 chars) run through local PaddleOCR (:8866, batch_concurrency=4, front-10/back-8/stride, 48% soft-budget guard) or remote Coordinator whole-PDF OCR in 1 call. Document-type-aware YAML + word-boundary glossary scoring damps running headers and glossary walls, keeping top-8 (adaptively up to 12 when SLA headroom >=30s & score >=18.0) with Markdown tables on digital pages.',
         focus: ['w_lpdf', 's_lpdf'],
         past: ['input', 'w_in', 'router'],
         chips: { c_lp1: 'keep', c_lp2: 'keep', c_lp_drop: 'drop', c_lp3: 'keep' }
       },
       {
         title: 'Solution D — Images & WebM: universal decode + 1024px clamp + OCR/Vision fusion.',
-        message: 'Decodes HEIC/HEIF (pillow-heif), WebM sharpest keyframe (OpenCV Laplacian variance), JPG, PNG, WEBP, TIFF, BMP, GIF, and AVIF. Clamps longest edge to <=1024px JPEG, then pairs row-aligned PaddleOCR (y/14px buckets joined by " | ") with Qwen3.8 Vision cross-checking.',
+        message: 'Decodes HEIC/HEIF (pillow-heif), WebM sharpest keyframe (OpenCV Laplacian variance), JPG, PNG, WEBP, TIFF, BMP, GIF, and AVIF. Clamps longest edge to <=1024px JPEG (q=85), then pairs row-aligned PaddleOCR (y/14px buckets joined by " | ") with Qwen3.8 Vision cross-checking.',
         focus: ['w_img', 's_img'],
         past: ['input', 'w_in', 'router'],
         chips: { c_im1: 'active', c_im2: 'keep' }
       },
       {
-        title: 'Density-aware local Qwen3.8 inference with on-demand Domain Glossary & compact JSON.',
-        message: 'Text-only sparse PDFs (<=30 numeric tokens, <=22k chars) merge up to 12 pages into 1 fast call, while dense holdings tables chunk by pages_per_call (4), max_chars_per_call (12k), and max_numeric_tokens_per_call (300) so outputs never overflow max_tokens (1536). match_glossary_terms() injects only terms seen in the chunk, and enable_thinking=false + {"r":[[...]]} cuts output tokens ~75%.',
+        title: 'Density-aware Qwen3.8 inference (Local or Coordinator) with on-demand Glossary & compact JSON.',
+        message: 'Bounded by max_concurrent_calls=1 (sync) or --workers 1..4 (batch). Sparse text-only PDFs (<=30 numeric tokens, <=22k chars) merge up to 12 pages into 1 fast call; dense tables chunk by pages_per_call (4), max_chars_per_call (12k), and max_numeric_tokens_per_call (300) within max_tokens=1536. match_glossary_terms() injects only seen terms, and enable_thinking=false + {"r":[[...]]} cuts output tokens ~75%.',
         focus: ['w_m_xl', 'w_m_spdf', 'w_m_lpdf', 'w_m_img', 'qwen'],
         past: ['input', 'w_in', 'router', 's_excel', 's_spdf', 's_lpdf', 's_img'],
         chips: { ck1: 'keep', ck2: 'keep', ck3: 'active', ck4: 'active', c_lp1: 'keep', c_lp2: 'keep', c_lp_drop: 'drop', c_lp3: 'keep' }
       },
       {
-        title: 'Deterministic verification, 15-column CSV, and persisted Review & Labeling UI.',
-        message: 'parse_numeric_value() and deduplicate_and_number() clean rows before solutions/verifier.py (<2ms, 0 LLM) checks verbatim source grounding (calibrating confidence 0.35-0.98) and 5 financial math equations. Results return as 15-column CSV/JSON with SLA + tier telemetry headers and persist to runs/ for the 3-pane /ui Review Workbench and Golden Eval JSONL export.',
+        title: 'Deterministic verification, 15-col CSV, run_meta.csv, and foldable Review & Report UI.',
+        message: 'parse_numeric_value() and deduplicate_and_number() clean rows before solutions/verifier.py (<2ms, 0 LLM) checks verbatim grounding (confidence 0.35-0.98) and 5 currency-scoped financial math equations across v1 & v2 categories. Results persist to runs/, update run_meta.csv, and feed the foldable /ui document & key-value viewer, outputs/feedback/ log, and interactive Output Report latency scatter chart.',
         focus: ['w_out', 'output'],
         past: ['input', 'w_in', 'router', 'w_xl', 'w_spdf', 'w_lpdf', 'w_img', 's_excel', 's_spdf', 's_lpdf', 's_img', 'w_m_xl', 'w_m_spdf', 'w_m_lpdf', 'w_m_img', 'qwen'],
         chips: { ck1: 'keep', ck2: 'keep', ck3: 'keep', ck4: 'keep', c_xl2: 'keep', c_lp1: 'keep', c_lp2: 'keep', c_lp_drop: 'drop', c_lp3: 'keep', c_im2: 'keep' }
