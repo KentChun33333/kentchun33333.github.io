@@ -673,11 +673,40 @@ class TestVerifierAndUI(unittest.TestCase):
                 self.assertIn("parse_sec,ocr_sec,triage_sec,llm_sec,verify_sec", r_csv.text)
                 self.assertIn("beta.xlsx", r_csv.text)
 
-                # UI includes scatter chart X-axis toggles and auto-refresh control
+                # UI includes scatter chart X-axis toggles, auto-refresh, foldable right panel, and feedback box
                 r_ui = client.get("/ui")
                 self.assertIn("axisSizeBtn", r_ui.text)
                 self.assertIn("axisPagesBtn", r_ui.text)
                 self.assertIn("autoRefreshChk", r_ui.text)
+                self.assertIn("toggleLeftPaneBtn", r_ui.text)
+                self.assertIn("toggleRightPaneBtn", r_ui.text)
+                self.assertIn("saveFeedbackBtn", r_ui.text)
+                self.assertNotIn("Needs Fix", r_ui.text)
+
+                # Feedback API saves timestamped JSON under outputs/feedback/
+                r_fb = client.post(
+                    "/api/feedback",
+                    json={
+                        "feedback": "Page 3 bond market value looks great; check accrued interest.",
+                        "filename": "alpha.pdf",
+                        "run_id": "run-1",
+                        "file_id": "alpha",
+                        "page_number": 3,
+                        "has_output_on_page": True,
+                        "page_rows_count": 4,
+                        "total_rows_count": 12,
+                    },
+                )
+                self.assertEqual(r_fb.status_code, 200)
+                fb_entry = r_fb.json()["entry"]
+                self.assertIn("feedback/", fb_entry["saved_file"])
+                saved_files = list((outputs_root / "feedback").glob("*.json"))
+                self.assertEqual(len(saved_files), 1)
+
+                r_fb_list = client.get("/api/feedback?filename=alpha.pdf")
+                self.assertEqual(r_fb_list.status_code, 200)
+                self.assertEqual(len(r_fb_list.json()["items"]), 1)
+                self.assertIn("accrued interest", r_fb_list.json()["items"][0]["feedback"])
 
     def test_run_store_lifecycle_labeling_and_exports(self) -> None:
         with tempfile.TemporaryDirectory() as td:

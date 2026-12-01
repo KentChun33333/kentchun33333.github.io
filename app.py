@@ -48,9 +48,11 @@ from utils.models import VALID_DOC_TYPES
 from utils.output_report import (
     RUN_META_FILENAME,
     get_output_folder_report,
+    list_feedback_entries,
     list_output_folders,
     resolve_output_folder,
     resolve_outputs_root,
+    save_feedback_entry,
 )
 from utils.run_store import (
     DEFAULT_ISSUE_TAGS,
@@ -661,6 +663,42 @@ async def api_download_output_meta_csv(
         media_type="text/csv; charset=utf-8",
         headers={"Content-Disposition": f'attachment; filename="{fdir.name}_{RUN_META_FILENAME}"'},
     )
+
+
+@app.post("/api/feedback")
+async def api_save_feedback(payload: dict[str, Any] = Body(...)) -> dict:
+    """Save a timestamped user finding into `outputs/feedback/`."""
+    try:
+        entry = await asyncio.to_thread(
+            save_feedback_entry,
+            _outputs_root(),
+            feedback=str(payload.get("feedback") or ""),
+            filename=str(payload.get("filename") or ""),
+            run_id=str(payload.get("run_id") or ""),
+            file_id=str(payload.get("file_id") or ""),
+            page_number=payload.get("page_number"),
+            has_output_on_page=payload.get("has_output_on_page"),
+            page_rows_count=int(payload.get("page_rows_count") or 0),
+            total_rows_count=int(payload.get("total_rows_count") or 0),
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return {"ok": True, "entry": entry}
+
+
+@app.get("/api/feedback")
+async def api_list_feedback(
+    filename: Optional[str] = Query(default=None),
+    run_id: Optional[str] = Query(default=None),
+) -> dict:
+    """List saved feedback entries from `outputs/feedback/`."""
+    items = await asyncio.to_thread(
+        list_feedback_entries,
+        _outputs_root(),
+        filename=filename,
+        run_id=run_id,
+    )
+    return {"items": items}
 
 
 def main() -> None:

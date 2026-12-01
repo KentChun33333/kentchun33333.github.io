@@ -9,6 +9,8 @@ import csv
 import io
 import json
 import math
+import re
+import time
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
@@ -17,6 +19,8 @@ from typing import Any, Dict, List, Optional
 from utils import PROJECT_ROOT
 
 RUN_META_FILENAME = "run_meta.csv"
+FEEDBACK_SUBDIR = "feedback"
+_FEEDBACK_SLUG_RE = re.compile(r"[^a-zA-Z0-9._-]+")
 
 RUN_META_COLUMNS: List[str] = [
     "filename",
@@ -267,26 +271,85 @@ def _percentile(sorted_vals: List[float], pct: float) -> float:
     return round(sorted_vals[idx], 3)
 
 
-def list_output_folders(outputs_root: Path, runs_dir: Optional[Path] = None) -> List[Dict[str, Any]]:
-    """Discover all batch output folders under `outputs_root` sorted by most recently updated."""
-    root = outputs_root.resolve()
-    if not root.is_dir():
-        return []
+_IGNORED_SCAN_DIRS = {
+    ".git",
+    ".venv",
+    "__pycache__",
+    "node_modules",
+    "runs",
+    "dataset",
+    "solutions",
+    "utils",
+    "scripts",
+    "tests",
+    "ui",
+    "doc",
+    FEEDBACK_SUBDIR,
+}
 
+
+def _scan_output_dirs(base: Path, max_depth: int, require_manifest: bool = False) -> List[Path]:
+    found: List[Path] = []
+    if not base.is_dir():
+        return found
+
+    def _walk(cur: Path, depth: int) -> None:
+        if require_manifest:
+            if (cur / RUN_META_FILENAME).is_file() or (cur / "batch_summary.json").is_file():
+                found.append(cur)
+        elif _is_batch_folder(cur):
+            found.append(cur)
+        if depth >= max_depth:
+            return
+        try:
+            children = sorted(cur.iterdir())
+        except OSError:
+            return
+        for child in children:
+            if not child.is_dir() or child.name.startswith(".") or child.name in _IGNORED_SCAN_DIRS:
+                continue
+            _walk(child, depth + 1)
+
+    _walk(base, 0)
+    return found
+
+
+def list_output_folders(outputs_root: Path, runs_dir: Optional[Path] = None) -> List[Dict[str, Any]]:
+    """Discover all potential batch output folders under `outputs_root` (and workspace) sorted by newest first."""
+    root = outputs_root.resolve()
     candidates: List[Path] = []
-    if _is_batch_folder(root):
-        candidates.append(root)
-    for child in sorted(root.iterdir()):
-        if child.is_dir() and not child.name.startswith("."):
-            if _is_batch_folder(child):
-                candidates.append(child)
-            for grand in sorted(child.iterdir()):
-                if grand.is_dir() and not grand.name.startswith(".") and _is_batch_folder(grand):
-                    candidates.append(grand)
+    seen: set[Path] = set()
+
+    def _add(p: Path) -> None:
+        rp = p.resolve()
+        if rp not in seen:
+            seen.add(rp)
+            candidates.append(rp)
+
+    for p in _scan_output_dirs(root, max_depth=3, require_manifest=False):
+        _add(p)
+
+    # Also discover sibling batch output folders elsewhere in workspace (when root lives inside PROJECT_ROOT)
+    proj = PROJECT_ROOT.resolve()
+    if root.is_relative_to(proj):
+        for p in _scan_output_dirs(proj, max_depth=2, require_manifest=True):
+            _add(p)
 
     folders: List[Dict[str, Any]] = []
     for fdir in candidates:
-        rel = "." if fdir == root else str(fdir.relative_to(root))
+        if fdir == root:
+            rel = "."
+            label = f"{root.name} (root)"
+        elif fdir.is_relative_to(root):
+            rel = str(fdir.relative_to(root))
+            label = rel
+        elif fdir.is_relative_to(proj):
+            rel = str(fdir.relative_to(proj))
+            label = rel
+        else:
+            rel = str(fdir)
+            label = fdir.name
+
         meta_path = fdir / RUN_META_FILENAME
         summary_path = fdir / "batch_summary.json"
         summary = _read_json_safe(summary_path)
@@ -310,7 +373,8 @@ def list_output_folders(outputs_root: Path, runs_dir: Optional[Path] = None) -> 
         folders.append(
             {
                 "folder": rel,
-                "label": fdir.name if rel != "." else f"{root.name} (root)",
+                "label": label,
+                "abs_path": str(fdir),
                 "has_meta_csv": meta_path.is_file(),
                 "run_id": str(summary.get("run_id") or ""),
                 "total_files": len(rows),
@@ -390,3 +454,72 @@ def get_output_folder_report(
         },
         "rows": rows,
     }
+
+
+def save_feedback_entry(
+    outputs_root: Path,
+    *,
+    feedback: str,
+    filename: str = "",
+    run_id: str = "",
+    file_id: str = "",
+    page_number: Optional[int] = None,
+    has_output_on_page: Optional[bool] = None,
+    page_rows_count: int = 0,
+    total_rows_count: int = 0,
+) -> Dict[str, Any]:
+    """Save a reviewer finding to `<outputs_root>/feedback/<timestamp>_<stem>.json`."""
+    clean_text = (feedback or "").strip()
+    if not clean_text:
+        raise ValueError("Feedback text must not be empty.")
+
+    fb_dir = outputs_root.resolve() / FEEDBACK_SUBDIR
+    fb_dir.mkdir(parents=True, exist_ok=True)
+
+    ts_local = time.strftime("%Y%m%d-%H%M%S")
+    stem = _FEEDBACK_SLUG_RE.sub("-", Path(filename or "general").stem).strip("-.").lower()[:48] or "general"
+    out_name = f"{ts_local}_{stem}_{uuid.uuid4().hex[:4]}.json"
+    out_path = fb_dir / out_name
+
+    entry: Dict[str, Any] = {
+        "id": out_path.stem,
+        "timestamp": utc_now_iso(),
+        "local_timestamp": ts_local,
+        "run_id": (run_id or "").strip(),
+        "file_id": (file_id or "").strip(),
+        "filename": (filename or "").strip(),
+        "page_number": page_number,
+        "has_output_on_page": has_output_on_page,
+        "page_rows_count": int(page_rows_count or 0),
+        "total_rows_count": int(total_rows_count or 0),
+        "feedback": clean_text,
+        "saved_file": f"{outputs_root.name}/{FEEDBACK_SUBDIR}/{out_name}",
+    }
+    _atomic_write_text(out_path, json.dumps(entry, indent=2, ensure_ascii=False))
+    return entry
+
+
+def list_feedback_entries(
+    outputs_root: Path,
+    *,
+    filename: Optional[str] = None,
+    run_id: Optional[str] = None,
+    limit: int = 30,
+) -> List[Dict[str, Any]]:
+    """Return saved feedback entries from `<outputs_root>/feedback/` newest-first."""
+    fb_dir = outputs_root.resolve() / FEEDBACK_SUBDIR
+    if not fb_dir.is_dir():
+        return []
+    items: List[Dict[str, Any]] = []
+    for p in sorted(fb_dir.glob("*.json"), reverse=True):
+        data = _read_json_safe(p)
+        if not data:
+            continue
+        if filename and data.get("filename") != filename:
+            continue
+        if run_id and data.get("run_id") != run_id:
+            continue
+        items.append(data)
+        if len(items) >= limit:
+            break
+    return items

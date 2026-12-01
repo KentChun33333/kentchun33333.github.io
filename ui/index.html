@@ -173,14 +173,139 @@
     .dot.warn { background: #d97706; }
     .dot.bad { background: #dc2626; }
 
-    /* ---------------- 3-Pane Shell ---------------- */
+    /* ---------------- 3-Pane Shell (Foldable Left & Right Panels) ---------------- */
     .shell {
       flex: 1 1 auto;
       min-height: 0;
       display: grid;
-      grid-template-columns: 276px minmax(360px, 44%) 1fr;
+      grid-template-columns: 232px minmax(520px, 1.55fr) minmax(320px, 0.85fr);
       gap: 10px;
       padding: 10px;
+    }
+    .shell.right-collapsed {
+      grid-template-columns: 232px 1fr;
+    }
+    .shell.right-collapsed #reviewPane {
+      display: none;
+    }
+    .shell.left-collapsed {
+      grid-template-columns: minmax(520px, 1.65fr) minmax(320px, 0.85fr);
+    }
+    .shell.left-collapsed #queuePane {
+      display: none;
+    }
+    .shell.left-collapsed.right-collapsed {
+      grid-template-columns: 1fr;
+    }
+
+    .output-status-bar {
+      padding: 10px 14px;
+      border-bottom: 1px solid var(--border-soft);
+      background: var(--surface-soft);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .has-out-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 3px 10px;
+      border-radius: 99px;
+      font-size: 11.8px;
+      font-weight: 700;
+    }
+    .has-out-pill.yes { background: var(--ok-soft); color: var(--ok); border: 1px solid var(--ok-border); }
+    .has-out-pill.no { background: #f1f5f9; color: var(--muted); border: 1px solid var(--border); }
+    .has-out-pill.err { background: var(--bad-soft); color: var(--bad); border: 1px solid var(--bad-border); }
+
+    .scope-toggle {
+      display: inline-flex;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      padding: 2px;
+      gap: 2px;
+    }
+    .scope-btn {
+      border: none;
+      background: transparent;
+      color: var(--muted);
+      font: 650 11px var(--sans);
+      padding: 3px 8px;
+      border-radius: 5px;
+      cursor: pointer;
+    }
+    .scope-btn.active { background: var(--ink); color: #fff; }
+
+    .feedback-box {
+      flex: 0 0 auto;
+      border-top: 1px solid var(--border);
+      background: var(--surface-soft);
+      padding: 10px 14px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+    .feedback-box label {
+      font-size: 11px;
+      font-weight: 800;
+      text-transform: uppercase;
+      letter-spacing: .06em;
+      color: var(--muted);
+    }
+    .feedback-box textarea {
+      width: 100%;
+      min-height: 60px;
+      max-height: 130px;
+      resize: vertical;
+      font-family: var(--sans);
+      font-size: 12.2px;
+      padding: 7px 9px;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      background: var(--surface);
+      color: var(--ink);
+    }
+    .feedback-actions {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .feedback-msg {
+      font-size: 11.2px;
+      color: var(--ok);
+      font-weight: 600;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      max-width: 240px;
+    }
+    .feedback-history {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      max-height: 92px;
+      overflow-y: auto;
+      margin-top: 2px;
+    }
+    .fb-item {
+      font-size: 11.2px;
+      background: var(--surface);
+      border: 1px solid var(--border-soft);
+      border-radius: 6px;
+      padding: 5px 8px;
+      color: var(--ink);
+    }
+    .fb-item small {
+      color: var(--muted);
+      font-family: var(--mono);
+      font-size: 10.2px;
+      margin-right: 6px;
     }
     .pane {
       background: var(--surface);
@@ -928,6 +1053,57 @@
       grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
       gap: 10px;
     }
+    .folder-strip {
+      display: flex;
+      align-items: stretch;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .folder-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 8px 12px;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      gap: 3px;
+      min-width: 175px;
+      text-align: left;
+      transition: all .12s;
+    }
+    .folder-card:hover { border-color: #aebcc7; background: #fbfcfd; }
+    .folder-card.active {
+      border-color: var(--accent);
+      background: var(--accent-soft);
+      box-shadow: 0 0 0 2px rgba(183, 40, 40, .08);
+    }
+    .folder-card-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      font-weight: 750;
+      font-size: 12.5px;
+      color: var(--ink);
+    }
+    .folder-card-meta {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      font-size: 11px;
+      color: var(--muted);
+      font-variant-numeric: tabular-nums;
+    }
+    .meta-tag {
+      font-family: var(--mono);
+      font-size: 9.8px;
+      padding: 1px 5px;
+      border-radius: 4px;
+      background: var(--ok-soft);
+      color: var(--ok);
+      font-weight: 700;
+    }
     .kpi-card {
       background: var(--surface);
       border: 1px solid var(--border);
@@ -1112,43 +1288,30 @@
       <span class="health-pill" id="healthPill" title="Checking local engines...">
         <i class="dot"></i><span>Checking...</span>
       </span>
-      <button class="btn btn-sm" id="exportCsvAllBtn" disabled>CSV (All)</button>
-      <button class="btn btn-sm" id="exportCsvOkBtn" disabled>CSV (Approved)</button>
-      <button class="btn btn-sm" id="exportGoldenBtn" disabled>Golden JSONL</button>
+      <button class="btn btn-sm" id="exportCsvAllBtn" disabled>Export CSV</button>
       <button class="btn btn-primary" id="openUploadBtn">+ Upload &amp; Run</button>
     </div>
   </header>
 
   <main class="shell" id="reviewShell">
-    <!-- Left Rail: File Queue -->
+    <!-- Left Rail: Foldable File Queue -->
     <section class="pane" id="queuePane">
       <div class="pane-head">
-        <span class="pane-title">Run Files</span>
-        <span id="runMetaSmall" style="font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums;"></span>
-      </div>
-      <div class="progress-box">
-        <div class="progress-row">
-          <span>Review progress</span>
-          <strong id="progressText">0 / 0</strong>
+        <div style="display:flex;align-items:center;gap:6px;min-width:0;">
+          <span class="pane-title">Files</span>
+          <span id="runMetaSmall" style="font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums;white-space:nowrap;"></span>
         </div>
-        <div class="progress-bar"><i id="progressBar" style="width:0%"></i></div>
-        <div class="mini-stats">
-          <div class="mini-stat s-ok"><b id="cntApproved">0</b>Approved</div>
-          <div class="mini-stat s-warn"><b id="cntFix">0</b>Fix</div>
-          <div class="mini-stat s-bad"><b id="cntReject">0</b>Reject</div>
-          <div class="mini-stat s-pend"><b id="cntPending">0</b>Pending</div>
-        </div>
+        <button class="btn btn-ghost btn-sm" id="collapseLeftBtn" title="Fold left panel ([)">&lsaquo;</button>
       </div>
       <div class="queue-filters" id="queueFilters">
         <button class="qfilter active" data-filter="all">All</button>
-        <button class="qfilter" data-filter="pending">Pending</button>
-        <button class="qfilter" data-filter="flagged">Flagged</button>
-        <button class="qfilter" data-filter="approved">Approved</button>
+        <button class="qfilter" data-filter="has_output">Has Output</button>
+        <button class="qfilter" data-filter="no_output">Empty / Err</button>
       </div>
       <div class="file-list" id="fileList">
         <div class="empty">
           <h3>No runs yet</h3>
-          <p>Click <b>+ Upload &amp; Run</b> above or run <code>batch_run.py</code> to inspect and label files here.</p>
+          <p>Click <b>+ Upload &amp; Run</b> above or run <code>batch_run.py</code> to inspect files here.</p>
         </div>
       </div>
     </section>
@@ -1156,32 +1319,47 @@
     <!-- Center Pane: Document Preview -->
     <section class="pane" id="previewPane">
       <div class="pane-head">
-        <div class="preview-tabs">
-          <button class="preview-tab active" data-mode="visual" id="tabVisual">Document</button>
-          <button class="preview-tab" data-mode="text" id="tabText">OCR / Text</button>
+        <div style="display:flex;align-items:center;gap:6px;">
+          <button class="btn btn-sm" id="toggleLeftPaneBtn" title="Fold or unfold file list ([)">&lsaquo; Files</button>
+          <div class="preview-tabs">
+            <button class="preview-tab active" data-mode="visual" id="tabVisual">Document</button>
+            <button class="preview-tab" data-mode="text" id="tabText">OCR / Text</button>
+          </div>
         </div>
-        <div class="preview-controls" id="previewControls"></div>
+        <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+          <div class="preview-controls" id="previewControls"></div>
+          <button class="btn btn-sm" id="toggleRightPaneBtn" title="Fold or unfold right output panel (])">Hide Output &rsaquo;</button>
+        </div>
       </div>
       <div class="preview-body" id="previewBody">
         <div class="empty">
           <h3>Source preview</h3>
-          <p>Select a file from the left queue to view pages, images, or Excel tables side-by-side.</p>
+          <p>Select a file from the left list to inspect pages, images, or Excel sheets.</p>
         </div>
       </div>
       <div class="page-strip" id="pageStrip" style="display:none"></div>
     </section>
 
-    <!-- Right Pane: Labeling & Extracted Records -->
+    <!-- Right Pane: Foldable Extracted Output & Findings Feedback -->
     <section class="pane" id="reviewPane">
       <div class="pane-head">
-        <span class="pane-title" id="reviewFileTitle">Extraction &amp; Labeling</span>
-        <span class="save-state" id="saveState"></span>
+        <span class="pane-title" id="reviewFileTitle" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">Extracted Output</span>
+        <button class="btn btn-ghost btn-sm" id="collapseRightBtn" title="Fold right panel (])">Hide &rsaquo;</button>
       </div>
       <div class="review-scroll" id="reviewScroll">
         <div class="empty">
-          <h3>Ready to review</h3>
-          <p>Approve, flag, or edit extracted financial metrics. Shortcuts: <b>A</b> Approve · <b>F</b> Needs Fix · <b>R</b> Reject · <b>J/K</b> Next/Prev file.</p>
+          <h3>Select a document</h3>
+          <p>View extracted key-value pairs for the current page and save findings to <code>outputs/feedback/</code>.</p>
         </div>
+      </div>
+      <div class="feedback-box" id="feedbackBox" style="display:none;">
+        <label for="feedbackInput">Findings / Feedback</label>
+        <textarea id="feedbackInput" placeholder="Note any missing values, wrong numbers, or findings for this page/file..."></textarea>
+        <div class="feedback-actions">
+          <span class="feedback-msg" id="feedbackMsg"></span>
+          <button class="btn btn-primary btn-sm" id="saveFeedbackBtn">Save Feedback</button>
+        </div>
+        <div class="feedback-history" id="feedbackHistory"></div>
       </div>
     </section>
   </main>
@@ -1205,6 +1383,8 @@
         <button class="btn btn-sm" id="openLinkedRunBtn" disabled>Open in Review</button>
       </div>
     </div>
+
+    <div class="folder-strip" id="outputFolderList" aria-label="Detected output folders"></div>
 
     <div class="kpi-grid" id="reportKpis"></div>
 
@@ -1349,6 +1529,10 @@
     scatterXAxis: "file_size_mb", // file_size_mb | total_pages
     highlightedFile: "",
     reportPollTimer: null,
+    leftCollapsed: false,
+    rightCollapsed: false,
+    rowScope: "page",            // page | all
+    feedbackItems: [],
   };
 
   const $ = (id) => document.getElementById(id);
@@ -1456,30 +1640,76 @@
     }
   }
 
-  async function loadOutputFolders(preferredFolder = "") {
+  function renderOutputFolderList() {
+    const strip = $("outputFolderList");
     const sel = $("outputFolderSelect");
+    const folders = state.outputFolders || [];
+
+    if (!folders.length) {
+      sel.innerHTML = '<option value="">No output folders found</option>';
+      strip.innerHTML = `<div style="font-size:12px;color:var(--muted);padding:4px 2px;">No batch output folders detected yet. Run <code>batch_run.py --output-dir outputs/run1</code> or type a path above.</div>`;
+      return;
+    }
+
+    sel.innerHTML = folders
+      .map((f) => {
+        const statusTxt = `${f.succeeded}/${f.total_files} ok` + (f.failed ? ` · ${f.failed} err` : "") + (f.running ? ` · ${f.running} live` : "");
+        return `<option value="${esc(f.folder)}">${esc(f.label)} (${esc(statusTxt)})</option>`;
+      })
+      .join("");
+    if (folders.some((f) => f.folder === state.currentOutputFolder)) {
+      sel.value = state.currentOutputFolder;
+    }
+
+    strip.innerHTML = folders
+      .map((f) => {
+        const active = f.folder === state.currentOutputFolder ? "active" : "";
+        const stCls = f.running > 0 ? "st-running" : f.failed > 0 ? "st-error" : "st-ok";
+        const stTxt = f.running > 0
+          ? `${f.running} live`
+          : f.failed > 0
+          ? `${f.succeeded}/${f.total_files} · ${f.failed} err`
+          : `${f.succeeded}/${f.total_files} ok`;
+        const metaTag = f.has_meta_csv ? `<span class="meta-tag">meta.csv</span>` : "";
+        const ts = (f.updated_at || "").slice(0, 16).replace("T", " ");
+        return `
+          <button class="folder-card ${active}" data-out-folder="${esc(f.folder)}" title="${esc(f.abs_path || f.folder)}">
+            <div class="folder-card-top">
+              <span>${esc(f.label)}</span>
+              <span class="st-pill ${stCls}">${esc(stTxt)}</span>
+            </div>
+            <div class="folder-card-meta">
+              ${metaTag}
+              <span>${esc(ts)}</span>
+            </div>
+          </button>
+        `;
+      })
+      .join("");
+
+    strip.querySelectorAll("[data-out-folder]").forEach((btn) => {
+      btn.onclick = () => {
+        state.highlightedFile = "";
+        loadOutputReport(btn.dataset.outFolder);
+      };
+    });
+  }
+
+  async function loadOutputFolders(preferredFolder = "") {
     try {
       const data = await api("/api/outputs");
       state.outputFolders = data.folders || [];
       if (!state.outputFolders.length) {
-        sel.innerHTML = '<option value="">No output folders found</option>';
+        renderOutputFolderList();
         if (preferredFolder) {
           state.currentOutputFolder = preferredFolder;
           await loadOutputReport(preferredFolder);
         }
         return;
       }
-      sel.innerHTML = state.outputFolders
-        .map((f) => {
-          const statusTxt = `${f.succeeded}/${f.total_files} ok` + (f.failed ? ` · ${f.failed} err` : "") + (f.running ? ` · ${f.running} live` : "");
-          return `<option value="${esc(f.folder)}">${esc(f.label)} (${esc(statusTxt)})</option>`;
-        })
-        .join("");
       const target = preferredFolder || state.currentOutputFolder || state.outputFolders[0].folder;
-      if (state.outputFolders.some((f) => f.folder === target)) {
-        sel.value = target;
-      }
       state.currentOutputFolder = target;
+      renderOutputFolderList();
       await loadOutputReport(target);
     } catch (err) {
       $("reportLiveText").textContent = `Error: ${err.message}`;
@@ -1489,24 +1719,16 @@
   async function loadOutputReport(folder, silent = false) {
     if (!folder) return;
     state.currentOutputFolder = folder;
+    renderOutputFolderList();
     try {
       if (!silent) $("reportLiveText").textContent = "Loading...";
-      // Refresh folder list quietly in background so status counts in dropdown stay fresh too
       const [report, foldersResp] = await Promise.all([
         api(`/api/outputs/report?folder=${encodeURIComponent(folder)}`),
         silent ? api("/api/outputs").catch(() => null) : Promise.resolve(null),
       ]);
       if (foldersResp && foldersResp.folders) {
         state.outputFolders = foldersResp.folders;
-        const sel = $("outputFolderSelect");
-        const curVal = sel.value;
-        sel.innerHTML = state.outputFolders
-          .map((f) => {
-            const statusTxt = `${f.succeeded}/${f.total_files} ok` + (f.failed ? ` · ${f.failed} err` : "") + (f.running ? ` · ${f.running} live` : "");
-            return `<option value="${esc(f.folder)}">${esc(f.label)} (${esc(statusTxt)})</option>`;
-          })
-          .join("");
-        if (state.outputFolders.some((f) => f.folder === curVal)) sel.value = curVal;
+        renderOutputFolderList();
       }
       state.outputReport = report;
       renderOutputReport();
@@ -1780,8 +2002,20 @@
   function updateExportButtons() {
     const hasRun = Boolean(state.currentRunId && state.currentRun?.files?.length);
     $("exportCsvAllBtn").disabled = !hasRun;
-    $("exportCsvOkBtn").disabled = !hasRun;
-    $("exportGoldenBtn").disabled = !hasRun;
+  }
+
+  function applyPaneCollapse() {
+    const shell = $("reviewShell");
+    shell.classList.toggle("left-collapsed", state.leftCollapsed);
+    shell.classList.toggle("right-collapsed", state.rightCollapsed);
+    const fileCount = state.currentRun?.file_count || 0;
+    $("toggleLeftPaneBtn").textContent = state.leftCollapsed
+      ? `Files (${fileCount}) ›`
+      : "‹ Files";
+    const totalRows = (state.fileDetail?.effective_records || []).filter((r) => r._state !== "deleted").length;
+    $("toggleRightPaneBtn").textContent = state.rightCollapsed
+      ? `‹ Show Output (${totalRows})`
+      : "Hide Output ›";
   }
 
   async function selectRun(runId, preferFileId = null) {
@@ -1813,18 +2047,8 @@
 
   function filteredFiles() {
     const files = state.currentRun?.files || [];
-    if (state.queueFilter === "pending") return files.filter((f) => (f.label_status || "pending") === "pending");
-    if (state.queueFilter === "approved") return files.filter((f) => f.label_status === "approved");
-    if (state.queueFilter === "flagged") {
-      return files.filter(
-        (f) =>
-          f.label_status === "needs_fix" ||
-          f.label_status === "rejected" ||
-          (f.ungrounded_count || 0) > 0 ||
-          (f.mismatch_count || 0) > 0 ||
-          f.extract_status === "error"
-      );
-    }
+    if (state.queueFilter === "has_output") return files.filter((f) => (f.records_count || 0) > 0 && f.extract_status !== "error");
+    if (state.queueFilter === "no_output") return files.filter((f) => (f.records_count || 0) === 0 || f.extract_status === "error");
     return files;
   }
 
@@ -1833,27 +2057,11 @@
     const list = $("fileList");
     if (!run) {
       $("runMetaSmall").textContent = "";
-      $("progressText").textContent = "0 / 0";
-      $("progressBar").style.width = "0%";
-      $("cntApproved").textContent = "0";
-      $("cntFix").textContent = "0";
-      $("cntReject").textContent = "0";
-      $("cntPending").textContent = "0";
-      list.innerHTML = `<div class="empty"><h3>No runs yet</h3><p>Click <b>+ Upload &amp; Run</b> above or run <code>batch_run.py</code> to inspect and label files here.</p></div>`;
+      list.innerHTML = `<div class="empty"><h3>No runs yet</h3><p>Click <b>+ Upload &amp; Run</b> above or run <code>batch_run.py</code> to inspect files here.</p></div>`;
       return;
     }
 
-    const total = run.file_count || 0;
-    const reviewed = run.reviewed_count || 0;
-    const pct = total ? Math.round((reviewed / total) * 100) : 0;
-    $("runMetaSmall").textContent = `${run.total_records || 0} rows · ${run.total_elapsed_sec || 0}s`;
-    $("progressText").textContent = `${reviewed} / ${total} (${pct}%)`;
-    $("progressBar").style.width = `${pct}%`;
-    const c = run.label_counts || {};
-    $("cntApproved").textContent = c.approved || 0;
-    $("cntFix").textContent = c.needs_fix || 0;
-    $("cntReject").textContent = c.rejected || 0;
-    $("cntPending").textContent = c.pending || 0;
+    $("runMetaSmall").textContent = `${run.file_count || 0} files · ${run.total_records || 0} rows`;
 
     const files = filteredFiles();
     if (!files.length) {
@@ -1864,12 +2072,10 @@
     list.innerHTML = files
       .map((f) => {
         const active = f.file_id === state.currentFileId ? "active" : "";
-        const st = f.label_status || "pending";
         const kind = (f.file_kind || "doc").slice(0, 4);
-        const flags = (f.ungrounded_count || 0) + (f.mismatch_count || 0);
-        const errChip = f.extract_status === "error" ? `<span class="flag-chip" style="color:var(--bad);background:var(--bad-soft);border-color:var(--bad-border);">ERR</span>` : "";
-        const flagChip = flags > 0 ? `<span class="flag-chip" title="Ungrounded rows or math checks">${flags} flag${flags > 1 ? "s" : ""}</span>` : "";
-        const editNote = (f.edits_count || 0) > 0 ? ` · ${f.edits_count} edit${f.edits_count > 1 ? "s" : ""}` : "";
+        const hasOut = (f.records_count || 0) > 0 && f.extract_status !== "error";
+        const pillCls = f.extract_status === "error" ? "rejected" : hasOut ? "approved" : "pending";
+        const pillTxt = f.extract_status === "error" ? "error" : hasOut ? `${f.records_count} rows` : "no output";
         return `
           <div class="file-card ${active}" data-file-id="${esc(f.file_id)}">
             <div class="file-card-top">
@@ -1877,10 +2083,9 @@
               <span class="kind-badge">${esc(kind)}</span>
             </div>
             <div class="file-meta">
-              <span class="status-pill ${esc(st)}">${esc(st.replace("_", " "))}</span>
-              <span>${f.records_count || 0} rows · ${(f.elapsed_sec || 0).toFixed(1)}s${esc(editNote)}</span>
+              <span class="status-pill ${pillCls}">${esc(pillTxt)}</span>
+              <span>${(f.elapsed_sec || 0).toFixed(1)}s</span>
             </div>
-            ${errChip || flagChip ? `<div style="margin-top:5px;display:flex;gap:4px;">${errChip}${flagChip}</div>` : ""}
           </div>
         `;
       })
@@ -1891,14 +2096,25 @@
     });
   }
 
+  async function loadFeedbackForCurrentFile() {
+    if (!state.fileDetail) {
+      state.feedbackItems = [];
+      return;
+    }
+    try {
+      const resp = await api(`/api/feedback?filename=${encodeURIComponent(state.fileDetail.filename)}`);
+      state.feedbackItems = resp.items || [];
+    } catch (_) {
+      state.feedbackItems = [];
+    }
+  }
+
   async function selectFile(fileId) {
     state.currentFileId = fileId;
-    state.editingRecordId = null;
-    state.addingRow = false;
     state.excelData = null;
     state.excelSheetIdx = 0;
     state.recordSearch = "";
-    state.lowConfOnly = false;
+    state.rowScope = "page";
     renderQueue();
 
     state.fileDetail = await api(
@@ -1913,7 +2129,9 @@
       state.currentPage = 1;
     }
 
-    await renderPreview();
+    $("feedbackInput").value = "";
+    $("feedbackMsg").textContent = "";
+    await Promise.all([renderPreview(), loadFeedbackForCurrentFile()]);
     renderReview();
   }
 
@@ -1977,8 +2195,8 @@
         <button class="btn btn-sm" id="zoomBtn">${state.zoom === "fit" ? "Fit" : state.zoom + "%"}</button>
         <a class="btn btn-sm" href="${rawUrl}" target="_blank" rel="noopener">PDF</a>
       `;
-      $("prevPageBtn").onclick = () => { state.currentPage = Math.max(1, p - 1); renderPreview(); };
-      $("nextPageBtn").onclick = () => { state.currentPage = Math.min(total, p + 1); renderPreview(); };
+      $("prevPageBtn").onclick = () => { state.currentPage = Math.max(1, p - 1); renderPreview(); renderReview(); };
+      $("nextPageBtn").onclick = () => { state.currentPage = Math.min(total, p + 1); renderPreview(); renderReview(); };
       $("zoomBtn").onclick = cycleZoom;
 
       const imgUrl = `/api/runs/${runId}/files/${fileId}/preview?page=${p}`;
@@ -2011,6 +2229,7 @@
           btn.onclick = () => {
             state.currentPage = Number(btn.dataset.page);
             renderPreview();
+            renderReview();
           };
         });
       } else {
@@ -2067,6 +2286,7 @@
         btn.onclick = () => {
           state.excelSheetIdx = Number(btn.dataset.idx);
           renderPreview();
+          renderReview();
         };
       });
       return;
@@ -2082,346 +2302,185 @@
     renderPreview();
   }
 
-  // ---------------- Right Pane: Labeling & Records ----------------
-  function setSaveState(text, cls = "") {
-    const el = $("saveState");
-    el.textContent = text;
-    el.className = "save-state " + cls;
+  // ---------------- Right Pane: Minimalist Extracted Output & Feedback ----------------
+  function getCurrentPageRows(d) {
+    const allRows = (d?.effective_records || []).filter((r) => r._state !== "deleted");
+    const kind = d?.preview?.kind;
+    if (kind === "pdf") {
+      return allRows.filter((r) => Number(r.page_number) === Number(state.currentPage));
+    }
+    if (kind === "excel" && state.excelData?.sheets?.length) {
+      const sheetName = (state.excelData.sheets[state.excelSheetIdx]?.name || "").toLowerCase();
+      if (sheetName) {
+        const matched = allRows.filter((r) => {
+          const sec = (r.section_or_sheet || "").toLowerCase();
+          return sec === sheetName || sec.startsWith(sheetName);
+        });
+        return matched;
+      }
+    }
+    return allRows;
   }
 
-  function queueLabelSave(immediate = false) {
-    if (!state.fileDetail) return;
-    clearTimeout(state.saveTimer);
-    setSaveState("Saving...", "saving");
-    const runSave = async () => {
-      try {
-        const updated = await api(
-          `/api/runs/${encodeURIComponent(state.currentRunId)}/files/${encodeURIComponent(state.currentFileId)}/labels`,
-          {
-            method: "PUT",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(state.fileDetail.labels),
-          }
-        );
-        state.fileDetail = updated;
-        state.currentRun = await api(`/api/runs/${encodeURIComponent(state.currentRunId)}`);
-        const runsResp = await api("/api/runs");
-        state.runs = runsResp.runs || [];
-        renderRunSelect();
-        renderQueue();
-        renderReview();
-        setSaveState("Saved", "saved");
-      } catch (err) {
-        setSaveState(`Save failed: ${err.message}`, "");
-      }
-    };
-    if (immediate) runSave();
-    else state.saveTimer = setTimeout(runSave, 350);
+  function renderFeedbackHistory() {
+    const box = $("feedbackHistory");
+    if (!state.feedbackItems.length) {
+      box.innerHTML = "";
+      return;
+    }
+    box.innerHTML = state.feedbackItems
+      .slice(0, 6)
+      .map((item) => {
+        const pg = item.page_number ? `p.${item.page_number} · ` : "";
+        return `<div class="fb-item"><small>${esc(item.local_timestamp || item.timestamp)}</small>${esc(pg)}${esc(item.feedback)}</div>`;
+      })
+      .join("");
   }
 
   function renderReview() {
     const scroll = $("reviewScroll");
+    const fbBox = $("feedbackBox");
     const d = state.fileDetail;
+    applyPaneCollapse();
+
     if (!d) {
-      $("reviewFileTitle").textContent = "Extraction & Labeling";
-      setSaveState("");
-      scroll.innerHTML = `<div class="empty"><h3>Ready to review</h3><p>Approve, flag, or edit extracted financial metrics. Shortcuts: <b>A</b> Approve · <b>F</b> Needs Fix · <b>R</b> Reject · <b>J/K</b> Next/Prev file.</p></div>`;
+      $("reviewFileTitle").textContent = "Extracted Output";
+      fbBox.style.display = "none";
+      scroll.innerHTML = `<div class="empty"><h3>Select a document</h3><p>View extracted key-value pairs for the current page and save findings to <code>outputs/feedback/</code>.</p></div>`;
       return;
     }
 
     const res = d.result || {};
     const stats = res.stats || {};
-    const verify = stats.verification || {};
-    const labels = d.labels || {};
-    const st = labels.status || "pending";
+    const allRows = (d.effective_records || []).filter((r) => r._state !== "deleted");
+    const pageRows = getCurrentPageRows(d);
+    const kind = d.preview?.kind;
+    const isMultiUnit = (kind === "pdf" && (d.preview?.total_pages || 1) > 1) || (kind === "excel" && (state.excelData?.sheets?.length || 0) > 1);
+    const unitLabel = kind === "pdf"
+      ? `p.${state.currentPage}`
+      : (kind === "excel" && state.excelData?.sheets?.[state.excelSheetIdx]?.name)
+      ? state.excelData.sheets[state.excelSheetIdx].name
+      : "this file";
 
-    $("reviewFileTitle").textContent = `${d.filename} · ${stats.records_extracted ?? 0} rows · ${(stats.elapsed_sec || 0).toFixed(2)}s`;
+    $("reviewFileTitle").textContent = `${allRows.length} rows · ${(stats.elapsed_sec || 0).toFixed(2)}s`;
+    fbBox.style.display = "flex";
+    renderFeedbackHistory();
 
-    const docTypes = state.meta.document_types?.length
-      ? state.meta.document_types
-      : ["investment", "funding", "bank_statement", "insurance", "liability", "income_tax", "real_estate", "mixed", "other"];
-    const gtSet = new Set(labels.ground_truth_document_types || []);
-    const tagSet = new Set(labels.issue_tags || []);
-    const issueTags = state.meta.issue_tags?.length
-      ? state.meta.issue_tags
-      : ["missed_row", "hallucination", "wrong_value", "wrong_currency", "wrong_doc_type", "triage_missed_page", "ocr_typo"];
-
-    // Verifier banner
-    const checks = verify.checks || [];
-    const ungroundedCount = verify.ungrounded_count || 0;
-    const warnings = stats.warnings || [];
-    let verifyHtml = "";
-    if (d.error) {
-      verifyHtml = `<div class="verify-banner" style="background:var(--bad-soft);color:var(--bad);"><b>Extraction Error:</b> ${esc(d.error)}</div>`;
-    } else if (checks.length || ungroundedCount > 0 || warnings.length) {
-      const checkLines = checks
-        .map(
-          (c) => `
-            <div class="check-line">
-              <span class="check-pill ${esc(c.status)}">${c.status === "pass" ? "✓ pass" : "⚠ mismatch"}</span>
-              <b>${esc(c.name)}:</b>
-              <span style="color:var(--muted);">${esc(c.detail)}</span>
-            </div>
-          `
-        )
-        .join("");
-      const groundLine =
-        ungroundedCount > 0
-          ? `<div class="check-line"><span class="check-pill mismatch">⚠ grounding</span><span><b>${ungroundedCount}</b> row(s) not verbatim-grounded in source text (highlighted below).</span></div>`
-          : "";
-      verifyHtml = `<div class="verify-banner">${checkLines}${groundLine}</div>`;
-    }
-
-    // Filter rows
-    const allRows = d.effective_records || [];
+    const activeScope = isMultiUnit ? state.rowScope : "all";
+    const baseRows = activeScope === "page" ? pageRows : allRows;
     const q = state.recordSearch.trim().toLowerCase();
-    const visibleRows = allRows.filter((r) => {
-      if (state.lowConfOnly && (r.confidence ?? 1) >= 0.7 && r._state !== "edited" && r._state !== "added") return false;
-      if (!q) return true;
-      return [r.document_type, r.entity_or_ticker, r.metric_key, r.value_raw, r.currency, r.section_or_sheet, r.notes]
-        .join(" ")
-        .toLowerCase()
-        .includes(q);
-    });
+    const visibleRows = q
+      ? baseRows.filter((r) =>
+          [r.document_type, r.entity_or_ticker, r.metric_key, r.value_raw, r.currency, r.section_or_sheet, r.notes]
+            .join(" ")
+            .toLowerCase()
+            .includes(q)
+        )
+      : baseRows;
 
-    const rowsHtml = visibleRows
-      .map((r) => {
-        const isEditing = state.editingRecordId === r.record_id && r._state !== "added" && r._state !== "deleted";
-        const conf = Number(r.confidence ?? 0.85);
-        const confCls = conf >= 0.85 ? "conf-hi" : conf >= 0.7 ? "conf-mid" : "conf-low";
-        const trCls = [
-          r._state === "deleted" ? "row-deleted" : "",
-          r._state === "edited" ? "row-edited" : "",
-          r._state === "added" ? "row-added" : "",
-          conf < 0.7 && r._state === "unchanged" ? "row-ungrounded" : "",
-        ].filter(Boolean).join(" ");
+    const hasOnPage = pageRows.length > 0;
+    const statusPill = d.error
+      ? `<span class="has-out-pill err">✕ Extraction error</span>`
+      : hasOnPage
+      ? `<span class="has-out-pill yes">✓ Extracted output on ${esc(unitLabel)} (${pageRows.length} rows)</span>`
+      : `<span class="has-out-pill no">— No extracted output on ${esc(unitLabel)}</span>`;
 
-        const loc = r.page_number ? `p.${r.page_number}` : (r.section_or_sheet || "-").slice(0, 12);
-        const stateTag =
-          r._state && r._state !== "unchanged"
-            ? `<span class="state-tag ${esc(r._state)}">${esc(r._state)}</span>`
-            : "";
-
-        if (isEditing) {
-          return `
-            <tr class="row-edited" data-rid="${r.record_id}">
-              <td><span class="page-jump">${esc(loc)}</span></td>
-              <td>
-                <select class="inline-edit-input" data-field="document_type">
-                  ${docTypes.map((dt) => `<option value="${esc(dt)}" ${dt === r.document_type ? "selected" : ""}>${esc(dt)}</option>`).join("")}
-                </select>
-              </td>
-              <td><input class="inline-edit-input" data-field="entity_or_ticker" value="${esc(r.entity_or_ticker)}" /></td>
-              <td><input class="inline-edit-input" data-field="metric_key" value="${esc(r.metric_key)}" /></td>
-              <td><input class="inline-edit-input" data-field="value_raw" value="${esc(r.value_raw)}" /></td>
-              <td><input class="inline-edit-input" data-field="currency" value="${esc(r.currency)}" style="width:54px;" /></td>
-              <td><span class="conf-badge ${confCls}">${Math.round(conf * 100)}%</span></td>
-              <td class="row-actions">
-                <button class="btn btn-primary btn-sm" data-act="save-edit" data-rid="${r.record_id}">Save</button>
-                <button class="btn btn-sm" data-act="cancel-edit">Cancel</button>
-              </td>
-            </tr>
-          `;
-        }
-
-        const rawTip = r._raw
-          ? `Original: ${Object.entries(r._raw).map(([k, v]) => `${k}=${v}`).join(", ")}`
-          : "";
-
-        return `
-          <tr class="${trCls}" title="${esc(rawTip)}">
-            <td><span class="page-jump" data-jump-page="${r.page_number || ""}" data-jump-sheet="${esc(r.section_or_sheet || "")}">${esc(loc)}</span></td>
-            <td>${esc(r.document_type)}${stateTag}</td>
-            <td><b>${esc(r.entity_or_ticker || "—")}</b>${r.notes ? `<div style="font-size:10.8px;color:var(--muted);max-width:190px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${esc(r.notes)}">${esc(r.notes)}</div>` : ""}</td>
-            <td class="key-cell">${esc(r.metric_key)}</td>
-            <td class="val-cell">${esc(r.value_raw)}</td>
-            <td>${esc(r.currency || "")}</td>
-            <td><span class="conf-badge ${confCls}">${Math.round(conf * 100)}%</span></td>
-            <td class="row-actions">
-              ${
-                r._state === "added"
-                  ? `<button class="btn btn-ghost btn-sm" data-act="remove-added" data-aidx="${r._added_index}" title="Remove added row">×</button>`
-                  : r._state === "deleted"
-                  ? `<button class="btn btn-sm" data-act="undo-delete" data-rid="${r.record_id}">Undo</button>`
-                  : `<button class="btn btn-ghost btn-sm" data-act="edit" data-rid="${r.record_id}">Edit</button>
-                     <button class="btn btn-ghost btn-sm" data-act="delete" data-rid="${r.record_id}" title="Mark row as false positive">×</button>`
-              }
-            </td>
-          </tr>
-        `;
-      })
-      .join("");
-
-    const addFormHtml = state.addingRow
+    const scopeHtml = isMultiUnit
       ? `
-        <tr class="row-added" id="addRowForm">
-          <td><input class="inline-edit-input" id="addPage" value="${state.currentPage}" style="width:48px;" placeholder="p." /></td>
-          <td>
-            <select class="inline-edit-input" id="addDocType">
-              ${docTypes.map((dt) => `<option value="${esc(dt)}" ${gtSet.has(dt) ? "selected" : ""}>${esc(dt)}</option>`).join("")}
-            </select>
-          </td>
-          <td><input class="inline-edit-input" id="addEntity" placeholder="Ticker / Entity" /></td>
-          <td><input class="inline-edit-input" id="addKey" placeholder="metric_key" /></td>
-          <td><input class="inline-edit-input" id="addVal" placeholder="$10,000.00" /></td>
-          <td><input class="inline-edit-input" id="addCcy" placeholder="USD" style="width:54px;" /></td>
-          <td><span class="conf-badge conf-hi">100%</span></td>
-          <td class="row-actions">
-            <button class="btn btn-primary btn-sm" id="confirmAddRowBtn">Add</button>
-            <button class="btn btn-sm" id="cancelAddRowBtn">Cancel</button>
-          </td>
-        </tr>
+        <div class="scope-toggle">
+          <button class="scope-btn ${activeScope === "page" ? "active" : ""}" data-scope="page">This Page (${pageRows.length})</button>
+          <button class="scope-btn ${activeScope === "all" ? "active" : ""}" data-scope="all">All (${allRows.length})</button>
+        </div>
       `
       : "";
 
+    let bodyHtml = "";
+    if (d.error) {
+      bodyHtml = `<div style="padding:14px;color:var(--bad);font-size:12.5px;"><b>Error:</b> ${esc(d.error)}</div>`;
+    } else if (!baseRows.length) {
+      const switchHint = activeScope === "page" && allRows.length > 0
+        ? `<button class="btn btn-sm" id="showAllRowsBtn" style="margin-top:8px;">Show all ${allRows.length} rows in file</button>`
+        : "";
+      bodyHtml = `
+        <div class="empty">
+          <h3>No extracted output</h3>
+          <p>No key-value rows were extracted for <b>${esc(unitLabel)}</b>.</p>
+          ${switchHint}
+        </div>
+      `;
+    } else {
+      const rowsHtml = visibleRows
+        .map((r) => {
+          const loc = r.page_number ? `p.${r.page_number}` : (r.section_or_sheet || "-").slice(0, 12);
+          const valWithCcy = r.currency && !String(r.value_raw || "").toUpperCase().includes(r.currency)
+            ? `${r.value_raw} ${r.currency}`
+            : r.value_raw;
+          return `
+            <tr>
+              <td><span class="page-jump" data-jump-page="${r.page_number || ""}" data-jump-sheet="${esc(r.section_or_sheet || "")}">${esc(loc)}</span></td>
+              <td><b>${esc(r.entity_or_ticker || "—")}</b>${r.notes ? `<div style="font-size:10.8px;color:var(--muted);max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="${esc(r.notes)}">${esc(r.notes)}</div>` : ""}</td>
+              <td class="key-cell">${esc(r.metric_key)}</td>
+              <td class="val-cell">${esc(valWithCcy)}</td>
+            </tr>
+          `;
+        })
+        .join("");
+
+      const filterBar = baseRows.length > 6 || state.recordSearch
+        ? `<div class="records-bar"><input type="search" class="records-search" id="recSearchInput" value="${esc(state.recordSearch)}" placeholder="Filter key / value..." style="width:100%;" /></div>`
+        : "";
+
+      bodyHtml = `
+        ${filterBar}
+        <table class="rec-table">
+          <thead>
+            <tr>
+              <th>Loc</th>
+              <th>Entity</th>
+              <th>Key</th>
+              <th>Value</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${rowsHtml || `<tr><td colspan="4" style="text-align:center;color:var(--muted);padding:20px;">No rows match filter.</td></tr>`}
+          </tbody>
+        </table>
+      `;
+    }
+
     scroll.innerHTML = `
-      <div class="verdict-card">
-        <div class="verdict-top">
-          <div class="verdict-btns">
-            <button class="vbtn v-approve ${st === "approved" ? "active" : ""}" data-verdict="approved">✓ Approve <kbd>A</kbd></button>
-            <button class="vbtn v-fix ${st === "needs_fix" ? "active" : ""}" data-verdict="needs_fix">✎ Needs Fix <kbd>F</kbd></button>
-            <button class="vbtn v-reject ${st === "rejected" ? "active" : ""}" data-verdict="rejected">✕ Reject <kbd>R</kbd></button>
-            ${st !== "pending" ? `<button class="btn btn-ghost btn-sm" data-verdict="pending">Reset</button>` : ""}
-          </div>
-          <span style="font-size:11.5px;color:var(--muted);font-variant-numeric:tabular-nums;">
-            Avg conf: <b>${Math.round((verify.avg_confidence || 0) * 100)}%</b>
-            · SLA: <b style="color:${stats.within_sla !== false ? "var(--ok)" : "var(--bad)"}">${stats.within_sla !== false ? "PASS" : "OVER"}</b>
-          </span>
-        </div>
-
-        <div class="chip-row">
-          <span class="chip-label">Doc Type</span>
-          ${docTypes.map((dt) => `<button class="chip ${gtSet.has(dt) ? "active-type" : ""}" data-gt="${esc(dt)}">${esc(dt)}</button>`).join("")}
-        </div>
-
-        <div class="chip-row">
-          <span class="chip-label">Issue Tags</span>
-          ${issueTags.map((tg) => `<button class="chip ${tagSet.has(tg) ? "active-tag" : ""}" data-tag="${esc(tg)}">${esc(tg)}</button>`).join("")}
-        </div>
-
-        <div class="note-row">
-          <span class="chip-label">Note</span>
-          <input type="text" id="reviewerNoteInput" value="${esc(labels.reviewer_note || "")}" placeholder="Optional reviewer note (auto-saved)..." />
-        </div>
+      <div class="output-status-bar">
+        ${statusPill}
+        ${scopeHtml}
       </div>
-
-      ${verifyHtml}
-
-      <div class="records-bar">
-        <div class="records-bar-left">
-          <input type="search" class="records-search" id="recSearchInput" value="${esc(state.recordSearch)}" placeholder="Filter rows..." />
-          <button class="btn btn-sm ${state.lowConfOnly ? "btn-primary" : ""}" id="lowConfBtn">
-            Low Conf (${allRows.filter((r) => (r.confidence ?? 1) < 0.7).length})
-          </button>
-        </div>
-        <button class="btn btn-sm" id="addRowBtn">+ Add Missing Row</button>
-      </div>
-
-      <table class="rec-table">
-        <thead>
-          <tr>
-            <th>Loc</th>
-            <th>Type</th>
-            <th>Entity / Ticker</th>
-            <th>Metric Key</th>
-            <th>Value</th>
-            <th>Ccy</th>
-            <th>Conf</th>
-            <th></th>
-          </tr>
-        </thead>
-        <tbody>
-          ${addFormHtml}
-          ${rowsHtml || `<tr><td colspan="8" style="text-align:center;color:var(--muted);padding:24px;">No rows match the current filter.</td></tr>`}
-        </tbody>
-      </table>
+      ${bodyHtml}
     `;
 
-    // Wire verdict buttons
-    scroll.querySelectorAll("[data-verdict]").forEach((btn) => {
+    scroll.querySelectorAll("[data-scope]").forEach((btn) => {
       btn.onclick = () => {
-        state.fileDetail.labels.status = btn.dataset.verdict;
-        queueLabelSave(true);
+        state.rowScope = btn.dataset.scope;
+        renderReview();
       };
     });
 
-    // Wire ground-truth doc types
-    scroll.querySelectorAll("[data-gt]").forEach((btn) => {
-      btn.onclick = () => {
-        const dt = btn.dataset.gt;
-        const arr = new Set(state.fileDetail.labels.ground_truth_document_types || []);
-        if (arr.has(dt)) arr.delete(dt); else arr.add(dt);
-        state.fileDetail.labels.ground_truth_document_types = [...arr];
-        queueLabelSave(true);
-      };
-    });
-
-    // Wire issue tags
-    scroll.querySelectorAll("[data-tag]").forEach((btn) => {
-      btn.onclick = () => {
-        const tg = btn.dataset.tag;
-        const arr = new Set(state.fileDetail.labels.issue_tags || []);
-        if (arr.has(tg)) arr.delete(tg); else arr.add(tg);
-        state.fileDetail.labels.issue_tags = [...arr];
-        queueLabelSave(true);
-      };
-    });
-
-    // Reviewer note auto-save
-    const noteInput = $("reviewerNoteInput");
-    noteInput.oninput = () => {
-      state.fileDetail.labels.reviewer_note = noteInput.value;
-      queueLabelSave(false);
-    };
-
-    // Filter & Add Row
-    const searchEl = $("recSearchInput");
-    searchEl.oninput = () => {
-      state.recordSearch = searchEl.value;
-      renderReview();
-      const again = $("recSearchInput");
-      if (again) { again.focus(); again.setSelectionRange(again.value.length, again.value.length); }
-    };
-    $("lowConfBtn").onclick = () => {
-      state.lowConfOnly = !state.lowConfOnly;
-      renderReview();
-    };
-    $("addRowBtn").onclick = () => {
-      state.addingRow = !state.addingRow;
-      state.editingRecordId = null;
-      renderReview();
-    };
-
-    if (state.addingRow) {
-      $("cancelAddRowBtn").onclick = () => { state.addingRow = false; renderReview(); };
-      $("confirmAddRowBtn").onclick = () => {
-        const ent = $("addEntity").value.trim();
-        const key = $("addKey").value.trim();
-        const val = $("addVal").value.trim();
-        if (!key || !val) return;
-        const pnum = parseInt($("addPage").value, 10);
-        state.fileDetail.labels.added_rows = state.fileDetail.labels.added_rows || [];
-        state.fileDetail.labels.added_rows.push({
-          client_name: res.client_name || state.currentRun?.client_name || "",
-          source_file: d.filename,
-          document_type: $("addDocType").value,
-          section_or_sheet: Number.isFinite(pnum) ? `Page ${pnum}` : "Manual",
-          page_number: Number.isFinite(pnum) ? pnum : null,
-          entity_or_ticker: ent,
-          metric_key: key,
-          value_raw: val,
-          currency: $("addCcy").value.trim().toUpperCase(),
-          unit: "",
-          as_of_date: "",
-          confidence: 1.0,
-          notes: "Added by reviewer",
-        });
-        state.addingRow = false;
-        queueLabelSave(true);
+    const showAllBtn = $("showAllRowsBtn");
+    if (showAllBtn) {
+      showAllBtn.onclick = () => {
+        state.rowScope = "all";
+        renderReview();
       };
     }
 
-    // Page/Sheet jump clicks
+    const searchEl = $("recSearchInput");
+    if (searchEl) {
+      searchEl.oninput = () => {
+        state.recordSearch = searchEl.value;
+        renderReview();
+        const again = $("recSearchInput");
+        if (again) { again.focus(); again.setSelectionRange(again.value.length, again.value.length); }
+      };
+    }
+
     scroll.querySelectorAll("[data-jump-page]").forEach((el) => {
       el.onclick = () => {
         const pnum = Number(el.dataset.jumpPage);
@@ -2430,59 +2489,76 @@
           state.previewMode = "visual";
           state.currentPage = pnum;
           renderPreview();
+          renderReview();
         } else if (d.preview?.kind === "excel" && state.excelData?.sheets && sheetName) {
           const idx = state.excelData.sheets.findIndex(
             (s) => s.name.toLowerCase() === sheetName.toLowerCase() || sheetName.toLowerCase().startsWith(s.name.toLowerCase())
           );
           if (idx >= 0) {
-            state.previewMode = "visual";
             state.excelSheetIdx = idx;
             renderPreview();
+            renderReview();
           }
         }
       };
     });
-
-    // Row actions
-    scroll.querySelectorAll("[data-act]").forEach((btn) => {
-      btn.onclick = () => {
-        const act = btn.dataset.act;
-        const rid = Number(btn.dataset.rid);
-        if (act === "edit") {
-          state.editingRecordId = rid;
-          state.addingRow = false;
-          renderReview();
-        } else if (act === "cancel-edit") {
-          state.editingRecordId = null;
-          renderReview();
-        } else if (act === "save-edit") {
-          const tr = btn.closest("tr");
-          const edits = {};
-          tr.querySelectorAll("[data-field]").forEach((inp) => {
-            edits[inp.dataset.field] = inp.value.trim();
-          });
-          state.fileDetail.labels.row_edits = state.fileDetail.labels.row_edits || {};
-          state.fileDetail.labels.row_edits[String(rid)] = edits;
-          state.editingRecordId = null;
-          queueLabelSave(true);
-        } else if (act === "delete") {
-          const del = new Set(state.fileDetail.labels.deleted_record_ids || []);
-          del.add(rid);
-          state.fileDetail.labels.deleted_record_ids = [...del];
-          queueLabelSave(true);
-        } else if (act === "undo-delete") {
-          state.fileDetail.labels.deleted_record_ids = (state.fileDetail.labels.deleted_record_ids || []).filter(
-            (x) => Number(x) !== rid
-          );
-          queueLabelSave(true);
-        } else if (act === "remove-added") {
-          const aidx = Number(btn.dataset.aidx);
-          state.fileDetail.labels.added_rows = (state.fileDetail.labels.added_rows || []).filter((_, i) => i !== aidx);
-          queueLabelSave(true);
-        }
-      };
-    });
   }
+
+  // ---------------- Feedback Save & Panel Fold Wiring ----------------
+  $("toggleLeftPaneBtn").onclick = () => {
+    state.leftCollapsed = !state.leftCollapsed;
+    applyPaneCollapse();
+  };
+  $("collapseLeftBtn").onclick = () => {
+    state.leftCollapsed = true;
+    applyPaneCollapse();
+  };
+  $("toggleRightPaneBtn").onclick = () => {
+    state.rightCollapsed = !state.rightCollapsed;
+    applyPaneCollapse();
+  };
+  $("collapseRightBtn").onclick = () => {
+    state.rightCollapsed = true;
+    applyPaneCollapse();
+  };
+
+  $("saveFeedbackBtn").onclick = async () => {
+    const text = $("feedbackInput").value.trim();
+    if (!text || !state.fileDetail) {
+      $("feedbackMsg").textContent = text ? "" : "Enter findings before saving";
+      return;
+    }
+    const btn = $("saveFeedbackBtn");
+    btn.disabled = true;
+    $("feedbackMsg").textContent = "Saving...";
+    try {
+      const d = state.fileDetail;
+      const allRows = (d.effective_records || []).filter((r) => r._state !== "deleted");
+      const pageRows = getCurrentPageRows(d);
+      const resp = await api("/api/feedback", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          feedback: text,
+          filename: d.filename,
+          run_id: state.currentRunId || "",
+          file_id: d.file_id || "",
+          page_number: d.preview?.kind === "pdf" ? state.currentPage : null,
+          has_output_on_page: pageRows.length > 0,
+          page_rows_count: pageRows.length,
+          total_rows_count: allRows.length,
+        }),
+      });
+      $("feedbackInput").value = "";
+      $("feedbackMsg").textContent = `Saved: ${resp.entry.saved_file}`;
+      await loadFeedbackForCurrentFile();
+      renderFeedbackHistory();
+    } catch (err) {
+      $("feedbackMsg").textContent = `Error: ${err.message}`;
+    } finally {
+      btn.disabled = false;
+    }
+  };
 
   // ---------------- Global Event Wiring ----------------
   $("runSelect").addEventListener("change", (e) => {
@@ -2491,7 +2567,7 @@
 
   $("deleteRunBtn").addEventListener("click", async () => {
     if (!state.currentRunId) return;
-    if (!confirm(`Delete run ${state.currentRunId} and all its saved labels?`)) return;
+    if (!confirm(`Delete run ${state.currentRunId}?`)) return;
     await api(`/api/runs/${encodeURIComponent(state.currentRunId)}`, { method: "DELETE" });
     state.currentRunId = null;
     await loadRuns();
@@ -2510,12 +2586,6 @@
 
   $("exportCsvAllBtn").onclick = () => {
     window.location.href = `/api/runs/${encodeURIComponent(state.currentRunId)}/export/csv?approved_only=false`;
-  };
-  $("exportCsvOkBtn").onclick = () => {
-    window.location.href = `/api/runs/${encodeURIComponent(state.currentRunId)}/export/csv?approved_only=true`;
-  };
-  $("exportGoldenBtn").onclick = () => {
-    window.location.href = `/api/runs/${encodeURIComponent(state.currentRunId)}/export/golden?approved_only=false`;
   };
 
   // ---------------- Upload Modal ----------------
@@ -2589,15 +2659,29 @@
     if (!state.fileDetail) return;
 
     const k = e.key.toLowerCase();
-    if (k === "a") { state.fileDetail.labels.status = "approved"; queueLabelSave(true); }
-    else if (k === "f") { state.fileDetail.labels.status = "needs_fix"; queueLabelSave(true); }
-    else if (k === "r") { state.fileDetail.labels.status = "rejected"; queueLabelSave(true); }
-    else if (k === "j" || e.key === "ArrowDown") {
+    if (k === "[") {
+      state.leftCollapsed = !state.leftCollapsed;
+      applyPaneCollapse();
+    } else if (k === "]") {
+      state.rightCollapsed = !state.rightCollapsed;
+      applyPaneCollapse();
+    } else if (k === "j" || e.key === "ArrowDown") {
       e.preventDefault();
       stepFile(1);
     } else if (k === "k" || e.key === "ArrowUp") {
       e.preventDefault();
       stepFile(-1);
+    } else if (e.key === "ArrowLeft" && state.fileDetail.preview?.kind === "pdf") {
+      e.preventDefault();
+      state.currentPage = Math.max(1, state.currentPage - 1);
+      renderPreview();
+      renderReview();
+    } else if (e.key === "ArrowRight" && state.fileDetail.preview?.kind === "pdf") {
+      e.preventDefault();
+      const tot = state.fileDetail.preview.total_pages || 1;
+      state.currentPage = Math.min(tot, state.currentPage + 1);
+      renderPreview();
+      renderReview();
     }
   });
 
