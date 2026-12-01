@@ -43,7 +43,7 @@ from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, Redirect
 from solutions.ocr_client import PaddleOCRClient
 from solutions.pipeline import process_document_with_units
 from solutions.qwen_client import QwenClient, build_system_prompt
-from utils import PROJECT_ROOT, load_config, load_extraction_schema
+from utils import PROJECT_ROOT, active_llm_model, load_config, load_extraction_schema
 from utils.models import VALID_DOC_TYPES
 from utils.run_store import (
     DEFAULT_ISSUE_TAGS,
@@ -111,11 +111,21 @@ async def serve_ui():
 
 @app.get("/health")
 async def health() -> dict:
-    qwen_status: dict = {"url": cfg.llm.base_url, "model": cfg.llm.model, "ok": False}
-    ocr_status: dict = {"url": cfg.paddle_ocr.base_url, "ok": False}
+    qwen_client = QwenClient(cfg.llm, semaphore=GLOBAL_LLM_SEMAPHORE)
+    ocr_client = PaddleOCRClient(cfg.paddle_ocr)
+    qwen_status: dict = {
+        "provider": qwen_client.provider,
+        "url": qwen_client.base_url,
+        "model": qwen_client.model,
+        "ok": False,
+    }
+    ocr_status: dict = {
+        "provider": ocr_client.provider,
+        "url": ocr_client.coordinator_ocr_url if ocr_client.provider == "coordinator" and ocr_client.base_url else ocr_client.base_url,
+        "ok": False,
+    }
 
     try:
-        qwen_client = QwenClient(cfg.llm, semaphore=GLOBAL_LLM_SEMAPHORE)
         models = await qwen_client.health()
         qwen_status["ok"] = True
         qwen_status["loaded_models"] = [m.get("id") for m in models.get("data", [])]
@@ -123,7 +133,6 @@ async def health() -> dict:
         qwen_status["error"] = str(exc)
 
     try:
-        ocr_client = PaddleOCRClient(cfg.paddle_ocr)
         ocr_info = await ocr_client.health()
         ocr_status["ok"] = True
         ocr_status["engine"] = ocr_info.get("engine")
@@ -200,7 +209,7 @@ async def _handle_extract(
             source="api",
             client_name=clean_name,
             label=f"API · {filename}",
-            model=str(cfg.llm.model),
+            model=active_llm_model(cfg),
             schema_hash=_schema_hash(),
             workers=1,
         )
@@ -331,7 +340,7 @@ async def api_meta() -> dict:
         "keys_by_type": keys_by_type,
         "label_statuses": list(VALID_LABEL_STATUSES),
         "issue_tags": list(DEFAULT_ISSUE_TAGS),
-        "model": str(cfg.llm.model),
+        "model": active_llm_model(cfg),
         "sla_timeout_sec": float(cfg.server.sla_timeout_sec),
     }
 
@@ -391,7 +400,7 @@ async def api_upload_run(
             source="ui",
             client_name=clean_name,
             label=run_label,
-            model=str(cfg.llm.model),
+            model=active_llm_model(cfg),
             schema_hash=_schema_hash(),
             workers=int(cfg.llm.max_concurrent_calls),
         )

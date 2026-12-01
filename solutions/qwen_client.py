@@ -343,8 +343,61 @@ def _extract_json_records(raw_text: str) -> List[dict[str, Any]]:
     return recovered
 
 
+def _resolve_openai_url(base_url: str, path: str) -> str:
+    """Join OpenAI-compatible base_url and endpoint path without duplicating `/v1`."""
+    base = (base_url or "").rstrip("/")
+    rel = (path or "").lstrip("/")
+    if not base:
+        raise ValueError("LLM base_url is not configured.")
+    if base.endswith("/v1") and rel.startswith("v1/"):
+        rel = rel[3:]
+    return f"{base}/{rel}" if rel else base
+
+
+def _extract_content_from_chat_response(body_text: str, content_type: str = "") -> str:
+    """Extract assistant content from either standard OpenAI JSON or SSE (`text/event-stream`) chunks."""
+    raw = (body_text or "").strip()
+    if not raw:
+        return ""
+
+    ct = (content_type or "").lower()
+    is_sse = "text/event-stream" in ct or any(
+        ln.lstrip().startswith("data:") for ln in raw.splitlines()[:5]
+    )
+    if is_sse:
+        parts: List[str] = []
+        for line in raw.splitlines():
+            s = line.strip()
+            if not s.startswith("data:"):
+                continue
+            payload = s[5:].strip()
+            if not payload or payload == "[DONE]":
+                continue
+            try:
+                chunk = json.loads(payload)
+            except json.JSONDecodeError:
+                continue
+            choice = (chunk.get("choices") or [{}])[0]
+            delta = choice.get("delta") or {}
+            msg = choice.get("message") or {}
+            text_piece = delta.get("content") or msg.get("content") or choice.get("text") or ""
+            if text_piece:
+                parts.append(str(text_piece))
+        return "".join(parts)
+
+    data = json.loads(raw)
+    choice = (data.get("choices") or [{}])[0]
+    msg = choice.get("message") or {}
+    content = msg.get("content") or choice.get("text") or ""
+    return str(content)
+
+
 class QwenClient:
-    """Async client for local Qwen3.8 with concurrency semaphore & deadline awareness."""
+    """
+    Async OpenAI-compatible client supporting both:
+      - "local": local Qwen3.8 server (e.g. http://127.0.0.1:8081/v1)
+      - "coordinator": remote prod7 LLM coordinator (Bearer + optional Cookie, SSL toggle, SSE/JSON, bounded retries)
+    """
 
     def __init__(
         self,
@@ -353,16 +406,60 @@ class QwenClient:
         schema: Optional[dict[str, Any]] = None,
     ) -> None:
         self.cfg = cfg
-        self.base_url = cfg.base_url.rstrip("/")
+        self.provider = str(cfg.get("provider", "local")).strip().lower()
+        if self.provider == "coordinator":
+            coord = cfg.get("coordinator") or {}
+            self.base_url = str(coord.get("base_url") or "").rstrip("/")
+            self.api_key = str(coord.get("api_key") or "")
+            self.model = str(coord.get("model") or cfg.model)
+            self.cookie = str(coord.get("cookie") or "")
+            self.chat_path = str(coord.get("chat_path") or "/v1/chat/completions")
+            self.models_path = str(coord.get("models_path") or "/v1/models")
+            self.verify_ssl = bool(coord.get("verify_ssl", True))
+            self.send_thinking_flag = bool(coord.get("send_thinking_flag", True))
+            self.stream = bool(coord.get("stream", False))
+            self.max_retries = max(0, int(coord.get("max_retries", 2)))
+        else:
+            self.provider = "local"
+            self.base_url = str(cfg.base_url).rstrip("/")
+            self.api_key = str(cfg.api_key)
+            self.model = str(cfg.model)
+            self.cookie = ""
+            self.chat_path = "/v1/chat/completions"
+            self.models_path = "/v1/models"
+            self.verify_ssl = True
+            self.send_thinking_flag = True
+            self.stream = False
+            self.max_retries = 0
+
         self.semaphore = semaphore or asyncio.Semaphore(cfg.max_concurrent_calls)
         self.schema = schema if schema is not None else load_extraction_schema()
 
+    @property
+    def chat_url(self) -> str:
+        return _resolve_openai_url(self.base_url, self.chat_path)
+
+    @property
+    def models_url(self) -> str:
+        return _resolve_openai_url(self.base_url, self.models_path)
+
+    def _headers(self) -> dict[str, str]:
+        headers = {"Content-Type": "application/json"}
+        if self.api_key:
+            headers["Authorization"] = f"Bearer {self.api_key}"
+        if self.cookie:
+            headers["Cookie"] = self.cookie
+        return headers
+
     async def health(self) -> dict:
-        headers = {"Authorization": f"Bearer {self.cfg.api_key}"}
-        async with httpx.AsyncClient(timeout=5.0) as client:
-            resp = await client.get(f"{self.base_url}/models", headers=headers)
+        headers = {k: v for k, v in self._headers().items() if k != "Content-Type"}
+        async with httpx.AsyncClient(timeout=8.0, verify=self.verify_ssl, follow_redirects=True) as client:
+            resp = await client.get(self.models_url, headers=headers)
             resp.raise_for_status()
-            return resp.json()
+            data = resp.json()
+            if isinstance(data, dict):
+                data.setdefault("provider", self.provider)
+            return data
 
     async def extract_chunk(
         self,
@@ -374,7 +471,7 @@ class QwenClient:
         budget: DeadlineBudget,
         solution_mode: str = "small_pdf",
     ) -> List[ExtractedRecord]:
-        """Run one bounded Qwen3.8 call on a 1..5 page/sheet chunk."""
+        """Run one bounded LLM call on a chunk (local Qwen3.8 or prod7 coordinator)."""
         if not budget.has_soft_budget(min_needed_sec=2.0):
             logger.warning("Skipping LLM chunk due to SLA soft deadline (elapsed=%.1fs)", budget.elapsed)
             return []
@@ -405,38 +502,87 @@ class QwenClient:
             user_content = user_text
 
         payload: dict[str, Any] = {
-            "model": self.cfg.model,
+            "model": self.model,
             "messages": [
                 {"role": "system", "content": system_prompt},
                 {"role": "user", "content": user_content},
             ],
             "temperature": self.cfg.temperature,
             "max_tokens": self.cfg.max_tokens,
-            "chat_template_kwargs": {"enable_thinking": self.cfg.enable_thinking},
         }
+        if self.send_thinking_flag:
+            payload["chat_template_kwargs"] = {"enable_thinking": self.cfg.enable_thinking}
+        if self.stream:
+            payload["stream"] = True
 
-        headers = {
-            "Authorization": f"Bearer {self.cfg.api_key}",
-            "Content-Type": "application/json",
-        }
+        headers = self._headers()
+        content = ""
+        last_exc: Optional[Exception] = None
+        attempts = 1 + self.max_retries
 
         async with self.semaphore:
-            if not budget.has_soft_budget(min_needed_sec=1.5):
-                return []
+            for attempt in range(1, attempts + 1):
+                if not budget.has_soft_budget(min_needed_sec=1.5):
+                    break
+                call_timeout = min(self.cfg.request_timeout_sec, max(3.0, budget.remaining_hard - 1.5))
+                try:
+                    async with httpx.AsyncClient(
+                        timeout=call_timeout,
+                        verify=self.verify_ssl,
+                        follow_redirects=True,
+                    ) as client:
+                        resp = await client.post(
+                            self.chat_url,
+                            headers=headers,
+                            json=payload,
+                        )
+                        # Some remote OpenAI coordinators reject non-standard chat_template_kwargs
+                        if (
+                            resp.status_code in (400, 422)
+                            and "chat_template_kwargs" in payload
+                        ):
+                            logger.warning(
+                                "LLM provider '%s' rejected chat_template_kwargs (HTTP %s); retrying without it.",
+                                self.provider,
+                                resp.status_code,
+                            )
+                            payload = {k: v for k, v in payload.items() if k != "chat_template_kwargs"}
+                            resp = await client.post(
+                                self.chat_url,
+                                headers=headers,
+                                json=payload,
+                            )
+                        resp.raise_for_status()
+                        content = _extract_content_from_chat_response(
+                            resp.text,
+                            content_type=resp.headers.get("content-type", ""),
+                        )
+                        if content.strip():
+                            last_exc = None
+                            break
+                        logger.warning(
+                            "LLM provider '%s' returned empty content (attempt %d/%d).",
+                            self.provider,
+                            attempt,
+                            attempts,
+                        )
+                except Exception as exc:
+                    last_exc = exc
+                    if attempt < attempts and budget.has_soft_budget(min_needed_sec=5.0):
+                        logger.warning(
+                            "LLM provider '%s' attempt %d/%d failed (%s); retrying...",
+                            self.provider,
+                            attempt,
+                            attempts,
+                            exc,
+                        )
+                        await asyncio.sleep(min(1.5 * attempt, 3.0))
+                        continue
+                    raise
 
-            call_timeout = min(self.cfg.request_timeout_sec, max(3.0, budget.remaining_hard - 1.5))
-            async with httpx.AsyncClient(timeout=call_timeout) as client:
-                resp = await client.post(
-                    f"{self.base_url}/chat/completions",
-                    headers=headers,
-                    json=payload,
-                )
-                resp.raise_for_status()
-                data = resp.json()
+            if last_exc is not None and not content.strip():
+                raise last_exc
 
-        choice = (data.get("choices") or [{}])[0]
-        msg = choice.get("message") or {}
-        content = msg.get("content") or ""
         raw_items = _extract_json_records(content)
 
         default_page = chunk[0].page_number if chunk else 1

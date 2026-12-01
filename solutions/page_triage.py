@@ -423,6 +423,7 @@ async def extract_and_triage_pdf_pages(
     budget: DeadlineBudget,
     doc_type_hint: Optional[str] = None,
     schema: Optional[dict[str, Any]] = None,
+    filename: str = "document.pdf",
 ) -> Tuple[List[PageUnit], int, bool, int, List[str]]:
     """
     Parse a PDF into PageUnits.
@@ -459,8 +460,34 @@ async def extract_and_triage_pdf_pages(
         if needs_ocr:
             pages_needing_ocr.append(idx)
 
-    # Step 2: Run locally hosted PaddleOCR on scanned pages (clamped to <= 1024px)
+    # Step 2: Run OCR on scanned pages (whole-PDF centralized OCR fast path when provider == coordinator)
     ocr_pages_count = 0
+    if pages_needing_ocr and getattr(ocr_client, "supports_whole_pdf_ocr", False) and len(pages_needing_ocr) > 1:
+        whole_timeout = min(
+            float(getattr(ocr_client, "default_timeout", 60.0)),
+            max(8.0, budget.remaining_soft * 0.55),
+        )
+        try:
+            pdf_ocr_map = await ocr_client.ocr_pdf_file(
+                pdf_bytes,
+                filename=filename,
+                timeout=whole_timeout,
+            )
+            if pdf_ocr_map:
+                remaining_after_whole: List[int] = []
+                for p_idx in pages_needing_ocr:
+                    txt = (pdf_ocr_map.get(p_idx + 1) or "").strip()
+                    if txt:
+                        pages[p_idx].text = txt
+                        pages[p_idx].ocr_used = True
+                        ocr_pages_count += 1
+                    else:
+                        remaining_after_whole.append(p_idx)
+                pages_needing_ocr = remaining_after_whole
+        except Exception as exc:
+            warnings.append(f"Coordinator whole-PDF OCR failed ({exc}); falling back to per-page OCR.")
+            logger.warning("Coordinator whole-PDF OCR failed for %s: %s", filename, exc)
+
     if pages_needing_ocr:
         scan_order = _priority_scan_order(pages_needing_ocr)
         # Allocate at most 48% of remaining soft budget to OCR triage so Qwen3.8 always has time

@@ -23,7 +23,7 @@ from pathlib import Path
 from typing import List, Optional
 
 from solutions.pipeline import EXCEL_EXTS, IMAGE_EXTS, PDF_EXTS, process_document_with_units
-from utils import load_config, load_extraction_schema
+from utils import active_llm_model, load_config, load_extraction_schema
 from utils.models import ExtractedRecord, deduplicate_and_number, records_to_csv
 from utils.run_store import create_run, finalize_run, resolve_runs_dir, save_file_result
 
@@ -122,7 +122,7 @@ async def run_batch(
         source="batch",
         client_name=client_name,
         label=f"Batch ({len(files)} files) · {client_name}",
-        model=str(cfg.llm.model),
+        model=active_llm_model(cfg),
         schema_hash=schema_hash,
         workers=workers,
     )

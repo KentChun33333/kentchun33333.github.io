@@ -2,26 +2,37 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
+import os
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import AsyncMock, MagicMock, patch
 
+import httpx
 from fastapi.testclient import TestClient
 
 import app as api_app
+from solutions.ocr_client import PaddleOCRClient, parse_coordinator_ocr_response
 from solutions.page_triage import (
     _analyze_document_triage_profile,
     _compact_sorted_text,
     _load_schema_keywords,
     _load_schema_keywords_by_category,
+    extract_and_triage_pdf_pages,
     score_financial_page,
 )
-from solutions.qwen_client import build_user_prompt, chunk_units_for_llm
+from solutions.qwen_client import (
+    QwenClient,
+    _extract_content_from_chat_response,
+    _resolve_openai_url,
+    build_user_prompt,
+    chunk_units_for_llm,
+)
 from solutions.verifier import verify_extraction
-from utils import load_extraction_schema
-from utils.models import ExtractedRecord, ExtractionResult, PageUnit, ProcessingStats
+from utils import active_llm_model, load_config, load_extraction_schema
+from utils.models import DeadlineBudget, ExtractedRecord, ExtractionResult, PageUnit, ProcessingStats
 from utils.run_store import (
     create_run,
     delete_run,
@@ -307,6 +318,161 @@ class TestVerifierAndUI(unittest.TestCase):
             max_numeric_tokens_per_call=300,
         )
         self.assertEqual(len(dense_chunks), 3)
+
+    def test_coordinator_config_override_and_dropin_backends_layout(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            local_cfg = Path(td) / "config.local.yaml"
+            local_cfg.write_text(
+                "\n".join(
+                    [
+                        "llm:",
+                        "  provider: coordinator",
+                        "paddle_ocr:",
+                        "  provider: coordinator",
+                        "backends:",
+                        "  coordinator:",
+                        "    base_url: 'https://coord.example.internal'",
+                        "    api_key: 'fake-jwt-token'",
+                        "    model: 'Qwen3.8-27B-FP8'",
+                        "    cookie: 'session=abc123'",
+                        "  coordinator_ocr:",
+                        "    model: 'centralized-ocr'",
+                        "    model_back: 'centralized-ocr/v1/ocr/file'",
+                    ]
+                ),
+                encoding="utf-8",
+            )
+            cfg = load_config(local_override_path=local_cfg)
+            self.assertEqual(cfg.llm.provider, "coordinator")
+            self.assertEqual(active_llm_model(cfg), "Qwen3.8-27B-FP8")
+            self.assertEqual(cfg.paddle_ocr.provider, "coordinator")
+            # Inherited shared base_url, api_key, cookie from coordinator
+            self.assertEqual(cfg.paddle_ocr.coordinator.base_url, "https://coord.example.internal")
+            self.assertEqual(cfg.paddle_ocr.coordinator.api_key, "fake-jwt-token")
+            self.assertEqual(cfg.paddle_ocr.coordinator.cookie, "session=abc123")
+
+            qwen = QwenClient(cfg.llm)
+            self.assertEqual(qwen.chat_url, "https://coord.example.internal/v1/chat/completions")
+            self.assertEqual(_resolve_openai_url("https://coord.example.internal/v1", "/v1/chat/completions"), "https://coord.example.internal/v1/chat/completions")
+            self.assertEqual(qwen._headers()["Authorization"], "Bearer fake-jwt-token")
+            self.assertEqual(qwen._headers()["Cookie"], "session=abc123")
+
+            ocr = PaddleOCRClient(cfg.paddle_ocr)
+            self.assertEqual(ocr.coordinator_ocr_url, "https://coord.example.internal/centralized-ocr/v1/ocr/file")
+            self.assertTrue(ocr.supports_whole_pdf_ocr)
+
+    def test_coordinator_sse_and_json_parsers_plus_llm_400_fallback(self) -> None:
+        # 1. Coordinator OCR JSON per-page payload
+        json_body = json.dumps(
+            {
+                "pages": [
+                    {"page": 1, "markdown": "Policy Schedule Sum Assured $1,000,000"},
+                    {"page": 2, "markdown": "Cash Value Table $150,000"},
+                ]
+            }
+        )
+        full, pmap = parse_coordinator_ocr_response(json_body, "application/json")
+        self.assertEqual(len(pmap), 2)
+        self.assertIn("Sum Assured", pmap[1])
+        self.assertIn("Cash Value", full)
+
+        # 2. Coordinator OCR SSE stream payload
+        sse_body = (
+            'data: {"page": 1, "content": "Portfolio Summary $500,000"}\n\n'
+            'data: {"page": 2, "content": "NVDA 100 shares $14,000"}\n\n'
+            "data: [DONE]\n"
+        )
+        full_sse, pmap_sse = parse_coordinator_ocr_response(sse_body, "text/event-stream")
+        self.assertEqual(pmap_sse[1], "Portfolio Summary $500,000")
+        self.assertEqual(pmap_sse[2], "NVDA 100 shares $14,000")
+        self.assertIn("NVDA", full_sse)
+
+        # 3. Coordinator LLM SSE stream content assembly
+        llm_sse = (
+            'data: {"choices":[{"delta":{"content":"{\\"r\\":[["}}]}\n'
+            'data: {"choices":[{"delta":{"content":"\\"investment\\",\\"Page 1\\",1,\\"NVDA\\",\\"market_value\\",\\"$50,000\\",\\"USD\\",\\"\\",\\"\\",\\"\\"]]}"}}]}\n'
+            "data: [DONE]\n"
+        )
+        assembled = _extract_content_from_chat_response(llm_sse, "text/event-stream")
+        self.assertTrue(assembled.startswith('{"r":'))
+
+        # 4. QwenClient coordinator 400 fallback retries without chat_template_kwargs
+        cfg = load_config()
+        cfg.llm.provider = "coordinator"
+        cfg.llm.coordinator.base_url = "https://coord.example.internal"
+        cfg.llm.coordinator.api_key = "fake-token"
+        cfg.llm.coordinator.model = "Qwen3.8-27B-FP8"
+        cfg.llm.coordinator.max_retries = 0
+        client = QwenClient(cfg.llm, schema=load_extraction_schema(cfg))
+
+        sent_payloads = []
+        resp_400 = httpx.Response(400, json={"error": "unknown field chat_template_kwargs"}, request=httpx.Request("POST", client.chat_url))
+        resp_200 = httpx.Response(
+            200,
+            headers={"content-type": "text/event-stream"},
+            text=llm_sse,
+            request=httpx.Request("POST", client.chat_url),
+        )
+
+        async def _fake_post(url, headers=None, json=None):
+            sent_payloads.append(dict(json or {}))
+            return resp_400 if len(sent_payloads) == 1 else resp_200
+
+        mock_http = AsyncMock()
+        mock_http.__aenter__.return_value = mock_http
+        mock_http.post.side_effect = _fake_post
+
+        with patch("solutions.qwen_client.httpx.AsyncClient", return_value=mock_http):
+            recs = asyncio.run(
+                client.extract_chunk(
+                    chunk=[PageUnit(unit_id="p1", page_number=1, section_or_sheet="Page 1", text="NVDA $50,000")],
+                    client_name="Kent",
+                    source_file="test.pdf",
+                    doc_type_hint=None,
+                    use_vision=False,
+                    budget=DeadlineBudget(50.0, 4.0),
+                )
+            )
+        self.assertEqual(len(sent_payloads), 2)
+        self.assertIn("chat_template_kwargs", sent_payloads[0])
+        self.assertNotIn("chat_template_kwargs", sent_payloads[1])
+        self.assertEqual(len(recs), 1)
+        self.assertEqual(recs[0].entity_or_ticker, "NVDA")
+
+    def test_page_triage_uses_coordinator_whole_pdf_ocr_in_single_call(self) -> None:
+        cfg = load_config()
+        pdf_path = Path(__file__).resolve().parents[1] / "dataset" / "scanned_insurance_65pages.pdf"
+
+        fake_ocr = MagicMock()
+        fake_ocr.supports_whole_pdf_ocr = True
+        fake_ocr.default_timeout = 60.0
+        fake_ocr.ocr_pdf_file = AsyncMock(
+            return_value={
+                i: (
+                    "Policy Schedule Sum Assured $2,000,000 Annual Premium $24,000 Cash Value $180,000"
+                    if i in (1, 60)
+                    else "General terms and conditions boilerplate legal text without figures."
+                )
+                for i in range(1, 66)
+            }
+        )
+        fake_ocr.ocr_batch = AsyncMock(return_value={})
+
+        selected, total, is_large, ocr_count, warnings = asyncio.run(
+            extract_and_triage_pdf_pages(
+                pdf_bytes=pdf_path.read_bytes(),
+                cfg=cfg,
+                ocr_client=fake_ocr,
+                budget=DeadlineBudget(50.0, 4.0),
+                filename=pdf_path.name,
+            )
+        )
+        self.assertTrue(is_large)
+        self.assertEqual(total, 65)
+        self.assertEqual(ocr_count, 65)
+        fake_ocr.ocr_pdf_file.assert_awaited_once()
+        fake_ocr.ocr_batch.assert_not_awaited()
+        self.assertEqual([u.page_number for u in selected], [1, 60])
 
     def test_run_store_lifecycle_labeling_and_exports(self) -> None:
         with tempfile.TemporaryDirectory() as td:

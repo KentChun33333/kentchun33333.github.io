@@ -102,6 +102,7 @@ async def process_document_with_units(
                 budget=budget,
                 doc_type_hint=document_type,
                 schema=schema,
+                filename=filename,
             )
         )
         warnings.extend(pdf_warnings)

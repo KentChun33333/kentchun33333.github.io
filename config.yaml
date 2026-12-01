@@ -10,6 +10,9 @@ server:
   max_upload_mb: 100
 
 llm:
+  # Active provider: "local" (127.0.0.1:8081) | "coordinator" (remote prod7 LLM coordinator)
+  # Override via LLM_PROVIDER env or untracked config.local.yaml
+  provider: "local"
   # Local Qwen3.8 OpenAI-compatible server (Strata / llama.cpp / vLLM / Ollama)
   base_url: "http://127.0.0.1:8081/v1"
   api_key: "local-no-key"
@@ -26,10 +29,25 @@ llm:
   sparse_numeric_threshold: 30      # Max currency/percent tokens for a text-only chunk to qualify as sparse
   max_numeric_tokens_per_call: 300  # Output-density cap so dense tables never overflow max_tokens
   max_concurrent_calls: 1           # Sync API concurrency (1 for single-slot local Strata; raise to 2-4 for multi-slot vLLM)
-  prefer_vision_for_pdf: false   # false = send OCR/extracted text (faster, fits SLA); true = send 1024px page images to VLM
-  vision_for_images: true        # Use Qwen3.8 vision (+ PaddleOCR text hint) for standalone image uploads
+  prefer_vision_for_pdf: false      # false = send OCR/extracted text (faster, fits SLA); true = send 1024px page images to VLM
+  vision_for_images: true           # Use Qwen3.8 vision (+ PaddleOCR text hint) for standalone image uploads
+  # Remote LLM Coordinator profile (set secrets via COORDINATOR_* env vars or gitignored config.local.yaml)
+  coordinator:
+    base_url: ""                    # e.g. "https://<coordinator-host>" (auto-appends /v1 if missing)
+    api_key: ""                     # Bearer JWT token — NEVER commit real tokens to git
+    model: "Qwen3.8-27B-FP8"
+    cookie: ""                      # Optional Cookie header
+    chat_path: "/v1/chat/completions"
+    models_path: "/v1/models"
+    verify_ssl: true                # Set false only for internal self-signed corporate CAs
+    send_thinking_flag: true        # Auto-falls back if coordinator rejects chat_template_kwargs
+    stream: false                   # Set true to request SSE streaming from coordinator gateway
+    max_retries: 2                  # Bounded retries on transient 5xx/empty response within DeadlineBudget
 
 paddle_ocr:
+  # Active OCR provider: "local" (self-hosted :8866) | "coordinator" (remote centralized-ocr gateway)
+  # Override via OCR_PROVIDER env or untracked config.local.yaml
+  provider: "local"
   # Self-hosted local PaddleOCR HTTP microservice (started via utils/paddle_ocr_server.py)
   base_url: "http://127.0.0.1:8866"
   host: "127.0.0.1"
@@ -43,6 +61,16 @@ paddle_ocr:
   ollama_model: "MedAIBase/PaddleOCR-VL:0.9b"
   timeout_sec: 25.0
   batch_concurrency: 4           # Parallel OCR calls when scanning multi-page PDFs
+  # Remote Coordinator Centralized-OCR profile (set secrets via COORDINATOR_OCR_* env vars or config.local.yaml)
+  coordinator:
+    base_url: ""                    # Falls back to llm.coordinator.base_url if empty
+    model: "centralized-ocr"
+    model_back: "centralized-ocr/v1/ocr/file"
+    api_key: ""                     # Falls back to llm.coordinator.api_key if empty — NEVER commit real tokens
+    cookie: ""                      # Optional Cookie header (falls back to llm.coordinator.cookie)
+    verify_ssl: true
+    timeout_sec: 120.0
+    whole_pdf_ocr: true             # Upload multi-page scanned PDF once to centralized-ocr/v1/ocr/file
 
 pdf:
   large_pdf_page_threshold: 9    # PDFs with > 9 pages trigger PaddleOCR triage & page selection
