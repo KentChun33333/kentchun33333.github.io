@@ -30,7 +30,23 @@ llm:
   max_numeric_tokens_per_call: 300  # Output-density cap so dense tables never overflow max_tokens
   max_concurrent_calls: 1           # Sync API concurrency (1 for single-slot local Strata; raise to 2-4 for multi-slot vLLM)
   prefer_vision_for_pdf: false      # false = send OCR/extracted text (faster, fits SLA); true = send 1024px page images to VLM
-  vision_for_images: true           # Use Qwen3.8 vision (+ PaddleOCR text hint) for standalone image uploads
+  vision_for_images: true           # Master toggle for Qwen3.8 vision on standalone image/HEIC uploads
+  image_vision_mode: "confidence_gated" # "confidence_gated" (OCR text fastpath when crisp; VLM on blur/charts) | "always" | "off"
+  vision_gate:
+    min_avg_score: 0.88             # Minimum PaddleOCR mean box confidence to skip visual tokens
+    max_low_conf_ratio: 0.15        # Max fraction of OCR boxes with score < 0.75
+    min_chars: 120                  # Minimum OCR text length to trust text-only fastpath
+    min_numeric_tokens: 2           # Minimum numeric signals required to skip visual tokens
+    min_text_area_ratio: 0.02       # Sparse box coverage + chart cues triggers VLM
+    max_orphan_token_ratio: 0.35    # Garbled 1-char token noise threshold
+    enable_fallback_retry: true     # Gate 3: auto-retry flagged fastpath frames with VLM if verification fails
+    max_ungrounded_ratio: 0.30      # Max ungrounded ratio on a fastpath frame before VLM retry
+  table_fastpath:
+    enabled: true                   # Lever #1: 1-shot LLM header mapping + Python row emission for homogeneous tables
+    min_rows: 8                     # Minimum homogeneous data rows to qualify (avoids 2nd call overhead on tiny 5-row sheets)
+    max_tables: 12                  # Max candidate tables mapped per document
+    max_tokens: 640                 # Compact output token cap for column-mapping JSON
+    timeout_sec: 16.0               # Bounded timeout before seamless fallback to full LLM extraction
   # Remote LLM Coordinator profile (set secrets via COORDINATOR_* env vars or gitignored config.local.yaml)
   coordinator:
     base_url: ""                    # e.g. "https://<coordinator-host>" (auto-appends /v1 if missing)

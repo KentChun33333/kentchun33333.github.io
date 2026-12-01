@@ -15,7 +15,16 @@ from solutions.excel_parser import parse_excel_to_units
 from solutions.ocr_client import PaddleOCRClient
 from solutions.page_triage import extract_and_triage_pdf_pages
 from solutions.qwen_client import QwenClient, chunk_units_for_llm
+from solutions.table_fastpath import (
+    build_residual_units_after_fastpath,
+    emit_records_from_table_mapping,
+    extract_candidate_tables,
+)
 from solutions.verifier import verify_extraction
+from solutions.vision_gate import (
+    evaluate_image_vision_gate,
+    find_units_needing_vision_retry,
+)
 from utils import ConfigNode, load_extraction_schema
 from utils.image_utils import normalize_image_frames
 from utils.models import (
@@ -138,7 +147,7 @@ async def process_document_with_units(
     elif file_kind == "image":
         solution_mode = "image_media"
         # Single- or multi-frame image (HEIC/HEIF, TIFF, GIF, WEBP, JPG, PNG, WebM):
-        # clamp each frame <= 1024px -> concurrent PaddleOCR -> concurrent chunked Qwen3.8 Vision
+        # clamp each frame <= 1024px -> concurrent PaddleOCR -> Confidence-Gated Vision routing
         t0 = time.perf_counter()
         max_frames = int(cfg.image.get("max_frames", 8))
         frames = normalize_image_frames(
@@ -151,17 +160,25 @@ async def process_document_with_units(
         step_latencies["parse_sec"] = round(time.perf_counter() - t0, 3)
 
         is_multi_frame = len(frames) > 1
-        ocr_texts: List[str] = [""] * len(frames)
+        ocr_details: List[dict[str, Any]] = [{"text": "", "has_scores": False} for _ in frames]
         t_ocr = time.perf_counter()
         try:
             if is_multi_frame:
                 batch_payload = [(f"image_{idx + 1}", jb) for idx, (jb, _, _) in enumerate(frames)]
+                batch_timeout = min(cfg.paddle_ocr.timeout_sec, max(6.0, budget.remaining_soft * 0.45))
                 ocr_map = await ocr_client.ocr_batch(
                     batch_payload,
-                    timeout=min(cfg.paddle_ocr.timeout_sec, max(6.0, budget.remaining_soft * 0.45)),
+                    timeout=batch_timeout,
                     chunk_size=max(4, cfg.paddle_ocr.batch_concurrency * 2),
                 )
-                ocr_texts = [(ocr_map.get(f"image_{idx + 1}") or "").strip() for idx in range(len(frames))]
+                details_map = await ocr_client.enrich_last_batch_scores(batch_payload, timeout=batch_timeout)
+                ocr_details = []
+                for idx in range(len(frames)):
+                    uid = f"image_{idx + 1}"
+                    txt = (ocr_map.get(uid) or "").strip()
+                    det = dict(details_map.get(uid) or {})
+                    det["text"] = txt
+                    ocr_details.append(det)
                 ocr_pages_count = len(frames)
             else:
                 single_text = await ocr_client.ocr_image(
@@ -169,7 +186,9 @@ async def process_document_with_units(
                     filename=f"{Path(filename).stem}.jpg",
                     timeout=min(cfg.paddle_ocr.timeout_sec, max(4.0, budget.remaining_soft * 0.4)),
                 )
-                ocr_texts[0] = (single_text or "").strip()
+                det = dict(getattr(ocr_client, "last_image_detail", None) or {})
+                det["text"] = (single_text or "").strip()
+                ocr_details[0] = det
                 ocr_pages_count = 1
         except Exception as exc:
             warnings.append(f"PaddleOCR unavailable for image ({exc}); falling back to Qwen3.8 vision.")
@@ -181,36 +200,184 @@ async def process_document_with_units(
                 unit_id=f"image_{idx + 1}",
                 page_number=idx + 1,
                 section_or_sheet=f"Frame {idx + 1}" if is_multi_frame else "Image",
-                text=ocr_texts[idx],
+                text=str(ocr_details[idx].get("text") or "").strip(),
                 image_jpeg_bytes=jb,
                 original_size=orig_sz,
                 resized_size=resized_sz,
-                ocr_used=bool(ocr_texts[idx]),
-                parse_tier="paddle_ocr" if ocr_texts[idx] else "vision_only",
+                ocr_used=bool(str(ocr_details[idx].get("text") or "").strip()),
+                parse_tier="paddle_ocr" if str(ocr_details[idx].get("text") or "").strip() else "vision_only",
                 signal_score=10.0,
             )
             for idx, (jb, orig_sz, resized_sz) in enumerate(frames)
         ]
         total_units = len(frames)
-        use_vision = cfg.llm.vision_for_images or not all(bool(t) for t in ocr_texts)
-
-    # Density-aware chunking: sparse text-only docs merge into 1 call; dense tables guard output token budget
-    chunks = chunk_units_for_llm(
-        units,
-        pages_per_call=cfg.llm.pages_per_call,
-        max_chars_per_call=cfg.llm.max_chars_per_call,
-        use_vision=use_vision,
-        sparse_max_pages_per_call=int(cfg.llm.get("sparse_max_pages_per_call", 12)),
-        sparse_max_chars_per_call=int(cfg.llm.get("sparse_max_chars_per_call", 22000)),
-        sparse_numeric_threshold=int(cfg.llm.get("sparse_numeric_threshold", 30)),
-        max_numeric_tokens_per_call=int(cfg.llm.get("max_numeric_tokens_per_call", 300)),
-    )
+        use_vision = cfg.llm.vision_for_images or not all(bool(u.text) for u in units)
 
     all_records: List[ExtractedRecord] = []
     partial_due_to_sla = False
     llm_calls_count = 0
+    fastpath_text_image_units: List[PageUnit] = []
+    vision_gate_summary: Optional[dict[str, Any]] = None
+    table_fastpath_summary: Optional[dict[str, Any]] = None
 
-    async def _run_chunk(chunk_idx: int, chunk: List[PageUnit]) -> List[ExtractedRecord]:
+    t_llm_start = time.perf_counter()
+
+    # Lever #1: Homogeneous Table Header-Mapper + Python Row Emitter (Excel & digital PDFs)
+    llm_input_units: List[PageUnit] = list(units)
+    tf_cfg = cfg.llm.get("table_fastpath") or {}
+    if file_kind in ("excel", "pdf") and not use_vision and bool(tf_cfg.get("enabled", False)) and units:
+        cand_tables, rejected_tables = extract_candidate_tables(
+            units,
+            min_rows=int(tf_cfg.get("min_rows", 5)),
+            max_tables=int(tf_cfg.get("max_tables", 12)),
+        )
+        accepted_tables = []
+        fastpath_rec_count = 0
+        llm_rejected_tables: List[str] = []
+        if cand_tables and budget.has_soft_budget(min_needed_sec=5.0):
+            llm_calls_count += 1
+            try:
+                mappings = await qwen_client.map_table_headers(
+                    tables=cand_tables,
+                    budget=budget,
+                    doc_type_hint=document_type,
+                    max_tokens=int(tf_cfg.get("max_tokens", 640)),
+                    timeout_sec=float(tf_cfg.get("timeout_sec", 16.0)),
+                )
+            except Exception as exc:
+                mappings = {}
+                warnings.append(f"Table header fastpath fallback ({exc}); running full LLM extraction.")
+                logger.warning("Table header mapping failed for %s: %s", filename, exc)
+
+            for tb in cand_tables:
+                m = mappings.get(tb.table_id)
+                emitted = emit_records_from_table_mapping(
+                    table=tb,
+                    mapping=m or {},
+                    client_name=client_name,
+                    source_file=filename,
+                    schema=schema,
+                    doc_type_hint=document_type,
+                )
+                if emitted:
+                    all_records.extend(emitted)
+                    accepted_tables.append(tb)
+                    fastpath_rec_count += len(emitted)
+                else:
+                    llm_rejected_tables.append(f"{tb.table_id}:{tb.section_or_sheet}")
+
+            if accepted_tables:
+                llm_input_units = build_residual_units_after_fastpath(units, accepted_tables)
+                residual_ids = {u.unit_id for u in llm_input_units}
+                for tb in accepted_tables:
+                    src_u = units[tb.unit_idx]
+                    src_u.parse_tier = (
+                        "table_header_fastpath+llm"
+                        if src_u.unit_id in residual_ids
+                        else "table_header_fastpath"
+                    )
+
+        if cand_tables or rejected_tables:
+            table_fastpath_summary = {
+                "enabled": True,
+                "candidate_tables": len(cand_tables),
+                "accepted_tables": len(accepted_tables),
+                "emitted_records": fastpath_rec_count,
+                "llm_rejected_tables": llm_rejected_tables,
+                "gate_rejected_count": len(rejected_tables),
+                "residual_units_for_llm": len(llm_input_units),
+            }
+
+    # Build chunk jobs: [(chunk_units, chunk_use_vision)]
+    chunk_jobs: List[Tuple[List[PageUnit], bool]] = []
+    if file_kind == "image":
+        raw_mode = str(cfg.llm.get("image_vision_mode", "confidence_gated")).strip().lower()
+        effective_mode = "off" if not cfg.llm.vision_for_images else raw_mode
+        if effective_mode not in ("confidence_gated", "always", "off"):
+            effective_mode = "confidence_gated"
+        gate_cfg = cfg.llm.get("vision_gate") or {}
+
+        vision_units: List[PageUnit] = []
+        frame_decisions: List[dict[str, Any]] = []
+        for idx, unit in enumerate(units):
+            if effective_mode == "always":
+                unit.parse_tier = "paddle_ocr_vision" if unit.text else "vision_only"
+                vision_units.append(unit)
+                frame_decisions.append({"unit_id": unit.unit_id, "vision": True, "reason": "mode_always"})
+            elif effective_mode == "off":
+                if unit.text:
+                    unit.parse_tier = "ocr_text_fastpath"
+                    fastpath_text_image_units.append(unit)
+                    frame_decisions.append({"unit_id": unit.unit_id, "vision": False, "reason": "mode_off"})
+                else:
+                    unit.parse_tier = "vision_only"
+                    vision_units.append(unit)
+                    frame_decisions.append({"unit_id": unit.unit_id, "vision": True, "reason": "empty_ocr"})
+            else:
+                decision = evaluate_image_vision_gate(unit, ocr_details[idx], gate_cfg=gate_cfg)
+                if decision.need_vision:
+                    unit.parse_tier = "paddle_ocr_vision" if unit.text else "vision_only"
+                    vision_units.append(unit)
+                else:
+                    unit.parse_tier = "ocr_text_fastpath"
+                    fastpath_text_image_units.append(unit)
+                frame_decisions.append(
+                    {
+                        "unit_id": unit.unit_id,
+                        "vision": decision.need_vision,
+                        "reason": decision.reason,
+                        "avg_score": decision.metrics.get("avg_score"),
+                        "chars": decision.metrics.get("char_count"),
+                    }
+                )
+
+        if fastpath_text_image_units:
+            for ch in chunk_units_for_llm(
+                fastpath_text_image_units,
+                pages_per_call=cfg.llm.pages_per_call,
+                max_chars_per_call=cfg.llm.max_chars_per_call,
+                use_vision=False,
+                sparse_max_pages_per_call=int(cfg.llm.get("sparse_max_pages_per_call", 12)),
+                sparse_max_chars_per_call=int(cfg.llm.get("sparse_max_chars_per_call", 22000)),
+                sparse_numeric_threshold=int(cfg.llm.get("sparse_numeric_threshold", 30)),
+                max_numeric_tokens_per_call=int(cfg.llm.get("max_numeric_tokens_per_call", 300)),
+            ):
+                chunk_jobs.append((ch, False))
+        if vision_units:
+            for ch in chunk_units_for_llm(
+                vision_units,
+                pages_per_call=cfg.llm.pages_per_call,
+                max_chars_per_call=cfg.llm.max_chars_per_call,
+                use_vision=True,
+                sparse_max_pages_per_call=int(cfg.llm.get("sparse_max_pages_per_call", 12)),
+                sparse_max_chars_per_call=int(cfg.llm.get("sparse_max_chars_per_call", 22000)),
+                sparse_numeric_threshold=int(cfg.llm.get("sparse_numeric_threshold", 30)),
+                max_numeric_tokens_per_call=int(cfg.llm.get("max_numeric_tokens_per_call", 300)),
+            ):
+                chunk_jobs.append((ch, True))
+
+        vision_gate_summary = {
+            "mode": effective_mode,
+            "fastpath_frames": len(fastpath_text_image_units),
+            "vision_frames": len(vision_units),
+            "fallback_retries": 0,
+            "decisions": frame_decisions,
+        }
+    else:
+        # Density-aware chunking for PDF / Excel residual units
+        for ch in chunk_units_for_llm(
+            llm_input_units,
+            pages_per_call=cfg.llm.pages_per_call,
+            max_chars_per_call=cfg.llm.max_chars_per_call,
+            use_vision=use_vision,
+            sparse_max_pages_per_call=int(cfg.llm.get("sparse_max_pages_per_call", 12)),
+            sparse_max_chars_per_call=int(cfg.llm.get("sparse_max_chars_per_call", 22000)),
+            sparse_numeric_threshold=int(cfg.llm.get("sparse_numeric_threshold", 30)),
+            max_numeric_tokens_per_call=int(cfg.llm.get("max_numeric_tokens_per_call", 300)),
+        ):
+            chunk_jobs.append((ch, use_vision))
+
+    async def _run_chunk(chunk_idx: int, chunk: List[PageUnit], chunk_vision: bool) -> List[ExtractedRecord]:
         nonlocal llm_calls_count, partial_due_to_sla
         if not budget.has_soft_budget(min_needed_sec=2.0):
             partial_due_to_sla = True
@@ -222,20 +389,19 @@ async def process_document_with_units(
                 client_name=client_name,
                 source_file=filename,
                 doc_type_hint=document_type,
-                use_vision=use_vision,
+                use_vision=chunk_vision,
                 budget=budget,
                 solution_mode=solution_mode,
             )
         except Exception as exc:
             err_msg = f"{type(exc).__name__}: {exc}" if str(exc) else type(exc).__name__
-            warnings.append(f"LLM chunk {chunk_idx + 1}/{len(chunks)} error: {err_msg}")
+            warnings.append(f"LLM chunk {chunk_idx + 1}/{len(chunk_jobs)} error: {err_msg}")
             logger.warning("LLM chunk %d failed for %s: %s", chunk_idx + 1, filename, err_msg)
             return []
 
-    t_llm_start = time.perf_counter()
-    if chunks:
+    if chunk_jobs:
         # Execute chunks concurrently under the shared semaphore + hard SLA wait_for guard
-        tasks = [asyncio.create_task(_run_chunk(i, ch)) for i, ch in enumerate(chunks)]
+        tasks = [asyncio.create_task(_run_chunk(i, ch, vis)) for i, (ch, vis) in enumerate(chunk_jobs)]
         wait_limit = max(2.0, budget.remaining_hard - 1.0)
         done, pending = await asyncio.wait(tasks, timeout=wait_limit)
 
@@ -259,6 +425,53 @@ async def process_document_with_units(
     t_verify_start = time.perf_counter()
     deduped = deduplicate_and_number(all_records)
     deduped, verification = verify_extraction(deduped, units)
+
+    # Lever #2 Gate 3 Safety Net: targeted VLM vision retry ONLY for flagged OCR-fastpath image frames
+    gate_cfg = cfg.llm.get("vision_gate") or {}
+    if (
+        file_kind == "image"
+        and fastpath_text_image_units
+        and bool(gate_cfg.get("enable_fallback_retry", True))
+        and cfg.llm.vision_for_images
+        and budget.has_soft_budget(min_needed_sec=6.0)
+    ):
+        flagged_units = find_units_needing_vision_retry(
+            fastpath_text_image_units,
+            deduped,
+            verification=verification,
+            max_ungrounded_ratio=float(gate_cfg.get("max_ungrounded_ratio", 0.30)),
+        )
+        if flagged_units:
+            t_retry = time.perf_counter()
+            retry_chunks = chunk_units_for_llm(
+                flagged_units,
+                pages_per_call=cfg.llm.pages_per_call,
+                max_chars_per_call=cfg.llm.max_chars_per_call,
+                use_vision=True,
+            )
+            retry_records: List[ExtractedRecord] = []
+            for r_idx, r_ch in enumerate(retry_chunks):
+                if not budget.has_soft_budget(min_needed_sec=4.0):
+                    break
+                retry_records.extend(await _run_chunk(r_idx, r_ch, True))
+
+            step_latencies["llm_sec"] = round(step_latencies["llm_sec"] + (time.perf_counter() - t_retry), 3)
+            if retry_records:
+                flagged_pages = {int(u.page_number or 1) for u in flagged_units}
+                kept = [r for r in all_records if int(r.page_number or 1) not in flagged_pages]
+                all_records = kept + retry_records
+                for fu in flagged_units:
+                    fu.parse_tier = "vision_fallback_retry"
+                deduped = deduplicate_and_number(all_records)
+                deduped, verification = verify_extraction(deduped, units)
+                if vision_gate_summary is not None:
+                    vision_gate_summary["fallback_retries"] = len(flagged_units)
+
+    if vision_gate_summary is not None:
+        verification["vision_gate"] = vision_gate_summary
+    if table_fastpath_summary is not None:
+        verification["table_fastpath"] = table_fastpath_summary
+
     for chk in verification.get("checks") or []:
         if chk.get("status") == "mismatch":
             warnings.append(f"Verification mismatch [{chk['name']}]: {chk['detail']}")

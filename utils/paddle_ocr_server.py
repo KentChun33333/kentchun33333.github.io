@@ -51,6 +51,11 @@ class OCRResponse(BaseModel):
     width: int
     height: int
     elapsed_ms: float
+    avg_score: float = 0.0
+    min_score: float = 0.0
+    p10_score: float = 0.0
+    low_conf_ratio: float = 0.0
+    text_area_ratio: float = 0.0
 
 
 class BatchImageItem(BaseModel):
@@ -68,6 +73,63 @@ class BatchOCRItemResponse(BaseModel):
     line_count: int
     elapsed_ms: float
     error: Optional[str] = None
+    width: int = 0
+    height: int = 0
+    avg_score: float = 0.0
+    min_score: float = 0.0
+    p10_score: float = 0.0
+    low_conf_ratio: float = 0.0
+    text_area_ratio: float = 0.0
+
+
+def compute_ocr_quality_metrics(
+    lines: List[OCRLine],
+    width: int,
+    height: int,
+    low_conf_threshold: float = 0.75,
+) -> dict[str, float]:
+    """Compute confidence distribution and bounding-box coverage metrics from OCR lines."""
+    if not lines:
+        return {
+            "avg_score": 0.0,
+            "min_score": 0.0,
+            "p10_score": 0.0,
+            "low_conf_ratio": 1.0,
+            "text_area_ratio": 0.0,
+        }
+    scores = sorted(max(0.0, min(1.0, float(ln.score))) for ln in lines)
+    n = len(scores)
+    avg_score = sum(scores) / n
+    min_score = scores[0]
+    p10_idx = max(0, min(n - 1, int(0.10 * (n - 1))))
+    p10_score = scores[p10_idx]
+    low_conf_ratio = sum(1 for s in scores if s < low_conf_threshold) / n
+
+    area_ratio = 0.0
+    img_area = float(width * height) if width > 0 and height > 0 else 0.0
+    if img_area > 0.0:
+        total_box_area = 0.0
+        for ln in lines:
+            if not ln.box or len(ln.box) < 3:
+                continue
+            pts = ln.box
+            # Shoelace formula for polygon area
+            poly = 0.0
+            m = len(pts)
+            for i in range(m):
+                x1, y1 = float(pts[i][0]), float(pts[i][1])
+                x2, y2 = float(pts[(i + 1) % m][0]), float(pts[(i + 1) % m][1])
+                poly += x1 * y2 - x2 * y1
+            total_box_area += abs(poly) * 0.5
+        area_ratio = min(1.0, total_box_area / img_area)
+
+    return {
+        "avg_score": round(avg_score, 4),
+        "min_score": round(min_score, 4),
+        "p10_score": round(p10_score, 4),
+        "low_conf_ratio": round(low_conf_ratio, 4),
+        "text_area_ratio": round(area_ratio, 4),
+    }
 
 
 class BatchOCRResponse(BaseModel):
@@ -144,6 +206,7 @@ class LocalPaddleOCREngine:
                 resp.raise_for_status()
                 text = (resp.json().get("response") or "").strip()
             lines = [OCRLine(text=ln, score=0.95) for ln in text.splitlines() if ln.strip()]
+            q = compute_ocr_quality_metrics(lines, w, h)
             return OCRResponse(
                 text=text,
                 lines=lines,
@@ -151,6 +214,7 @@ class LocalPaddleOCREngine:
                 width=w,
                 height=h,
                 elapsed_ms=round((time.perf_counter() - t0) * 1000.0, 2),
+                **q,
             )
 
         img = Image.open(io.BytesIO(jpeg_bytes)).convert("RGB")
@@ -215,6 +279,7 @@ class LocalPaddleOCREngine:
                         text_lines.append(txt_clean)
             full_text = "\n".join(text_lines)
 
+        q = compute_ocr_quality_metrics(lines, w, h)
         return OCRResponse(
             text=full_text,
             lines=lines,
@@ -222,6 +287,7 @@ class LocalPaddleOCREngine:
             width=w,
             height=h,
             elapsed_ms=round((time.perf_counter() - t0) * 1000.0, 2),
+            **q,
         )
 
     async def recognize_bytes(self, raw_bytes: bytes, filename: Optional[str] = None) -> OCRResponse:
@@ -284,6 +350,13 @@ async def ocr_batch(req: BatchOCRRequest) -> BatchOCRResponse:
                     text=res.text,
                     line_count=len(res.lines),
                     elapsed_ms=res.elapsed_ms,
+                    width=res.width,
+                    height=res.height,
+                    avg_score=res.avg_score,
+                    min_score=res.min_score,
+                    p10_score=res.p10_score,
+                    low_conf_ratio=res.low_conf_ratio,
+                    text_area_ratio=res.text_area_ratio,
                 )
             except Exception as exc:
                 return BatchOCRItemResponse(

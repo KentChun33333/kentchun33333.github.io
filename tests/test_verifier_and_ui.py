@@ -1190,6 +1190,188 @@ class TestVerifierAndUI(unittest.TestCase):
         self.assertEqual(len(sent_chunk), 3)
         self.assertTrue(mock_extract.await_args.kwargs["use_vision"])
 
+    def test_vision_gate_confidence_and_chart_routing(self) -> None:
+        from solutions.vision_gate import (
+            evaluate_image_vision_gate,
+            find_units_needing_vision_retry,
+        )
+        from utils.paddle_ocr_server import OCRLine, compute_ocr_quality_metrics
+
+        # 1. Quality metric helper computes avg_score, p10_score, low_conf_ratio, text_area_ratio
+        q = compute_ocr_quality_metrics(
+            [
+                OCRLine(text="DBS Savings", score=0.98, box=[[0, 0], [200, 0], [200, 40], [0, 40]]),
+                OCRLine(text="Balance SGD 125,000.00", score=0.94, box=[[0, 50], [300, 50], [300, 90], [0, 90]]),
+            ],
+            width=1000,
+            height=1000,
+        )
+        self.assertAlmostEqual(q["avg_score"], 0.96, places=3)
+        self.assertEqual(q["low_conf_ratio"], 0.0)
+        self.assertGreater(q["text_area_ratio"], 0.015)
+
+        # 2. Crisp screenshot passes OCR text fastpath (no VLM visual tokens needed)
+        crisp_text = (
+            "DBS Treasures Multi-Currency Savings Account #8821 Statement As of 2026-10-31\n"
+            "Beginning Balance: SGD 118,400.00 | Total Deposits: SGD 12,500.00\n"
+            "Ending Balance: SGD 125,850.50 | Annual Yield: 3.40% | Monthly Interest: SGD 356.20"
+        )
+        crisp_unit = PageUnit(unit_id="image_1", page_number=1, section_or_sheet="Frame 1", text=crisp_text, image_jpeg_bytes=b"jpg1")
+        dec_crisp = evaluate_image_vision_gate(
+            crisp_unit,
+            {"has_scores": True, "avg_score": 0.96, "low_conf_ratio": 0.0, "text_area_ratio": 0.14, "line_count": 6},
+        )
+        self.assertFalse(dec_crisp.need_vision)
+        self.assertEqual(dec_crisp.reason, "ocr_high_confidence")
+
+        # 3. Blurry / low-confidence photo triggers VLM vision
+        dec_blur = evaluate_image_vision_gate(
+            crisp_unit,
+            {"has_scores": True, "avg_score": 0.78, "low_conf_ratio": 0.30, "text_area_ratio": 0.10, "line_count": 6},
+        )
+        self.assertTrue(dec_blur.need_vision)
+        self.assertIn("low_avg_conf", dec_blur.reason)
+
+        # 4. Suspected visual chart (low text box coverage + % / allocation cues) triggers VLM vision
+        chart_unit = PageUnit(
+            unit_id="image_2",
+            page_number=2,
+            section_or_sheet="Frame 2",
+            text="Portfolio Asset Allocation Breakdown as of 2026-10-31\nEquities 62.5% | Fixed Income 25.0% | Cash 12.5% | Total USD 850,000",
+            image_jpeg_bytes=b"jpg2",
+        )
+        dec_chart = evaluate_image_vision_gate(
+            chart_unit,
+            {"has_scores": True, "avg_score": 0.95, "low_conf_ratio": 0.0, "text_area_ratio": 0.009, "line_count": 4},
+        )
+        self.assertTrue(dec_chart.need_vision)
+        self.assertIn("suspected_chart", dec_chart.reason)
+
+        # 5. Gate 3 safety net flags ONLY fastpath frames that returned 0 records or high NUMERIC ungrounded ratio
+        u1 = PageUnit(unit_id="image_1", page_number=1, section_or_sheet="Frame 1", text=crisp_text, image_jpeg_bytes=b"jpg1")
+        u2 = PageUnit(unit_id="image_2", page_number=2, section_or_sheet="Frame 2", text=crisp_text, image_jpeg_bytes=b"jpg2")
+        recs = [
+            ExtractedRecord(record_id=1, page_number=1, metric_key="ending_balance", value_raw="SGD 125,850.50", value_numeric=125850.5),
+            # Categorical text record marked ungrounded should NOT trigger false VLM retry
+            ExtractedRecord(record_id=2, page_number=1, metric_key="account_type", value_raw="Savings", value_numeric=None),
+        ]
+        flagged = find_units_needing_vision_retry([u1, u2], recs, verification={"ungrounded_record_ids": [2], "checks": []})
+        self.assertEqual([u.unit_id for u in flagged], ["image_2"])
+
+    def test_table_fastpath_header_mapper_and_mixed_fallback(self) -> None:
+        from solutions.table_fastpath import (
+            build_residual_units_after_fastpath,
+            emit_records_from_table_mapping,
+            extract_candidate_tables,
+        )
+        from utils import load_extraction_schema
+
+        schema = load_extraction_schema()
+
+        # Build a 20-row homogeneous holdings table + a bank transaction ledger + a sparse KV card
+        holdings_rows = [
+            f"STK{i:02d} | Holding {i} Corp | IBKR | {100 + i} | {50 + i}.00 | {10000 + i * 250} | {1500 + i * 30} | 2026-10-31"
+            for i in range(1, 21)
+        ]
+        holdings_block = (
+            "[Sheet: Holdings (A1:H21)]\n"
+            "Ticker | Asset Name | Account | Shares | Avg Cost (USD) | Market Value (USD) | Unrealized P&L (USD) | As Of\n"
+            + "\n".join(holdings_rows)
+        )
+        ledger_block = (
+            "[Table 1 (8x5)]\n"
+            "|Date|Description|Withdrawals|Deposits|Balance|\n"
+            "|---|---|---|---|---|\n"
+            + "\n".join(
+                f"|09/{i:02d}|STARBUCKS #{i}|$12.50|-|$5,000.00|" for i in range(1, 8)
+            )
+        )
+        kv_block = (
+            "[Table 2 (6x3)]\n"
+            "|Metric|Empty|Amount|\n"
+            "|---|---|---|\n"
+            "|Beginning Balance||$5,247.83|\n"
+            "|Total Deposits||$6,850.00|\n"
+            "|Total Withdrawals||-$4,923.16|\n"
+            "|Ending Balance||$7,174.67|\n"
+            "|Interest Earned||$12.40|\n"
+            "|Service Fee||$0.00|"
+        )
+        mixed_section_block = (
+            "[Sheet: MultiAsset (A1:F15)]\n"
+            "Ticker | Name | Currency | Shares | Market Value | Unrealized P&L\n"
+            "Equities |  |  |  |  | \n"
+            + "\n".join(f"EQ{i} | Equity {i} | USD | 100 | {5000 + i * 100} | {300 + i * 10}" for i in range(1, 6))
+            + "\nFixed Income |  |  |  |  | \n"
+            + "\n".join(f"BD{i} | Bond {i} | SGD | 10 | {10000 + i * 500} | {200 + i * 10}" for i in range(1, 6))
+        )
+
+        units = [
+            PageUnit(unit_id="u_hold", page_number=1, section_or_sheet="Holdings", text=holdings_block),
+            PageUnit(unit_id="u_bank", page_number=2, section_or_sheet="BankPage", text=ledger_block + "\n\n" + kv_block),
+            PageUnit(unit_id="u_mix", page_number=3, section_or_sheet="MultiAsset", text=mixed_section_block),
+        ]
+
+        cands, rejected = extract_candidate_tables(units, min_rows=5)
+        # Bank transaction ledger + sparse KV card MUST be rejected deterministically!
+        self.assertEqual(len(rejected), 2)
+        rej_reasons = {r["reason"] for r in rejected}
+        self.assertIn("bank_transaction_ledger", rej_reasons)
+        self.assertIn("sparse_key_value_card", rej_reasons)
+
+        # Holdings (1 table) + MultiAsset split into 2 sections (Equities & Fixed Income) = 3 candidate tables!
+        self.assertEqual(len(cands), 3)
+        self.assertEqual(cands[0].section_or_sheet, "Holdings")
+        self.assertEqual(len(cands[0].rows), 20)
+        self.assertEqual([c.section_subtitle for c in cands[1:]], ["Equities", "Fixed Income"])
+
+        # Emit all 20 rows x 4 metrics = 80 records deterministically from 1 tiny header map
+        mapping_hold = {
+            "table_id": cands[0].table_id,
+            "use_fastpath": True,
+            "document_type": "investment",
+            "entity_cols": [0, 1],
+            "currency_col": None,
+            "default_currency": "USD",
+            "date_col": 7,
+            "notes_cols": [2],
+            "metrics": [
+                {"col": 3, "metric_key": "quantity_shares", "unit": "shares"},
+                {"col": 4, "metric_key": "cost_basis", "unit": ""},
+                {"col": 5, "metric_key": "market_value", "unit": ""},
+                {"col": 6, "metric_key": "unrealized_pnl", "unit": ""},
+            ],
+        }
+        emitted = emit_records_from_table_mapping(
+            cands[0],
+            mapping_hold,
+            client_name="Kent",
+            source_file="big_portfolio.xlsx",
+            schema=schema,
+        )
+        self.assertEqual(len(emitted), 80)
+        self.assertEqual(emitted[0].entity_or_ticker, "STK01 — Holding 1 Corp")
+        self.assertEqual(emitted[0].as_of_date, "2026-10-31")
+        self.assertEqual(emitted[0].unit, "shares")
+        self.assertEqual(emitted[0].currency, "")
+        self.assertEqual(emitted[2].metric_key, "market_value")
+        self.assertEqual(emitted[2].currency, "USD")
+        self.assertEqual(emitted[2].value_numeric, 10250.0)
+
+        # LLM rejecting a table (`use_fastpath: false`) emits 0 records -> stays in residual units!
+        rejected_emit = emit_records_from_table_mapping(
+            cands[1],
+            {"table_id": cands[1].table_id, "use_fastpath": False},
+            client_name="Kent",
+            source_file="big_portfolio.xlsx",
+            schema=schema,
+        )
+        self.assertEqual(rejected_emit, [])
+
+        # Strip ONLY accepted table (u_hold); BankPage + MultiAsset stay 100% intact for full LLM
+        residuals = build_residual_units_after_fastpath(units, [cands[0]])
+        self.assertEqual([u.unit_id for u in residuals], ["u_bank", "u_mix"])
+
 
 if __name__ == "__main__":
     unittest.main()

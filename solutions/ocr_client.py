@@ -249,6 +249,80 @@ def parse_coordinator_ocr_response(
     return raw, _split_combined_text_to_pages(raw)
 
 
+def _extract_ocr_quality_dict(data: dict[str, Any], low_conf_threshold: float = 0.75) -> dict[str, Any]:
+    """Normalize local PaddleOCR JSON payload into text + confidence/coverage telemetry."""
+    text = str(data.get("text") or "")
+    lines = data.get("lines")
+    line_count = int(data.get("line_count") or (len(lines) if isinstance(lines, list) else 0))
+
+    # Fast path: server already computed quality metrics
+    if "avg_score" in data and data.get("avg_score") is not None:
+        has_scores = line_count > 0 or float(data.get("avg_score") or 0.0) > 0.0
+        return {
+            "text": text,
+            "line_count": line_count,
+            "avg_score": round(float(data.get("avg_score") or 0.0), 4),
+            "min_score": round(float(data.get("min_score") or 0.0), 4),
+            "p10_score": round(float(data.get("p10_score") or 0.0), 4),
+            "low_conf_ratio": round(float(data.get("low_conf_ratio") or 0.0), 4),
+            "text_area_ratio": round(float(data.get("text_area_ratio") or 0.0), 4),
+            "has_scores": has_scores,
+        }
+
+    # Backwards-compatible derivation from `/ocr` lines=[{text, score, box}]
+    if isinstance(lines, list) and lines:
+        scores = sorted(
+            max(0.0, min(1.0, float(ln.get("score", 1.0))))
+            for ln in lines
+            if isinstance(ln, dict)
+        )
+        n = len(scores)
+        avg_score = (sum(scores) / n) if n else 0.0
+        min_score = scores[0] if n else 0.0
+        p10_score = scores[max(0, min(n - 1, int(0.10 * (n - 1))))] if n else 0.0
+        low_conf_ratio = (sum(1 for s in scores if s < low_conf_threshold) / n) if n else 1.0
+
+        width = int(data.get("width") or 0)
+        height = int(data.get("height") or 0)
+        area_ratio = 0.0
+        if width > 0 and height > 0:
+            total_box_area = 0.0
+            for ln in lines:
+                box = ln.get("box") if isinstance(ln, dict) else None
+                if not isinstance(box, list) or len(box) < 3:
+                    continue
+                poly = 0.0
+                m = len(box)
+                for i in range(m):
+                    x1, y1 = float(box[i][0]), float(box[i][1])
+                    x2, y2 = float(box[(i + 1) % m][0]), float(box[(i + 1) % m][1])
+                    poly += x1 * y2 - x2 * y1
+                total_box_area += abs(poly) * 0.5
+            area_ratio = min(1.0, total_box_area / float(width * height))
+
+        return {
+            "text": text,
+            "line_count": n,
+            "avg_score": round(avg_score, 4),
+            "min_score": round(min_score, 4),
+            "p10_score": round(p10_score, 4),
+            "low_conf_ratio": round(low_conf_ratio, 4),
+            "text_area_ratio": round(area_ratio, 4),
+            "has_scores": n > 0,
+        }
+
+    return {
+        "text": text,
+        "line_count": line_count or len([ln for ln in text.splitlines() if ln.strip()]),
+        "avg_score": 0.0,
+        "min_score": 0.0,
+        "p10_score": 0.0,
+        "low_conf_ratio": 0.0,
+        "text_area_ratio": 0.0,
+        "has_scores": False,
+    }
+
+
 class PaddleOCRClient:
     """Unified OCR client for local PaddleOCR (:8866) or remote Coordinator centralized-ocr."""
 
@@ -275,6 +349,9 @@ class PaddleOCRClient:
             self.verify_ssl = True
             self.default_timeout = float(cfg.get("timeout_sec", 25.0))
             self.whole_pdf_ocr = False
+        self.last_image_detail: dict[str, Any] = {}
+        self.last_batch_details: Dict[str, dict[str, Any]] = {}
+        self._last_batch_missing_scores: bool = False
 
     @property
     def supports_whole_pdf_ocr(self) -> bool:
@@ -352,9 +429,29 @@ class PaddleOCRClient:
         filename: str = "page.jpg",
         timeout: float | None = None,
     ) -> str:
+        detail = await self.ocr_image_detailed(image_bytes, filename=filename, timeout=timeout)
+        self.last_image_detail = detail
+        return str(detail.get("text") or "")
+
+    async def ocr_image_detailed(
+        self,
+        image_bytes: bytes,
+        filename: str = "page.jpg",
+        timeout: float | None = None,
+    ) -> dict[str, Any]:
+        """Run OCR on one image and return text plus per-box confidence & coverage metrics when available."""
         if self.provider == "coordinator":
             full_text, _ = await self._post_coordinator_file(image_bytes, filename=filename, timeout=timeout)
-            return full_text
+            return {
+                "text": full_text,
+                "line_count": len([ln for ln in full_text.splitlines() if ln.strip()]),
+                "avg_score": 0.0,
+                "min_score": 0.0,
+                "p10_score": 0.0,
+                "low_conf_ratio": 0.0,
+                "text_area_ratio": 0.0,
+                "has_scores": False,
+            }
 
         eff_timeout = timeout if timeout is not None else self.default_timeout
         async with httpx.AsyncClient(timeout=eff_timeout) as client:
@@ -363,7 +460,8 @@ class PaddleOCRClient:
                 files={"file": (filename, image_bytes, "image/jpeg")},
             )
             resp.raise_for_status()
-            return resp.json().get("text", "")
+            data = resp.json()
+            return _extract_ocr_quality_dict(data)
 
     async def ocr_pdf_file(
         self,
@@ -414,6 +512,8 @@ class PaddleOCRClient:
 
         eff_timeout = timeout if timeout is not None else max(self.default_timeout, 30.0)
         texts = {}
+        details: Dict[str, dict[str, Any]] = {}
+        missing_scores = False
 
         async with httpx.AsyncClient(timeout=eff_timeout) as client:
             for start in range(0, len(items), chunk_size):
@@ -431,7 +531,114 @@ class PaddleOCRClient:
                     if res.get("error"):
                         logger.warning("PaddleOCR batch item %s error: %s", res["id"], res["error"])
                     texts[res["id"]] = res.get("text", "")
+                    details[res["id"]] = _extract_ocr_quality_dict(res)
+                    if "avg_score" not in res:
+                        missing_scores = True
+
+        self.last_batch_details = details
+        self._last_batch_missing_scores = missing_scores
         return texts
+
+    async def enrich_last_batch_scores(
+        self,
+        items: List[Tuple[str, bytes]],
+        timeout: float | None = None,
+    ) -> Dict[str, dict[str, Any]]:
+        """
+        If the preceding local `/ocr/batch` hit a legacy server without per-box `avg_score`,
+        fetch scores via bounded concurrent `/ocr` calls for small image batches (<=12 frames).
+        """
+        if (
+            self.provider == "local"
+            and getattr(self, "_last_batch_missing_scores", False)
+            and self.last_batch_details
+            and 0 < len(items) <= 12
+        ):
+            concurrency = max(2, int(self.cfg.get("batch_concurrency", 4)))
+            sem = asyncio.Semaphore(concurrency)
+
+            async def _enrich(item_id: str, raw: bytes) -> None:
+                async with sem:
+                    try:
+                        self.last_batch_details[item_id] = await self.ocr_image_detailed(
+                            raw, filename=f"{item_id}.jpg", timeout=timeout
+                        )
+                    except Exception:
+                        pass
+
+            await asyncio.gather(*(_enrich(item_id, raw) for item_id, raw in items))
+            self._last_batch_missing_scores = False
+        return self.last_batch_details
+
+    async def ocr_batch_detailed(
+        self,
+        items: List[Tuple[str, bytes]],
+        timeout: float | None = None,
+        chunk_size: int = 8,
+    ) -> Dict[str, dict[str, Any]]:
+        """
+        Batch-OCR multiple images returning text + confidence/coverage metrics per item.
+        Automatically upgrades to bounded concurrent `/ocr` calls if a legacy local `/ocr/batch`
+        server omits per-box confidence fields (for small multi-frame image batches).
+        """
+        if not items:
+            return {}
+
+        if self.provider == "coordinator":
+            concurrency = max(1, int(self.cfg.get("batch_concurrency", 4)))
+            sem = asyncio.Semaphore(concurrency)
+            out: Dict[str, dict[str, Any]] = {}
+
+            async def _one(item_id: str, raw: bytes) -> None:
+                async with sem:
+                    try:
+                        out[item_id] = await self.ocr_image_detailed(raw, filename=f"{item_id}.jpg", timeout=timeout)
+                    except Exception as exc:
+                        logger.warning("Coordinator OCR item %s error: %s", item_id, exc)
+                        out[item_id] = _extract_ocr_quality_dict({"text": ""})
+
+            await asyncio.gather(*(_one(item_id, raw) for item_id, raw in items))
+            return out
+
+        eff_timeout = timeout if timeout is not None else max(self.default_timeout, 30.0)
+        out = {}
+        missing_scores = False
+
+        async with httpx.AsyncClient(timeout=eff_timeout) as client:
+            for start in range(0, len(items), chunk_size):
+                batch = items[start : start + chunk_size]
+                payload = {
+                    "images": [
+                        {"id": item_id, "image_b64": base64.b64encode(raw).decode("ascii")}
+                        for item_id, raw in batch
+                    ]
+                }
+                resp = await client.post(f"{self.base_url}/ocr/batch", json=payload)
+                resp.raise_for_status()
+                data = resp.json()
+                for res in data.get("results", []):
+                    if res.get("error"):
+                        logger.warning("PaddleOCR batch item %s error: %s", res["id"], res["error"])
+                    parsed = _extract_ocr_quality_dict(res)
+                    if "avg_score" not in res:
+                        missing_scores = True
+                    out[res["id"]] = parsed
+
+        # If running against an older local /ocr/batch without avg_score, fetch scores via concurrent /ocr
+        if missing_scores and len(items) <= 12:
+            concurrency = max(2, int(self.cfg.get("batch_concurrency", 4)))
+            sem = asyncio.Semaphore(concurrency)
+
+            async def _enrich(item_id: str, raw: bytes) -> None:
+                async with sem:
+                    try:
+                        out[item_id] = await self.ocr_image_detailed(raw, filename=f"{item_id}.jpg", timeout=timeout)
+                    except Exception:
+                        pass
+
+            await asyncio.gather(*(_enrich(item_id, raw) for item_id, raw in items))
+
+        return out
 
 
 OCRClient = PaddleOCRClient

@@ -724,6 +724,68 @@ class QwenClient:
 
         return parse_triage_page_numbers(content, valid_pages=valid_pages, max_pages=max_pages)
 
+    async def map_table_headers(
+        self,
+        tables: List[Any],
+        budget: DeadlineBudget,
+        doc_type_hint: Optional[str] = None,
+        max_tokens: int = 640,
+        timeout_sec: float = 16.0,
+    ) -> dict[str, dict[str, Any]]:
+        """
+        Single-shot table-header schema mapper (Lever #1): sends ONLY column headers +
+        4 sample rows per homogeneous table and returns `{table_id: mapping_dict}` so
+        Python can deterministically emit all rows.
+        """
+        if not tables or not budget.has_soft_budget(min_needed_sec=5.0):
+            return {}
+
+        from solutions.table_fastpath import (
+            build_header_mapping_prompts,
+            parse_header_mapping_response,
+        )
+
+        system_prompt, user_prompt = build_header_mapping_prompts(
+            tables=tables,
+            schema=self.schema,
+            doc_type_hint=doc_type_hint,
+        )
+
+        payload: dict[str, Any] = {
+            "model": self.model,
+            "messages": [
+                {"role": "system", "content": system_prompt},
+                {"role": "user", "content": user_prompt},
+            ],
+            "temperature": 0.0,
+            "max_tokens": max(256, int(max_tokens)),
+        }
+        if self.send_thinking_flag:
+            payload["chat_template_kwargs"] = {"enable_thinking": False}
+        if self.stream:
+            payload["stream"] = True
+
+        headers = self._headers()
+        call_timeout = min(float(timeout_sec), max(5.0, budget.remaining_soft * 0.45))
+
+        async with self.semaphore:
+            async with httpx.AsyncClient(
+                timeout=call_timeout,
+                verify=self.verify_ssl,
+                follow_redirects=True,
+            ) as client:
+                resp = await client.post(self.chat_url, headers=headers, json=payload)
+                if resp.status_code in (400, 422) and "chat_template_kwargs" in payload:
+                    payload = {k: v for k, v in payload.items() if k != "chat_template_kwargs"}
+                    resp = await client.post(self.chat_url, headers=headers, json=payload)
+                resp.raise_for_status()
+                content = _extract_content_from_chat_response(
+                    resp.text,
+                    content_type=resp.headers.get("content-type", ""),
+                )
+
+        return parse_header_mapping_response(content)
+
 
 def parse_triage_page_numbers(raw_content: str, valid_pages: set[int], max_pages: int) -> List[int]:
     """Parse {"p":[1,2,...]} (or JSON array / fallback ints) into sorted valid 1-based page numbers."""
