@@ -180,6 +180,7 @@ async def health() -> dict:
         "schema_versions": list_schema_versions(cfg),
         "constraints": {
             "large_pdf_page_threshold": cfg.pdf.large_pdf_page_threshold,
+            "triage_mode": str(cfg.pdf.get("triage_mode", "hybrid_llm")),
             "pages_per_llm_call": cfg.llm.pages_per_call,
             "max_image_dimension": cfg.image.max_dimension,
             "max_concurrent_llm_calls": cfg.llm.max_concurrent_calls,
@@ -197,6 +198,7 @@ async def _handle_extract(
     document_type: Optional[str],
     persist: Optional[bool] = None,
     schema_version: Optional[str] = None,
+    triage_mode: Optional[str] = None,
 ):
     clean_name = name.strip()
     if not clean_name:
@@ -216,6 +218,9 @@ async def _handle_extract(
 
     doc_type_clean = document_type.strip() if document_type and document_type.strip() else None
     schema_ver_clean = schema_version.strip() if schema_version and schema_version.strip() else None
+    triage_mode_clean = triage_mode.strip().lower() if triage_mode and triage_mode.strip() else None
+    if triage_mode_clean and triage_mode_clean not in ("hybrid_llm", "rule"):
+        raise HTTPException(status_code=400, detail="triage_mode must be 'hybrid_llm' or 'rule'.")
 
     try:
         result, csv_text, units = await process_document_with_units(
@@ -227,6 +232,7 @@ async def _handle_extract(
             content_type=file.content_type,
             llm_semaphore=GLOBAL_LLM_SEMAPHORE,
             schema_version=schema_ver_clean,
+            triage_mode=triage_mode_clean,
         )
     except ValueError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
@@ -323,6 +329,10 @@ async def extract_document(
         default=None,
         description="Optional schema version override (e.g. 'v1_standard' or 'v2_ylp_target')",
     ),
+    triage_mode: Optional[str] = Form(
+        default=None,
+        description="Optional large-PDF triage mode override: 'hybrid_llm' or 'rule'",
+    ),
     output_format: Literal["csv", "json"] = Query(
         default="csv",
         alias="format",
@@ -330,7 +340,11 @@ async def extract_document(
     ),
 ):
     result, csv_text, run_id, file_id = await _handle_extract(
-        name=name, file=file, document_type=document_type, schema_version=schema_version
+        name=name,
+        file=file,
+        document_type=document_type,
+        schema_version=schema_version,
+        triage_mode=triage_mode,
     )
     stats = result.stats
 
@@ -372,12 +386,14 @@ async def extract_document_json(
     file: UploadFile = File(..., description="Financial document (PDF, JPG/PNG/HEIC/WEBP/WEBM/TIFF, or XLSX)"),
     document_type: Optional[str] = Form(default=None, description="Optional document type hint"),
     schema_version: Optional[str] = Form(default=None, description="Optional schema version override"),
+    triage_mode: Optional[str] = Form(default=None, description="Optional large-PDF triage mode: 'hybrid_llm' or 'rule'"),
 ):
     return await extract_document(
         name=name,
         file=file,
         document_type=document_type,
         schema_version=schema_version,
+        triage_mode=triage_mode,
         output_format="json",
     )
 

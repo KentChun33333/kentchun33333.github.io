@@ -131,6 +131,8 @@ def load_config(
         cfg.paddle_ocr.base_url = env_ocr_url
     if env_ocr_engine := os.environ.get("PADDLE_OCR_ENGINE"):
         cfg.paddle_ocr.engine = env_ocr_engine
+    if env_triage_mode := os.environ.get("FIN_PLAN_TRIAGE_MODE"):
+        cfg.pdf.triage_mode = env_triage_mode.strip().lower()
 
     # Coordinator LLM env overrides
     llm_coord = cfg.llm.coordinator

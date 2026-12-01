@@ -353,6 +353,141 @@ def _priority_scan_order(indices: List[int]) -> List[int]:
 
 
 _MULTI_SPACE_RE = re.compile(r"[ \t]{2,}")
+_GENERIC_NUM_RE = re.compile(r"(?<!\w)[-+]?\d{1,3}(?:[,\s]\d{3})+(?:\.\d+)?|\b\d+\.\d{1,4}\b|\b\d{4,}\b")
+_KV_DIGIT_LINE_RE = re.compile(r"^[^:\n：]{2,42}[:：]\s*.*\d")
+
+
+def _extract_pdf_toc_by_page(doc: pymupdf.Document) -> Tuple[Dict[int, List[str]], str]:
+    """Extract PDF bookmarks/outline grouped by 1-based page number plus a compact summary string."""
+    by_page: Dict[int, List[str]] = defaultdict(list)
+    summary_parts: List[str] = []
+    try:
+        toc = doc.get_toc(simple=True) or []
+    except Exception:
+        toc = []
+
+    for item in toc:
+        if len(item) < 3:
+            continue
+        title = " ".join(str(item[1] or "").split()).strip()
+        try:
+            page_num = int(item[2])
+        except (TypeError, ValueError):
+            continue
+        if not title or page_num < 1:
+            continue
+        if title not in by_page[page_num] and len(by_page[page_num]) < 3:
+            by_page[page_num].append(title[:50])
+        if len(summary_parts) < 18:
+            summary_parts.append(f"p{page_num}:{title[:36]}")
+
+    summary = " | ".join(summary_parts)
+    if len(summary) > 420:
+        summary = summary[:417] + "..."
+    return dict(by_page), summary
+
+
+def compute_structural_features(text: str) -> Dict[str, Any]:
+    """
+    Language-agnostic structural geometry features for a single page.
+    Works across English, Chinese, Japanese, European, or unseen schemas by measuring
+    tabular row alignment, key-value colon lines, numeric/percentage density, and prose walls.
+    """
+    stripped = (text or "").strip()
+    n_chars = len(stripped)
+    if n_chars < 15:
+        return {
+            "chars": n_chars,
+            "num_count": 0,
+            "pct_count": 0,
+            "table_rows": 0,
+            "kv_lines": 0,
+            "struct_score": 0.0,
+        }
+
+    amounts = _CURRENCY_AMOUNT_RE.findall(stripped)
+    generic_nums = _GENERIC_NUM_RE.findall(stripped)
+    num_count = max(len(amounts), len(generic_nums))
+    pct_count = len(_PERCENT_RE.findall(stripped))
+
+    table_rows = 0
+    kv_lines = 0
+    for ln in stripped.splitlines():
+        s = ln.strip()
+        if not s:
+            continue
+        line_nums = len(_GENERIC_NUM_RE.findall(s))
+        if line_nums >= 2 or ("|" in s and any(ch.isdigit() for ch in s)):
+            table_rows += 1
+        elif _KV_DIGIT_LINE_RE.match(s):
+            kv_lines += 1
+
+    # Language-agnostic structural financial-data score
+    score = (
+        min(12.0, num_count * 0.75)
+        + min(4.0, pct_count * 0.5)
+        + min(8.0, table_rows * 0.8)
+        + min(5.0, kv_lines * 0.8)
+    )
+    # Suppress dense prose walls (legal clauses / terms / definitions in any language)
+    if n_chars > 2400 and num_count <= 2 and pct_count <= 1 and table_rows == 0 and kv_lines <= 1:
+        score = min(score, 1.0)
+
+    return {
+        "chars": n_chars,
+        "num_count": num_count,
+        "pct_count": pct_count,
+        "table_rows": table_rows,
+        "kv_lines": kv_lines,
+        "struct_score": round(score, 2),
+    }
+
+
+def build_page_fingerprint(
+    unit: PageUnit,
+    toc_titles: Optional[List[str]] = None,
+    struct_info: Optional[Dict[str, Any]] = None,
+    max_snippet_chars: int = 165,
+) -> str:
+    """
+    Compress one page into a compact 1-line digest (~20-30 tokens) for the single-shot LLM page router:
+      P12 [toc="Holdings" | tbl=8 num=34 pct=6 ch=1420]: "Portfolio Valuation | Equities | Market Value $120,000..."
+    """
+    info = struct_info if struct_info is not None else compute_structural_features(unit.text)
+    lines = [" ".join(ln.split()) for ln in (unit.text or "").splitlines()]
+    lines = [ln for ln in lines if len(ln) >= 3]
+
+    header_parts: List[str] = []
+    numeric_part = ""
+    for ln in lines[:12]:
+        if len(header_parts) < 2 and len(ln) <= 95:
+            header_parts.append(ln)
+        if not numeric_part and (_CURRENCY_AMOUNT_RE.search(ln) or len(_GENERIC_NUM_RE.findall(ln)) >= 2):
+            numeric_part = ln[:85]
+    if not numeric_part:
+        for ln in lines[12:40]:
+            if _CURRENCY_AMOUNT_RE.search(ln) or len(_GENERIC_NUM_RE.findall(ln)) >= 2:
+                numeric_part = ln[:85]
+                break
+
+    snippet_pieces = list(header_parts)
+    if numeric_part and numeric_part not in snippet_pieces:
+        snippet_pieces.append(numeric_part)
+    snippet = " | ".join(snippet_pieces)
+    if len(snippet) > max_snippet_chars:
+        snippet = snippet[: max_snippet_chars - 3] + "..."
+
+    meta_parts = []
+    if toc_titles:
+        meta_parts.append(f'toc="{"; ".join(toc_titles)[:48]}"')
+    meta_parts.append(f"tbl={info['table_rows']}")
+    meta_parts.append(f"num={info['num_count']}")
+    if info["pct_count"]:
+        meta_parts.append(f"pct={info['pct_count']}")
+    meta_parts.append(f"ch={info['chars']}")
+
+    p_num = unit.page_number or 0
+    return f"P{p_num} [{' '.join(meta_parts)}]: {snippet}"
 
 
 def _clean_markdown_table(md: str) -> str:
@@ -427,6 +562,8 @@ async def extract_and_triage_pdf_pages(
     schema: Optional[dict[str, Any]] = None,
     filename: str = "document.pdf",
     timings: Optional[Dict[str, float]] = None,
+    qwen_client: Optional[Any] = None,
+    triage_mode: Optional[str] = None,
 ) -> Tuple[List[PageUnit], int, bool, int, List[str]]:
     """
     Parse a PDF into PageUnits.
@@ -544,9 +681,13 @@ async def extract_and_triage_pdf_pages(
 
     ocr_sec = time.perf_counter() - t_ocr_start
 
-    # Step 3: Score all pages (doc-type-aware + running-header damping) & adaptively select top-K if > 9 pages
+    # Step 3: Score all pages (rule + language-agnostic structural geometry) & select top-K if > 9 pages
     t_triage_start = time.perf_counter()
     active_schema = schema or load_extraction_schema(cfg)
+    active_triage_mode = (triage_mode or str(cfg.pdf.get("triage_mode", "hybrid_llm"))).strip().lower()
+    if active_triage_mode not in ("hybrid_llm", "rule"):
+        active_triage_mode = "rule"
+
     keywords_by_cat = _load_schema_keywords_by_category(active_schema)
     dominant_doc_types: Set[str] = set()
     repeated_keywords: Set[str] = set()
@@ -554,6 +695,9 @@ async def extract_and_triage_pdf_pages(
         dominant_doc_types, repeated_keywords = _analyze_document_triage_profile(
             pages, keywords_by_cat, doc_type_hint=doc_type_hint
         )
+
+    toc_by_page, toc_summary = _extract_pdf_toc_by_page(doc) if is_large_pdf else ({}, "")
+    struct_by_page: Dict[int, Dict[str, Any]] = {}
 
     for unit in pages:
         score, sigs = score_financial_page(
@@ -565,25 +709,85 @@ async def extract_and_triage_pdf_pages(
         )
         unit.signal_score = score
         unit.matched_signals = sigs
+        if is_large_pdf and unit.page_number is not None:
+            struct_by_page[unit.page_number] = compute_structural_features(unit.text)
 
+    used_llm_router = False
     if is_large_pdf:
-        # Select highest-signal pages with adaptive expansion for dense multi-page reports when SLA headroom allows
-        ranked = sorted(pages, key=lambda u: (-u.signal_score, u.page_number or 0))
-        qualified = [u for u in ranked if u.signal_score >= cfg.pdf.min_page_signal_score]
-        if not qualified:
-            # Fallback: never return 0 pages on unusual documents; take top 3 non-empty pages
-            qualified = [u for u in ranked if u.text.strip()][:3]
-            warnings.append("No pages exceeded signal threshold; fell back to top non-empty pages.")
-
         base_cap = int(cfg.pdf.max_selected_pages)
         dense_cap = max(base_cap, int(cfg.pdf.get("dense_max_selected_pages", base_cap)))
         dense_min_score = float(cfg.pdf.get("dense_page_signal_score", 18.0))
+        target_cap = dense_cap if budget.remaining_soft >= 30.0 else base_cap
 
-        selected = list(qualified[:base_cap])
-        if dense_cap > base_cap and budget.remaining_soft >= 30.0:
-            extras = [u for u in qualified[base_cap:dense_cap] if u.signal_score >= dense_min_score]
-            selected.extend(extras)
-        selected.sort(key=lambda u: u.page_number or 0)
+        selected: List[PageUnit] = []
+        if active_triage_mode == "hybrid_llm" and qwen_client is not None:
+            # Stage 0: language-agnostic structural + rule candidate pool (keeps non-English financial tables too!)
+            max_candidates = max(target_cap + 4, int(cfg.pdf.get("triage_llm_max_candidates", 40)))
+            non_empty = [u for u in pages if u.text and len(u.text.strip()) >= 15]
+            if len(non_empty) <= base_cap:
+                selected = sorted(non_empty, key=lambda u: u.page_number or 0)
+            elif budget.remaining_soft >= 14.0:
+                def _combined_cand_score(u: PageUnit) -> float:
+                    st = struct_by_page.get(u.page_number or 0, {})
+                    toc_bonus = 2.0 if toc_by_page.get(u.page_number or 0) else 0.0
+                    return max(u.signal_score, float(st.get("struct_score", 0.0)) + toc_bonus)
+
+                candidates = sorted(non_empty, key=lambda u: (-_combined_cand_score(u), u.page_number or 0))[:max_candidates]
+                # Preserve natural page order so LLM router sees multi-page table continuations
+                candidates.sort(key=lambda u: u.page_number or 0)
+                fingerprints = [
+                    build_page_fingerprint(
+                        u,
+                        toc_titles=toc_by_page.get(u.page_number or 0),
+                        struct_info=struct_by_page.get(u.page_number or 0),
+                    )
+                    for u in candidates
+                ]
+                valid_page_nums = {u.page_number for u in candidates if u.page_number is not None}
+                try:
+                    routed_nums = await qwen_client.select_triage_pages(
+                        page_fingerprints=fingerprints,
+                        valid_pages=valid_page_nums,
+                        max_pages=target_cap,
+                        filename=filename,
+                        total_pages=total_pages,
+                        budget=budget,
+                        doc_type_hint=doc_type_hint,
+                        toc_summary=toc_summary,
+                        max_tokens=int(cfg.pdf.get("triage_llm_max_tokens", 160)),
+                        timeout_sec=float(cfg.pdf.get("triage_llm_timeout_sec", 12.0)),
+                    )
+                    if routed_nums:
+                        by_num = {u.page_number: u for u in pages if u.page_number is not None}
+                        selected = [by_num[n] for n in routed_nums if n in by_num]
+                        used_llm_router = bool(selected)
+                        for u in selected:
+                            if "llm_router" not in u.matched_signals:
+                                u.matched_signals.append("llm_router")
+                except Exception as exc:
+                    warnings.append(f"Hybrid LLM triage router fell back to rule ranking ({exc}).")
+                    logger.warning("Hybrid LLM triage router failed for %s: %s", filename, exc)
+
+        if not selected:
+            # Deterministic fallback (also primary path when triage_mode == 'rule')
+            def _fallback_score(u: PageUnit) -> float:
+                if active_triage_mode == "hybrid_llm":
+                    st = struct_by_page.get(u.page_number or 0, {})
+                    return max(u.signal_score, float(st.get("struct_score", 0.0)))
+                return u.signal_score
+
+            ranked = sorted(pages, key=lambda u: (-_fallback_score(u), u.page_number or 0))
+            qualified = [u for u in ranked if _fallback_score(u) >= cfg.pdf.min_page_signal_score]
+            if not qualified:
+                # Fallback: never return 0 pages on unusual documents; take top 3 non-empty pages
+                qualified = [u for u in ranked if u.text.strip()][:3]
+                warnings.append("No pages exceeded signal threshold; fell back to top non-empty pages.")
+
+            selected = list(qualified[:base_cap])
+            if dense_cap > base_cap and budget.remaining_soft >= 30.0:
+                extras = [u for u in qualified[base_cap:dense_cap] if _fallback_score(u) >= dense_min_score]
+                selected.extend(extras)
+            selected.sort(key=lambda u: u.page_number or 0)
     else:
         # Small PDF (<= 9 pages): keep all non-empty pages
         selected = [u for u in pages if u.text.strip() or u.image_jpeg_bytes is not None]
@@ -591,6 +795,9 @@ async def extract_and_triage_pdf_pages(
             selected = pages[: cfg.pdf.max_selected_pages]
 
     triage_sec = time.perf_counter() - t_triage_start
+    if timings is not None:
+        timings["triage_mode"] = active_triage_mode
+        timings["triage_llm_used"] = used_llm_router
 
     # Step 4: Table-aware Markdown extraction on selected digital pages (simple 2-path: digital Markdown vs scanned OCR)
     t_table_start = time.perf_counter()

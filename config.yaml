@@ -73,6 +73,10 @@ paddle_ocr:
     whole_pdf_ocr: true             # Upload multi-page scanned PDF once to centralized-ocr/v1/ocr/file
 
 pdf:
+  triage_mode: "hybrid_llm"      # "hybrid_llm" (language-agnostic geometry + 1-shot LLM page router) | "rule" (deterministic keywords only)
+  triage_llm_max_candidates: 40  # Max candidate pages fingerprinted for the 1-shot LLM page router
+  triage_llm_max_tokens: 160     # Tiny output budget for {"p":[1,2,...]} page-index response
+  triage_llm_timeout_sec: 12.0   # Per-call cap before seamless fallback to deterministic structural+rule ranking
   large_pdf_page_threshold: 9    # PDFs with > 9 pages trigger PaddleOCR triage & page selection
   max_selected_pages: 8          # Base cap of high-signal pages sent to Qwen3.8 for large PDFs (fits <50s SLA)
   dense_max_selected_pages: 12   # Adaptive ceiling when SLA headroom >= 30s and extra pages are high-density tables

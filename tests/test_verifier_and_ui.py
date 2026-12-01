@@ -21,6 +21,8 @@ from solutions.page_triage import (
     _compact_sorted_text,
     _load_schema_keywords,
     _load_schema_keywords_by_category,
+    build_page_fingerprint,
+    compute_structural_features,
     extract_and_triage_pdf_pages,
     score_financial_page,
 )
@@ -31,6 +33,7 @@ from solutions.qwen_client import (
     build_system_prompt,
     build_user_prompt,
     chunk_units_for_llm,
+    parse_triage_page_numbers,
 )
 from solutions.verifier import verify_extraction
 from utils import (
@@ -986,6 +989,133 @@ class TestVerifierAndUI(unittest.TestCase):
 
         r_bad = client.get("/schema?schema_version=nonexistent")
         self.assertEqual(r_bad.status_code, 400)
+
+    def test_dual_triage_mode_hybrid_llm_and_rule_fallback(self) -> None:
+        import pymupdf
+
+        # 1. Language-agnostic structural geometry scores a pure Chinese financial table strongly
+        #    while capping a long prose wall with zero numbers
+        zh_table = (
+            "投資組合明細表\n"
+            "股票代號 | 股數 | 市價 | 總市值\n"
+            "2330.TW | 1,000 | 980.00 | 980,000.00\n"
+            "0700.HK | 500 | 420.50 | 210,250.00\n"
+            "現金餘額：150,000.00\n"
+            "預估年化殖利率：4.25%\n"
+        )
+        zh_feat = compute_structural_features(zh_table)
+        self.assertGreater(zh_feat["struct_score"], 10.0)
+        self.assertGreaterEqual(zh_feat["table_rows"], 2)
+        self.assertGreaterEqual(zh_feat["kv_lines"], 1)
+
+        prose_wall = "本契約條款說明名詞定義與一般性聲明，不包含任何具體保額或客戶數字資訊。" * 90
+        wall_feat = compute_structural_features(prose_wall)
+        self.assertLessEqual(wall_feat["struct_score"], 1.0)
+
+        fp = build_page_fingerprint(
+            PageUnit(unit_id="page_3", page_number=3, section_or_sheet="Page 3", text=zh_table),
+            toc_titles=["資產明細"],
+            struct_info=zh_feat,
+        )
+        self.assertIn("P3 [", fp)
+        self.assertIn("資產明細", fp)
+        self.assertIn("2330.TW", fp)
+
+        # 2. Triage page-number parser handles JSON object, fenced JSON, and filters invalid pages
+        self.assertEqual(
+            parse_triage_page_numbers('```json\n{"p":[12, 2, 99, 2, 5]}\n```', valid_pages={1, 2, 5, 12}, max_pages=3),
+            [2, 5, 12],
+        )
+
+        # 3. Build a 14-page synthetic PDF (mix of boilerplate + English/Chinese financial pages)
+        doc = pymupdf.open()
+        for i in range(1, 15):
+            page = doc.new_page()
+            if i in (2, 11):
+                body = f"Page {i} Portfolio Holdings\nNVDA 100 $14,000.00\nMSFT 50 $21,000.00\nMarket Value $35,000.00"
+            elif i == 12:
+                # Continuation table without English headers (only numbers & tickers)
+                body = "0700.HK | 500 | 420.50 | 210,250.00\n9988.HK | 300 | 88.00 | 26,400.00\n2330.TW | 1,000 | 980.00 | 980,000.00"
+            else:
+                body = f"General Terms and Conditions section {i}. " * 40
+            page.insert_text((50, 72), body, fontsize=10)
+        pdf_bytes = doc.tobytes()
+        doc.close()
+
+        cfg = load_config()
+        ocr = PaddleOCRClient(cfg.paddle_ocr)
+
+        # 3a. hybrid_llm mode calls qwen_client.select_triage_pages once and honors returned pages
+        mock_qwen = MagicMock()
+        mock_qwen.select_triage_pages = AsyncMock(return_value=[2, 11, 12])
+        timings_hybrid: dict = {}
+        units_h, total_h, is_large_h, _, warns_h = asyncio.run(
+            extract_and_triage_pdf_pages(
+                pdf_bytes=pdf_bytes,
+                cfg=cfg,
+                ocr_client=ocr,
+                budget=DeadlineBudget(50.0, 4.0),
+                filename="mixed_14p.pdf",
+                timings=timings_hybrid,
+                qwen_client=mock_qwen,
+                triage_mode="hybrid_llm",
+            )
+        )
+        self.assertTrue(is_large_h)
+        self.assertEqual(total_h, 14)
+        self.assertEqual(mock_qwen.select_triage_pages.await_count, 1)
+        self.assertEqual([u.page_number for u in units_h], [2, 11, 12])
+        self.assertEqual(timings_hybrid["triage_mode"], "hybrid_llm")
+        self.assertTrue(timings_hybrid["triage_llm_used"])
+        self.assertEqual(warns_h, [])
+
+        # 3b. rule mode NEVER calls qwen_client.select_triage_pages
+        mock_qwen_rule = MagicMock()
+        mock_qwen_rule.select_triage_pages = AsyncMock(return_value=[1])
+        timings_rule: dict = {}
+        units_r, _, _, _, _ = asyncio.run(
+            extract_and_triage_pdf_pages(
+                pdf_bytes=pdf_bytes,
+                cfg=cfg,
+                ocr_client=ocr,
+                budget=DeadlineBudget(50.0, 4.0),
+                filename="mixed_14p.pdf",
+                timings=timings_rule,
+                qwen_client=mock_qwen_rule,
+                triage_mode="rule",
+            )
+        )
+        self.assertEqual(mock_qwen_rule.select_triage_pages.await_count, 0)
+        self.assertEqual(timings_rule["triage_mode"], "rule")
+        self.assertFalse(timings_rule["triage_llm_used"])
+        self.assertIn(2, [u.page_number for u in units_r])
+        self.assertIn(11, [u.page_number for u in units_r])
+
+        # 3c. hybrid_llm gracefully falls back to deterministic ranking if LLM router errors
+        mock_qwen_err = MagicMock()
+        mock_qwen_err.select_triage_pages = AsyncMock(side_effect=RuntimeError("router timeout"))
+        timings_fb: dict = {}
+        units_fb, _, _, _, warns_fb = asyncio.run(
+            extract_and_triage_pdf_pages(
+                pdf_bytes=pdf_bytes,
+                cfg=cfg,
+                ocr_client=ocr,
+                budget=DeadlineBudget(50.0, 4.0),
+                filename="mixed_14p.pdf",
+                timings=timings_fb,
+                qwen_client=mock_qwen_err,
+                triage_mode="hybrid_llm",
+            )
+        )
+        self.assertFalse(timings_fb["triage_llm_used"])
+        self.assertTrue(any("fell back" in w for w in warns_fb))
+        self.assertIn(12, [u.page_number for u in units_fb])
+
+        # 4. Env var override + batch_run CLI flag
+        with patch.dict(os.environ, {"FIN_PLAN_TRIAGE_MODE": "rule"}):
+            self.assertEqual(load_config().pdf.triage_mode, "rule")
+        self.assertEqual(batch_run.parse_args(["--triage-mode", "hybrid_llm"]).triage_mode, "hybrid_llm")
+        self.assertEqual(batch_run.parse_args(["--triage-mode", "rule"]).triage_mode, "rule")
 
 
 if __name__ == "__main__":

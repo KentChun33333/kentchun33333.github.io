@@ -81,16 +81,16 @@
     }
 
     main {
-      max-width: 1280px;
+      max-width: 1520px;
       margin: 0 auto;
       padding: 16px 24px 36px;
     }
 
-    /* Two-column layout: Left compact layer stepper + Right 2D diagram stage */
+    /* Three-column layout: Left layer stepper + Center 2D diagram + Right explanation */
     .workspace {
       display: grid;
-      grid-template-columns: 256px 1fr;
-      gap: 16px;
+      grid-template-columns: 228px 1fr 296px;
+      gap: 14px;
       align-items: start;
     }
 
@@ -208,7 +208,7 @@
     }
     .step-body b {
       display: block;
-      font-size: 13px;
+      font-size: 12.5px;
       font-weight: 500;
       color: var(--ink);
       line-height: 1.25;
@@ -259,20 +259,20 @@
       background: var(--surface);
       border: 1px solid var(--border);
       border-radius: 14px;
-      padding: 14px 16px 12px;
+      padding: 12px 12px 10px;
     }
     .diagram {
       display: block;
       width: 100%;
       height: auto;
-      max-height: 72vh;
+      max-height: 82vh;
       margin: 0 auto;
     }
 
     svg text { font-family: system-ui, -apple-system, sans-serif; fill: #1c1917; }
-    svg .label { font-size: 15px; font-weight: 700; }
-    svg .sublabel { font-size: 12px; fill: #57534e; }
-    svg .lane-title { font-size: 11.5px; font-weight: 700; fill: #78716c; letter-spacing: .06em; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+    svg .label { font-size: 15.5px; font-weight: 700; }
+    svg .sublabel { font-size: 12.5px; fill: #57534e; }
+    svg .lane-title { font-size: 12px; font-weight: 700; fill: #78716c; letter-spacing: .06em; font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
     svg .lane { fill: #faf6ef; stroke: #ddd5c7; stroke-width: 1.2; }
     svg .box { fill: #ffffff; stroke: #b8ada0; stroke-width: 1.5; transition: fill .25s, stroke .25s; }
     svg .wire { fill: none; stroke: #bfb5a7; stroke-width: 2; marker-end: url(#arrow); transition: stroke .25s, stroke-width .25s; }
@@ -293,34 +293,46 @@
     svg .chip.drop rect { fill: #f5efe6; stroke: #d4cab8; stroke-dasharray: 3 2; }
     svg .chip.drop text { fill: #8c8173; }
 
-    .caption {
-      display: grid;
-      grid-template-columns: 92px 1fr;
-      gap: 12px;
-      align-items: center;
-      border-top: 1px solid var(--border-soft);
-      padding: 14px 8px 4px;
-      margin-top: 10px;
-      min-height: 76px;
+    /* Right Panel: Layer Explanation */
+    .explain-panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 16px;
+      position: sticky;
+      top: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
     }
-    .caption small {
+    .explain-badge {
+      display: inline-flex;
+      align-items: center;
+      align-self: flex-start;
       font-size: 11px;
       color: var(--accent);
-      font-weight: 800;
+      background: var(--accent-soft);
+      border: 1px solid var(--accent-border);
+      padding: 3px 8px;
+      border-radius: 6px;
+      font-weight: 700;
       letter-spacing: .1em;
       text-transform: uppercase;
       font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
     }
-    .caption strong {
-      font-size: clamp(16px, 1.7vw, 20px);
-      display: block;
+    .explain-panel strong {
+      font-size: 15.5px;
+      font-weight: 650;
+      line-height: 1.35;
       color: var(--ink);
+      display: block;
     }
-    .caption p {
-      margin: 4px 0 0;
-      font-size: 13.5px;
+    .explain-panel p {
+      margin: 0;
+      font-size: 13px;
+      font-weight: 400;
       color: var(--muted);
-      line-height: 1.45;
+      line-height: 1.6;
     }
 
     .takeaway {
@@ -414,14 +426,17 @@
       border-radius: 4px;
     }
 
-    @media (max-width: 920px) {
+    @media (max-width: 1120px) {
+      .workspace { grid-template-columns: 228px 1fr; }
+      .explain-panel { grid-column: 1 / -1; position: static; }
+    }
+    @media (max-width: 820px) {
       .workspace { grid-template-columns: 1fr; }
       .sidebar { position: static; }
       .diagram { max-height: none; }
     }
     @media (max-width: 600px) {
       main { padding: 14px 10px 28px; }
-      .caption { grid-template-columns: 1fr; gap: 4px; }
       .takeaway { text-align: left; }
     }
     @media (prefers-reduced-motion: reduce) {
@@ -500,12 +515,12 @@
 
           <!-- LANE 01: INTAKE & CONTROL -->
           <rect class="lane" x="14" y="74" width="932" height="94" rx="12" />
-          <text class="lane-title" x="32" y="96">01 / INTAKE &amp; SLA CONTROL</text>
+          <text class="lane-title" x="32" y="96">01 / INTAKE &amp; SLA</text>
 
           <g id="router" class="part" onclick="go(0)">
-            <rect class="box" x="180" y="100" width="600" height="54" rx="10" />
-            <text class="label" x="480" y="124" text-anchor="middle">Format Router + 50s DeadlineBudget (4s soft margin)</text>
-            <text class="sublabel" x="480" y="143" text-anchor="middle">config.yaml &middot; Dual YAML Schema: v1_standard (8 types, 65 keys) | v2_ylp_target (10 types, 67 keys)</text>
+            <rect class="box" x="180" y="102" width="600" height="52" rx="10" />
+            <text class="label" x="480" y="125" text-anchor="middle">Format Router + 50s SLA</text>
+            <text class="sublabel" x="480" y="144" text-anchor="middle">config.yaml &middot; v1_standard (65 keys) | v2_ylp_target (67 keys)</text>
           </g>
 
           <!-- BRANCHING WIRES FROM ROUTER TO 4 SOLUTIONS -->
@@ -514,55 +529,47 @@
           <path id="w_lpdf" class="wire part" d="M535 154 V178 H596 V214" />
           <path id="w_img" class="wire part" d="M650 154 V178 H828 V214" />
 
-          <!-- LANE 02: MODALITY SOLUTIONS -->
+          <!-- LANE 02: MODALITY PARSERS -->
           <rect class="lane" x="14" y="186" width="932" height="194" rx="12" />
-          <text class="lane-title" x="32" y="208">02 / MODALITY SOLUTIONS (SPECIALIZED PARSERS)</text>
+          <text class="lane-title" x="32" y="208">02 / MODALITY PARSERS</text>
 
           <!-- Solution A: Excel -->
           <g id="s_excel" class="part" onclick="go(1)">
             <rect class="box" x="32" y="218" width="200" height="146" rx="10" />
-            <text class="label" x="132" y="242" text-anchor="middle">Excel Parser</text>
-            <text class="sublabel" x="132" y="260" text-anchor="middle">.xlsx / .xlsm · cell-only</text>
-            <text class="sublabel" x="132" y="278" text-anchor="middle">2D connected table split</text>
-            <g id="c_xl1" class="chip"><rect x="46" y="294" width="84" height="24" rx="5" /><text x="88" y="310" text-anchor="middle">2D Split</text></g>
-            <g id="c_xl2" class="chip"><rect x="138" y="294" width="78" height="24" rx="5" /><text x="177" y="310" text-anchor="middle">0 OCR</text></g>
-            <text class="sublabel" x="132" y="346" text-anchor="middle">Stacked/side-by-side · Qwen</text>
+            <text class="label" x="132" y="256" text-anchor="middle">Excel Parser</text>
+            <text class="sublabel" x="132" y="280" text-anchor="middle">.xlsx / .xlsm &middot; cell-only</text>
+            <g id="c_xl1" class="chip"><rect x="46" y="306" width="84" height="26" rx="6" /><text x="88" y="323" text-anchor="middle">2D Split</text></g>
+            <g id="c_xl2" class="chip"><rect x="138" y="306" width="78" height="26" rx="6" /><text x="177" y="323" text-anchor="middle">0 OCR</text></g>
           </g>
 
-          <!-- Solution B: Small PDF (Table-Aware Markdown + Scan OCR) -->
+          <!-- Solution B: Small PDF -->
           <g id="s_spdf" class="part" onclick="go(1)">
             <rect class="box" x="264" y="218" width="200" height="146" rx="10" />
-            <text class="label" x="364" y="242" text-anchor="middle">Small PDF (&le;9p)</text>
-            <text class="sublabel" x="364" y="260" text-anchor="middle">PyMuPDF find_tables() &rarr; MD</text>
-            <text class="sublabel" x="364" y="278" text-anchor="middle">OCR only if scanned (&lt;60 ch)</text>
-            <g id="c_sp1" class="chip"><rect x="278" y="294" width="56" height="24" rx="5" /><text x="306" y="310" text-anchor="middle">MD Tbl</text></g>
-            <g id="c_sp2" class="chip"><rect x="340" y="294" width="52" height="24" rx="5" /><text x="366" y="310" text-anchor="middle">Sorted</text></g>
-            <g id="c_sp3" class="chip"><rect x="398" y="294" width="52" height="24" rx="5" /><text x="424" y="310" text-anchor="middle">OCR</text></g>
-            <text class="sublabel" x="364" y="346" text-anchor="middle">Column-locked · 0 VLM bloat</text>
+            <text class="label" x="364" y="256" text-anchor="middle">Small PDF (&le;9p)</text>
+            <text class="sublabel" x="364" y="280" text-anchor="middle">Markdown + scan OCR</text>
+            <g id="c_sp1" class="chip"><rect x="278" y="306" width="56" height="26" rx="6" /><text x="306" y="323" text-anchor="middle">MD Tbl</text></g>
+            <g id="c_sp2" class="chip"><rect x="340" y="306" width="52" height="26" rx="6" /><text x="366" y="323" text-anchor="middle">Sorted</text></g>
+            <g id="c_sp3" class="chip"><rect x="398" y="306" width="52" height="26" rx="6" /><text x="424" y="323" text-anchor="middle">OCR</text></g>
           </g>
 
-          <!-- Solution C: Large PDF (>9p Triage) -->
+          <!-- Solution C: Large PDF -->
           <g id="s_lpdf" class="part" onclick="go(1)">
             <rect class="box" x="496" y="218" width="200" height="146" rx="10" />
-            <text class="label" x="596" y="242" text-anchor="middle">Large PDF (&gt;9p)</text>
-            <text class="sublabel" x="596" y="260" text-anchor="middle">Text probe + scan OCR (:8866)</text>
-            <text class="sublabel" x="596" y="278" text-anchor="middle">Doc-aware score &rarr; 8&ndash;12p</text>
-            <g id="c_lp1" class="chip"><rect x="510" y="294" width="34" height="24" rx="5" /><text x="527" y="310" text-anchor="middle">P1</text></g>
-            <g id="c_lp2" class="chip"><rect x="549" y="294" width="34" height="24" rx="5" /><text x="566" y="310" text-anchor="middle">P2</text></g>
-            <g id="c_lp_drop" class="chip"><rect x="588" y="294" width="44" height="24" rx="5" /><text x="610" y="310" text-anchor="middle">T&amp;C</text></g>
-            <g id="c_lp3" class="chip"><rect x="637" y="294" width="44" height="24" rx="5" /><text x="659" y="310" text-anchor="middle">MD</text></g>
-            <text class="sublabel" x="596" y="346" text-anchor="middle">Drop legal · MD on digital top-K</text>
+            <text class="label" x="596" y="256" text-anchor="middle">Large PDF (&gt;9p)</text>
+            <text class="sublabel" x="596" y="280" text-anchor="middle">Triage &rarr; 8&ndash;12p</text>
+            <g id="c_lp1" class="chip"><rect x="510" y="306" width="34" height="26" rx="6" /><text x="527" y="323" text-anchor="middle">P1</text></g>
+            <g id="c_lp2" class="chip"><rect x="549" y="306" width="34" height="26" rx="6" /><text x="566" y="323" text-anchor="middle">P2</text></g>
+            <g id="c_lp_drop" class="chip"><rect x="588" y="306" width="44" height="26" rx="6" /><text x="610" y="323" text-anchor="middle">T&amp;C</text></g>
+            <g id="c_lp3" class="chip"><rect x="637" y="306" width="44" height="26" rx="6" /><text x="659" y="323" text-anchor="middle">MD</text></g>
           </g>
 
           <!-- Solution D: Images & WebM -->
           <g id="s_img" class="part" onclick="go(1)">
             <rect class="box" x="728" y="218" width="200" height="146" rx="10" />
-            <text class="label" x="828" y="242" text-anchor="middle">Images &amp; WebM</text>
-            <text class="sublabel" x="828" y="260" text-anchor="middle">HEIC · WEBM · JPG · PNG · WEBP</text>
-            <text class="sublabel" x="828" y="278" text-anchor="middle">Clamp longest edge &le;1024px</text>
-            <g id="c_im1" class="chip"><rect x="744" y="294" width="80" height="24" rx="5" /><text x="784" y="310" text-anchor="middle">1024px</text></g>
-            <g id="c_im2" class="chip"><rect x="832" y="294" width="80" height="24" rx="5" /><text x="872" y="310" text-anchor="middle">OCR+VL</text></g>
-            <text class="sublabel" x="828" y="346" text-anchor="middle">Row-aligned OCR + Qwen VL</text>
+            <text class="label" x="828" y="256" text-anchor="middle">Images &amp; WebM</text>
+            <text class="sublabel" x="828" y="280" text-anchor="middle">HEIC &middot; WEBM &middot; JPG &middot; PNG</text>
+            <g id="c_im1" class="chip"><rect x="744" y="306" width="80" height="26" rx="6" /><text x="784" y="323" text-anchor="middle">1024px</text></g>
+            <g id="c_im2" class="chip"><rect x="832" y="306" width="80" height="26" rx="6" /><text x="872" y="323" text-anchor="middle">OCR+VL</text></g>
           </g>
 
           <!-- CONVERGING WIRES INTO INFERENCE LANE -->
@@ -571,43 +578,39 @@
           <path id="w_m_lpdf" class="wire part" d="M596 364 V392 H480 V418" />
           <path id="w_m_img" class="wire part" d="M828 364 V392 H480 V418" />
 
-          <!-- LANE 03: LOCAL / COORDINATOR INFERENCE -->
+          <!-- LANE 03: QWEN3.8 INFERENCE -->
           <rect class="lane" x="14" y="400" width="932" height="154" rx="12" />
-          <text class="lane-title" x="32" y="422">03 / QWEN3.8 INFERENCE (LOCAL OR COORDINATOR &middot; BOUNDED CONTEXT, GLOSSARY &amp; CONCURRENCY)</text>
+          <text class="lane-title" x="32" y="422">03 / QWEN3.8 INFERENCE</text>
 
           <g id="qwen" class="part" onclick="go(2)">
             <rect class="box" x="62" y="432" width="836" height="110" rx="10" />
-            <text class="label" x="84" y="460">Qwen3.8 Engine</text>
-            <text class="sublabel" x="84" y="479">Local :8081 | Coordinator</text>
-            <text class="sublabel" x="84" y="498">enable_thinking: false</text>
-            <text class="sublabel" x="84" y="517">Sync: 1 call · Batch: 1..4</text>
+            <text class="label" x="84" y="468">Qwen3.8 Engine</text>
+            <text class="sublabel" x="84" y="491">Local | Coordinator</text>
+            <text class="sublabel" x="84" y="512">Sync 1 &middot; Batch 1..4</text>
 
-            <text class="sublabel" x="284" y="456" font-weight="700">DENSITY-AWARE CHUNKING (SPARSE: 1 CALL &le;12p · DENSE: &le;4p &amp; &le;300 NUMS)</text>
-            <g id="ck1" class="chip"><rect x="284" y="466" width="122" height="32" rx="6" /><text x="345" y="487" text-anchor="middle">Smart Chunk</text></g>
-            <g id="ck2" class="chip"><rect x="416" y="466" width="144" height="32" rx="6" /><text x="488" y="487" text-anchor="middle">YAML Schema</text></g>
-            <g id="ck3" class="chip"><rect x="570" y="466" width="152" height="32" rx="6" /><text x="646" y="487" text-anchor="middle">Match Glossary</text></g>
-            <g id="ck4" class="chip"><rect x="732" y="466" width="148" height="32" rx="6" /><text x="806" y="487" text-anchor="middle">{"r":[[...]]}</text></g>
-            <text class="sublabel" x="284" y="520">On-demand glossary injects only terms seen in chunk (0 bloat) &middot; compact JSON cuts tokens ~75%</text>
+            <g id="ck1" class="chip"><rect x="284" y="458" width="122" height="34" rx="6" /><text x="345" y="480" text-anchor="middle">Smart Chunk</text></g>
+            <g id="ck2" class="chip"><rect x="416" y="458" width="144" height="34" rx="6" /><text x="488" y="480" text-anchor="middle">YAML Schema</text></g>
+            <g id="ck3" class="chip"><rect x="570" y="458" width="152" height="34" rx="6" /><text x="646" y="480" text-anchor="middle">Match Glossary</text></g>
+            <g id="ck4" class="chip"><rect x="732" y="458" width="148" height="34" rx="6" /><text x="806" y="480" text-anchor="middle">{"r":[[...]]}</text></g>
+            <text class="sublabel" x="284" y="518">Sparse &le;12p (1 call) &middot; Dense &le;4p / 300 nums &middot; enable_thinking: false</text>
           </g>
 
           <!-- OUTPUT WIRE & NODE -->
           <path id="w_out" class="wire part" d="M480 542 V570" />
           <g id="output" class="part" onclick="go(3)">
             <rect class="box" x="108" y="574" width="744" height="72" rx="10" />
-            <text class="label" x="480" y="597" text-anchor="middle">Deterministic Verifier + 15-Col CSV + Foldable Review UI &amp; Output Report</text>
-            <text class="sublabel" x="480" y="616" text-anchor="middle">Numeric parsing &amp; dedup &rarr; Verbatim grounding (0.35&ndash;0.98) + 5 financial math checks (&lt;2ms, 0 LLM)</text>
-            <text class="sublabel" x="480" y="633" text-anchor="middle">Persists runs/ + run_meta.csv &rarr; Foldable /ui Document &amp; KV Review, outputs/feedback/ &amp; Latency Scatter</text>
+            <text class="label" x="480" y="604" text-anchor="middle">Deterministic Verifier + CSV + /ui Review &amp; Report</text>
+            <text class="sublabel" x="480" y="627" text-anchor="middle">Grounding &amp; 5 math checks (&lt;2ms) &middot; runs/ &amp; run_meta.csv</text>
           </g>
         </svg>
-
-        <div class="caption" aria-live="polite">
-          <small id="stageLabel">STEP 01</small>
-          <div>
-            <strong id="headline">Receive minimal client input.</strong>
-            <p id="message">Accepts only name and file (document_type is optional) and starts the 50-second SLA budget.</p>
-          </div>
-        </div>
       </section>
+
+      <!-- RIGHT PANEL: Active Layer Explanation -->
+      <aside class="explain-panel" aria-live="polite" aria-label="Layer explanation">
+        <small class="explain-badge" id="stageLabel">LAYER 01</small>
+        <strong id="headline">Layer 01 — Intake, Format Router &amp; 50s SLA Control.</strong>
+        <p id="message">Only name and file are required (document_type and schema_version are optional) across POST /extract, the /ui uploader, and batch_run.py.</p>
+      </aside>
     </div>
 
     <p class="takeaway">
@@ -674,8 +677,8 @@
             </tr>
             <tr>
               <td><strong>Large PDF Triage</strong></td>
-              <td><code>&gt; 9</code> pages &rarr; <code>8</code> base / <code>12</code> adaptive max</td>
-              <td>Pages with <code>&lt;60</code> embedded chars trigger OCR (guarded at 48% soft budget). Expands from 8 up to <code>dense_max_selected_pages: 12</code> only if SLA headroom &ge;30s and page score &ge;<code>18.0</code>.</td>
+              <td><code>&gt; 9</code> pages &rarr; <code>8&ndash;12p</code> &middot; <code>hybrid_llm | rule</code></td>
+              <td>Pages with <code>&lt;60</code> embedded chars trigger OCR (48% soft-budget guard). Default <code>hybrid_llm</code> combines language-agnostic structural geometry + PDF TOC + 1-shot LLM router (<code>max_tokens: 160</code>, <code>12s</code> cap, up to 40 candidates) with seamless <code>rule</code> fallback; expands <code>8 &rarr; 12p</code> when SLA headroom &ge;30s.</td>
             </tr>
             <tr>
               <td><strong>LLM Chunk &amp; Output Caps</strong></td>
@@ -704,7 +707,7 @@
       },
       {
         title: 'Layer 02 — Four Specialized Modality Parsers (Excel, Small PDF, Large PDF Triage, Images/WebM).',
-        message: 'Routes each file to its optimal parser: Excel runs cell-only 2D table splitting (0 OCR, <=2000x40); Small PDF (<=9p) extracts column-locked Markdown tables + scan OCR (<60 chars); Large PDF (>9p) runs doc-aware triage + adaptive 8–12p selection (local :8866 or single-call Coordinator whole-PDF OCR); Images/WebM clamp to <=1024px JPEG and fuse row-aligned PaddleOCR with Qwen3.8 Vision.',
+        message: 'Routes each file to its optimal parser: Excel runs cell-only 2D table splitting (0 OCR, <=2000x40); Small PDF (<=9p) extracts column-locked Markdown tables + scan OCR (<60 chars); Large PDF (>9p) supports dual triage_mode — hybrid_llm (language-agnostic structural geometry + PDF TOC + 1-shot 160-token LLM router with seamless fallback) or rule (deterministic keywords) — selecting 8–12p; Images/WebM clamp to <=1024px JPEG and fuse row-aligned PaddleOCR with Qwen3.8 Vision.',
         focus: ['w_xl', 'w_spdf', 'w_lpdf', 'w_img', 's_excel', 's_spdf', 's_lpdf', 's_img'],
         past: ['router'],
         chips: {

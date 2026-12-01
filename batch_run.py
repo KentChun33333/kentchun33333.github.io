@@ -113,6 +113,13 @@ def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
         help="Extraction schema version key from config.yaml (e.g. 'v1_standard' or 'v2_ylp_target').",
     )
     parser.add_argument(
+        "--triage-mode",
+        type=str,
+        choices=["hybrid_llm", "rule"],
+        default=None,
+        help="Large-PDF page triage mode: 'hybrid_llm' (structural geometry + 1-shot LLM router) or 'rule' (deterministic keywords).",
+    )
+    parser.add_argument(
         "--pattern",
         type=str,
         default="*",
@@ -263,6 +270,7 @@ async def run_batch(
     config_path: Path,
     skip_existing: bool = True,
     schema_version: Optional[str] = None,
+    triage_mode: Optional[str] = None,
 ) -> dict:
     cfg = load_config(config_path)
     if not (1 <= workers <= cfg.batch.max_workers):
@@ -272,6 +280,9 @@ async def run_batch(
     # use the generous batch per-file timeout instead of the 50s sync API SLA.
     cfg.server.sla_timeout_sec = cfg.batch.per_file_timeout_sec
     cfg.llm.request_timeout_sec = cfg.batch.per_file_timeout_sec
+    if triage_mode:
+        cfg.pdf.triage_mode = triage_mode.strip().lower()
+    eff_triage_mode = str(cfg.pdf.get("triage_mode", "hybrid_llm")).strip().lower()
 
     output_dir.mkdir(parents=True, exist_ok=True)
     runs_dir = resolve_runs_dir(cfg)
@@ -448,6 +459,7 @@ async def run_batch(
                     document_type=document_type,
                     llm_semaphore=global_qwen_sem,
                     schema_version=eff_schema_version,
+                    triage_mode=eff_triage_mode,
                 )
                 out_csv.write_text(csv_text, encoding="utf-8")
                 save_file_result(
@@ -575,6 +587,7 @@ async def run_batch(
         "ui_url": ui_url,
         "client_name": client_name,
         "schema_version": eff_schema_version,
+        "triage_mode": eff_triage_mode,
         "workers": workers,
         "skip_existing": skip_existing,
         "skipped_existing": skipped_count,
@@ -631,6 +644,7 @@ def main() -> None:
             config_path=args.config,
             skip_existing=args.skip_existing,
             schema_version=args.schema_version,
+            triage_mode=args.triage_mode,
         )
     )
 

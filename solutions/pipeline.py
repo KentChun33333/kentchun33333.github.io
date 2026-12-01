@@ -9,7 +9,7 @@ import asyncio
 import logging
 import time
 from pathlib import Path
-from typing import List, Optional, Tuple
+from typing import Any, List, Optional, Tuple
 
 from solutions.excel_parser import parse_excel_to_units
 from solutions.ocr_client import PaddleOCRClient
@@ -72,6 +72,7 @@ async def process_document_with_units(
     content_type: Optional[str] = None,
     llm_semaphore: Optional[asyncio.Semaphore] = None,
     schema_version: Optional[str] = None,
+    triage_mode: Optional[str] = None,
 ) -> Tuple[ExtractionResult, str, List[PageUnit]]:
     """
     End-to-end financial key-value extraction for one document, also returning
@@ -103,7 +104,7 @@ async def process_document_with_units(
     }
 
     if file_kind == "pdf":
-        pdf_timings: dict[str, float] = {}
+        pdf_timings: dict[str, Any] = {}
         units, total_units, used_large_triage, ocr_pages_count, pdf_warnings = (
             await extract_and_triage_pdf_pages(
                 pdf_bytes=file_bytes,
@@ -114,11 +115,13 @@ async def process_document_with_units(
                 schema=schema,
                 filename=filename,
                 timings=pdf_timings,
+                qwen_client=qwen_client,
+                triage_mode=triage_mode,
             )
         )
-        step_latencies["parse_sec"] = pdf_timings.get("parse_sec", 0.0)
-        step_latencies["ocr_sec"] = pdf_timings.get("ocr_sec", 0.0)
-        step_latencies["triage_sec"] = pdf_timings.get("triage_sec", 0.0)
+        step_latencies["parse_sec"] = float(pdf_timings.get("parse_sec", 0.0))
+        step_latencies["ocr_sec"] = float(pdf_timings.get("ocr_sec", 0.0))
+        step_latencies["triage_sec"] = float(pdf_timings.get("triage_sec", 0.0))
         warnings.extend(pdf_warnings)
         use_vision = cfg.llm.prefer_vision_for_pdf
         solution_mode = "large_pdf_triage" if used_large_triage else "small_pdf"
@@ -296,6 +299,7 @@ async def process_document(
     content_type: Optional[str] = None,
     llm_semaphore: Optional[asyncio.Semaphore] = None,
     schema_version: Optional[str] = None,
+    triage_mode: Optional[str] = None,
 ) -> Tuple[ExtractionResult, str]:
     """Backwards-compatible wrapper returning `(ExtractionResult, csv_text)`."""
     result, csv_text, _ = await process_document_with_units(
@@ -307,5 +311,6 @@ async def process_document(
         content_type=content_type,
         llm_semaphore=llm_semaphore,
         schema_version=schema_version,
+        triage_mode=triage_mode,
     )
     return result, csv_text

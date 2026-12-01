@@ -632,3 +632,140 @@ class QwenClient:
             )
 
         return records
+
+    async def select_triage_pages(
+        self,
+        page_fingerprints: List[str],
+        valid_pages: set[int],
+        max_pages: int,
+        filename: str,
+        total_pages: int,
+        budget: DeadlineBudget,
+        doc_type_hint: Optional[str] = None,
+        toc_summary: str = "",
+        max_tokens: int = 160,
+        timeout_sec: float = 12.0,
+    ) -> List[int]:
+        """
+        Single-shot, language-agnostic semantic page router for large PDFs.
+        Sees compact 1-line fingerprints of candidate pages + active YAML schema categories
+        and returns up to `max_pages` 1-based page numbers in ascending order.
+        """
+        if not page_fingerprints or not valid_pages or max_pages <= 0:
+            return []
+        if not budget.has_soft_budget(min_needed_sec=6.0):
+            return []
+
+        doc_types = self.schema.get("document_types") or {}
+        cat_lines = []
+        for dt, spec in doc_types.items():
+            if dt == "other" or not isinstance(spec, dict):
+                continue
+            desc = str(spec.get("description") or "").strip()
+            cat_lines.append(f"- {dt}: {desc}" if desc else f"- {dt}")
+
+        system_prompt = (
+            "You are a fast, language-agnostic financial document page router.\n"
+            "Select ONLY pages that contain actual client financial records, holdings, account balances, "
+            "policy schedules, cash/surrender value tables, loans, income, or expenses (in ANY language).\n"
+            "Target schema categories:\n"
+            + "\n".join(cat_lines)
+            + "\n\nRules:\n"
+            "1. Include multi-page table continuations even if column headers are not repeated.\n"
+            "2. Exclude blank pages, table of contents, legal clauses/T&C, privacy notices, definitions/glossaries, and marketing pages.\n"
+            "3. Prefer real client figures over generic hypothetical/legal examples.\n"
+            "4. Output ONLY compact minified JSON with 1-based page integers in ascending order (no commentary, no code fences): "
+            '{"p":[1,2,5]}'
+        )
+
+        user_lines = [
+            f"File: {filename} | Total pages: {total_pages} | Select up to {max_pages} highest-value financial data pages.",
+        ]
+        if doc_type_hint:
+            user_lines.append(f"Document type hint: {doc_type_hint}")
+        if toc_summary:
+            user_lines.append(f"PDF Bookmarks/TOC: {toc_summary}")
+        user_lines.append("Candidate page fingerprints:")
+        user_lines.extend(page_fingerprints)
+        user_lines.append(f'Return ONLY JSON {{"p":[...]}} with at most {max_pages} page numbers.')
+
+        payload: dict[str, Any] = {
+            "model": self.model,
+            "messages": [
+                {"role": "system", "content": system_prompt},
+                {"role": "user", "content": "\n".join(user_lines)},
+            ],
+            "temperature": 0.0,
+            "max_tokens": max(64, int(max_tokens)),
+        }
+        if self.send_thinking_flag:
+            payload["chat_template_kwargs"] = {"enable_thinking": False}
+        if self.stream:
+            payload["stream"] = True
+
+        headers = self._headers()
+        call_timeout = min(float(timeout_sec), max(4.0, budget.remaining_soft * 0.25))
+
+        async with self.semaphore:
+            async with httpx.AsyncClient(
+                timeout=call_timeout,
+                verify=self.verify_ssl,
+                follow_redirects=True,
+            ) as client:
+                resp = await client.post(self.chat_url, headers=headers, json=payload)
+                if resp.status_code == 400 and "chat_template_kwargs" in payload:
+                    payload = {k: v for k, v in payload.items() if k != "chat_template_kwargs"}
+                    resp = await client.post(self.chat_url, headers=headers, json=payload)
+                resp.raise_for_status()
+                content = _extract_content_from_chat_response(
+                    resp.text,
+                    content_type=resp.headers.get("content-type", ""),
+                )
+
+        return parse_triage_page_numbers(content, valid_pages=valid_pages, max_pages=max_pages)
+
+
+def parse_triage_page_numbers(raw_content: str, valid_pages: set[int], max_pages: int) -> List[int]:
+    """Parse {"p":[1,2,...]} (or JSON array / fallback ints) into sorted valid 1-based page numbers."""
+    text = (raw_content or "").strip()
+    if not text:
+        return []
+    text = re.sub(r"^```(?:json)?\s*", "", text, flags=re.IGNORECASE)
+    text = re.sub(r"\s*```$", "", text)
+
+    parsed_list: List[Any] = []
+    # Try JSON object or array extraction
+    for open_ch, close_ch in (("{", "}"), ("[", "]")):
+        s_idx = text.find(open_ch)
+        e_idx = text.rfind(close_ch)
+        if s_idx != -1 and e_idx > s_idx:
+            try:
+                obj = json.loads(text[s_idx : e_idx + 1])
+                if isinstance(obj, dict):
+                    for key in ("p", "pages", "selected_pages", "page_numbers"):
+                        if isinstance(obj.get(key), list):
+                            parsed_list = obj[key]
+                            break
+                elif isinstance(obj, list):
+                    parsed_list = obj
+                if parsed_list:
+                    break
+            except json.JSONDecodeError:
+                continue
+
+    if not parsed_list:
+        parsed_list = [int(m) for m in re.findall(r"\b\d+\b", text)]
+
+    selected: List[int] = []
+    seen: set[int] = set()
+    for item in parsed_list:
+        try:
+            p_num = int(item)
+        except (TypeError, ValueError):
+            continue
+        if p_num in valid_pages and p_num not in seen:
+            seen.add(p_num)
+            selected.append(p_num)
+            if len(selected) >= max_pages:
+                break
+    return sorted(selected)
