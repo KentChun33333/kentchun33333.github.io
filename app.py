@@ -649,7 +649,9 @@ async def api_get_file_preview(
         return JSONResponse(content=tables)
 
     try:
-        jpeg_bytes = await asyncio.to_thread(render_image_preview_jpeg, source_path, filename)
+        jpeg_bytes = await asyncio.to_thread(render_image_preview_jpeg, source_path, filename, 1400, page)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
     except Exception as exc:
         raise HTTPException(status_code=500, detail=f"Preview render failed: {exc}") from exc
     return Response(

@@ -91,6 +91,7 @@ pdf:
 image:
   max_dimension: 1024            # Resize any image/page exceeding 1024px (width or height) to max 1024px
   jpeg_quality: 85               # Compression quality for transport to PaddleOCR / Qwen3.8 VLM
+  max_frames: 8                  # Max frames extracted from a multi-frame HEIC/HEIF/TIFF/GIF container
 
 excel:
   max_rows_per_sheet: 2000       # Safety cap per sheet

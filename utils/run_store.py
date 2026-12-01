@@ -27,7 +27,7 @@ import fitz  # PyMuPDF
 from openpyxl import load_workbook
 
 from utils import PROJECT_ROOT
-from utils.image_utils import normalize_image_bytes
+from utils.image_utils import normalize_image_bytes, normalize_image_frames
 from utils.models import (
     ExtractedRecord,
     ExtractionResult,
@@ -476,8 +476,22 @@ def _build_preview_meta(fdir: Path, extracted: Dict[str, Any]) -> Dict[str, Any]
         }
 
     if file_kind == "image" and source_path and source_path.is_file():
+        total_frames = max(1, int(stats.get("total_pages_or_sheets") or len(units) or 1))
+        pages_meta = [
+            {
+                "page_number": pno,
+                "selected": True,
+                "ocr_used": bool(selected_pages.get(pno, {}).get("ocr_used", False)),
+                "parse_tier": selected_pages.get(pno, {}).get("parse_tier", ""),
+                "signal_score": selected_pages.get(pno, {}).get("signal_score", 0.0),
+                "matched_signals": selected_pages.get(pno, {}).get("matched_signals", []),
+            }
+            for pno in range(1, total_frames + 1)
+        ]
         return {
             "kind": "image",
+            "total_pages": total_frames,
+            "pages": pages_meta,
             "has_source": True,
         }
 
@@ -607,15 +621,32 @@ def render_pdf_page_png(source_path: Path, page_number: int, max_dim: int = 1400
         return pix.tobytes("png")
 
 
-def render_image_preview_jpeg(source_path: Path, filename: str, max_dim: int = 1400) -> bytes:
-    """Normalize any supported image or WebM keyframe into browser-safe JPEG bytes."""
-    jpeg_bytes, _, _ = normalize_image_bytes(
-        source_path.read_bytes(),
+def render_image_preview_jpeg(
+    source_path: Path,
+    filename: str,
+    max_dim: int = 1400,
+    page_number: int = 1,
+) -> bytes:
+    """Normalize any supported image (single or multi-frame HEIC/TIFF/GIF) or WebM keyframe into browser-safe JPEG."""
+    raw = source_path.read_bytes()
+    if page_number <= 1:
+        jpeg_bytes, _, _ = normalize_image_bytes(
+            raw,
+            max_dimension=max_dim,
+            jpeg_quality=88,
+            filename=filename,
+        )
+        return jpeg_bytes
+    frames = normalize_image_frames(
+        raw,
         max_dimension=max_dim,
         jpeg_quality=88,
         filename=filename,
+        max_frames=max(8, page_number),
     )
-    return jpeg_bytes
+    if page_number < 1 or page_number > len(frames):
+        raise ValueError(f"Frame {page_number} out of range (1..{len(frames)})")
+    return frames[page_number - 1][0]
 
 
 def render_excel_preview(source_path: Path, max_rows: int = 200, max_cols: int = 24) -> Dict[str, Any]:

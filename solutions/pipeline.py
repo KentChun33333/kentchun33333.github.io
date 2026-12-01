@@ -17,7 +17,7 @@ from solutions.page_triage import extract_and_triage_pdf_pages
 from solutions.qwen_client import QwenClient, chunk_units_for_llm
 from solutions.verifier import verify_extraction
 from utils import ConfigNode, load_extraction_schema
-from utils.image_utils import normalize_image_bytes
+from utils.image_utils import normalize_image_frames
 from utils.models import (
     DeadlineBudget,
     ExtractedRecord,
@@ -137,24 +137,40 @@ async def process_document_with_units(
 
     elif file_kind == "image":
         solution_mode = "image_media"
-        # Image / WebM: clamp max(w, h) <= 1024px -> PaddleOCR text + optional Qwen3.8 vision
+        # Single- or multi-frame image (HEIC/HEIF, TIFF, GIF, WEBP, JPG, PNG, WebM):
+        # clamp each frame <= 1024px -> concurrent PaddleOCR -> concurrent chunked Qwen3.8 Vision
         t0 = time.perf_counter()
-        jpeg_bytes, orig_sz, resized_sz = normalize_image_bytes(
+        max_frames = int(cfg.image.get("max_frames", 8))
+        frames = normalize_image_frames(
             file_bytes,
             max_dimension=cfg.image.max_dimension,
             jpeg_quality=cfg.image.jpeg_quality,
             filename=filename,
+            max_frames=max_frames,
         )
         step_latencies["parse_sec"] = round(time.perf_counter() - t0, 3)
-        ocr_text = ""
+
+        is_multi_frame = len(frames) > 1
+        ocr_texts: List[str] = [""] * len(frames)
         t_ocr = time.perf_counter()
         try:
-            ocr_text = await ocr_client.ocr_image(
-                jpeg_bytes,
-                filename=f"{Path(filename).stem}.jpg",
-                timeout=min(cfg.paddle_ocr.timeout_sec, max(4.0, budget.remaining_soft * 0.4)),
-            )
-            ocr_pages_count = 1
+            if is_multi_frame:
+                batch_payload = [(f"image_{idx + 1}", jb) for idx, (jb, _, _) in enumerate(frames)]
+                ocr_map = await ocr_client.ocr_batch(
+                    batch_payload,
+                    timeout=min(cfg.paddle_ocr.timeout_sec, max(6.0, budget.remaining_soft * 0.45)),
+                    chunk_size=max(4, cfg.paddle_ocr.batch_concurrency * 2),
+                )
+                ocr_texts = [(ocr_map.get(f"image_{idx + 1}") or "").strip() for idx in range(len(frames))]
+                ocr_pages_count = len(frames)
+            else:
+                single_text = await ocr_client.ocr_image(
+                    frames[0][0],
+                    filename=f"{Path(filename).stem}.jpg",
+                    timeout=min(cfg.paddle_ocr.timeout_sec, max(4.0, budget.remaining_soft * 0.4)),
+                )
+                ocr_texts[0] = (single_text or "").strip()
+                ocr_pages_count = 1
         except Exception as exc:
             warnings.append(f"PaddleOCR unavailable for image ({exc}); falling back to Qwen3.8 vision.")
             logger.warning("PaddleOCR image OCR failed: %s", exc)
@@ -162,19 +178,21 @@ async def process_document_with_units(
 
         units = [
             PageUnit(
-                unit_id="image_1",
-                page_number=1,
-                section_or_sheet="Image",
-                text=ocr_text,
-                image_jpeg_bytes=jpeg_bytes,
+                unit_id=f"image_{idx + 1}",
+                page_number=idx + 1,
+                section_or_sheet=f"Frame {idx + 1}" if is_multi_frame else "Image",
+                text=ocr_texts[idx],
+                image_jpeg_bytes=jb,
                 original_size=orig_sz,
                 resized_size=resized_sz,
-                ocr_used=bool(ocr_text),
+                ocr_used=bool(ocr_texts[idx]),
+                parse_tier="paddle_ocr" if ocr_texts[idx] else "vision_only",
                 signal_score=10.0,
             )
+            for idx, (jb, orig_sz, resized_sz) in enumerate(frames)
         ]
-        total_units = 1
-        use_vision = cfg.llm.vision_for_images or not bool(ocr_text)
+        total_units = len(frames)
+        use_vision = cfg.llm.vision_for_images or not all(bool(t) for t in ocr_texts)
 
     # Density-aware chunking: sparse text-only docs merge into 1 call; dense tables guard output token budget
     chunks = chunk_units_for_llm(

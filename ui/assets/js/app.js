@@ -814,16 +814,17 @@
       return;
     }
 
-    if (preview.kind === "pdf") {
+    if (preview.kind === "pdf" || (preview.kind === "image" && (preview.total_pages || 1) > 1)) {
       const total = preview.total_pages || 1;
       const p = Math.min(Math.max(1, state.currentPage), total);
       state.currentPage = p;
+      const rawLabel = preview.kind === "pdf" ? "PDF" : "Raw";
       ctrls.innerHTML = `
         <button class="btn btn-sm" id="prevPageBtn" ${p <= 1 ? "disabled" : ""}>←</button>
         <span style="font-size:11.5px;font-weight:700;font-variant-numeric:tabular-nums;">p.${p} / ${total}</span>
         <button class="btn btn-sm" id="nextPageBtn" ${p >= total ? "disabled" : ""}>→</button>
         <button class="btn btn-sm" id="zoomBtn">${state.zoom === "fit" ? "Fit" : state.zoom + "%"}</button>
-        <a class="btn btn-sm" href="${rawUrl}" target="_blank" rel="noopener">PDF</a>
+        <a class="btn btn-sm" href="${rawUrl}" target="_blank" rel="noopener">${rawLabel}</a>
       `;
       $("prevPageBtn").onclick = () => { state.currentPage = Math.max(1, p - 1); renderPreview(); renderReview(); };
       $("nextPageBtn").onclick = () => { state.currentPage = Math.min(total, p + 1); renderPreview(); renderReview(); };
@@ -936,7 +937,7 @@
   function getCurrentPageRows(d) {
     const allRows = (d?.effective_records || []).filter((r) => r._state !== "deleted");
     const kind = d?.preview?.kind;
-    if (kind === "pdf") {
+    if (kind === "pdf" || (kind === "image" && (d?.preview?.total_pages || 1) > 1)) {
       return allRows.filter((r) => Number(r.page_number) === Number(state.currentPage));
     }
     if (kind === "excel" && state.excelData?.sheets?.length) {
@@ -985,8 +986,9 @@
     const allRows = (d.effective_records || []).filter((r) => r._state !== "deleted");
     const pageRows = getCurrentPageRows(d);
     const kind = d.preview?.kind;
-    const isMultiUnit = (kind === "pdf" && (d.preview?.total_pages || 1) > 1) || (kind === "excel" && (state.excelData?.sheets?.length || 0) > 1);
-    const unitLabel = kind === "pdf"
+    const isPagedMedia = kind === "pdf" || (kind === "image" && (d.preview?.total_pages || 1) > 1);
+    const isMultiUnit = (isPagedMedia && (d.preview?.total_pages || 1) > 1) || (kind === "excel" && (state.excelData?.sheets?.length || 0) > 1);
+    const unitLabel = isPagedMedia
       ? `p.${state.currentPage}`
       : (kind === "excel" && state.excelData?.sheets?.[state.excelSheetIdx]?.name)
       ? state.excelData.sheets[state.excelSheetIdx].name
@@ -1115,7 +1117,7 @@
       el.onclick = () => {
         const pnum = Number(el.dataset.jumpPage);
         const sheetName = el.dataset.jumpSheet;
-        if (d.preview?.kind === "pdf" && pnum > 0) {
+        if ((d.preview?.kind === "pdf" || (d.preview?.kind === "image" && (d.preview?.total_pages || 1) > 1)) && pnum > 0) {
           state.previewMode = "visual";
           state.currentPage = pnum;
           renderPreview();
@@ -1316,12 +1318,12 @@
     } else if (k === "k" || e.key === "ArrowUp") {
       e.preventDefault();
       stepFile(-1);
-    } else if (e.key === "ArrowLeft" && state.fileDetail.preview?.kind === "pdf") {
+    } else if (e.key === "ArrowLeft" && (state.fileDetail.preview?.kind === "pdf" || (state.fileDetail.preview?.kind === "image" && (state.fileDetail.preview?.total_pages || 1) > 1))) {
       e.preventDefault();
       state.currentPage = Math.max(1, state.currentPage - 1);
       renderPreview();
       renderReview();
-    } else if (e.key === "ArrowRight" && state.fileDetail.preview?.kind === "pdf") {
+    } else if (e.key === "ArrowRight" && (state.fileDetail.preview?.kind === "pdf" || (state.fileDetail.preview?.kind === "image" && (state.fileDetail.preview?.total_pages || 1) > 1))) {
       e.preventDefault();
       const tot = state.fileDetail.preview.total_pages || 1;
       state.currentPage = Math.min(tot, state.currentPage + 1);

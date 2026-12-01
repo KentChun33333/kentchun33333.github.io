@@ -13,12 +13,12 @@ import base64
 import io
 import tempfile
 from pathlib import Path
-from typing import Optional, Tuple
+from typing import List, Optional, Tuple
 
 import cv2
 import numpy as np
 import pymupdf
-from PIL import Image, ImageOps
+from PIL import Image, ImageOps, ImageSequence
 
 try:
     import pillow_heif
@@ -121,6 +121,49 @@ def encode_pil_to_jpeg(image: Image.Image, quality: int = 85) -> bytes:
     return buf.getvalue()
 
 
+def normalize_image_frames(
+    raw_bytes: bytes,
+    max_dimension: int = 1024,
+    jpeg_quality: int = 85,
+    filename: Optional[str] = None,
+    max_frames: int = 8,
+) -> List[Tuple[bytes, Tuple[int, int], Tuple[int, int]]]:
+    """
+    Decode single- or multi-frame image containers (multi-frame HEIC/HEIF via pillow-heif,
+    multi-page TIFF, GIF, WEBP, JPG, PNG, BMP, AVIF, or WebM sharpest keyframe),
+    clamp each frame's longest edge to <= `max_dimension`, and encode as JPEG.
+    """
+    cap = max(1, int(max_frames))
+    if _is_webm_payload(raw_bytes, filename=filename):
+        img = _extract_webm_frame_to_pil(raw_bytes)
+        resized, orig_size, new_size = resize_image_to_max_dim(img, max_dimension=max_dimension)
+        jpeg_bytes = encode_pil_to_jpeg(resized, quality=jpeg_quality)
+        return [(jpeg_bytes, orig_size, new_size)]
+
+    results: List[Tuple[bytes, Tuple[int, int], Tuple[int, int]]] = []
+    seen_payloads: set[bytes] = set()
+
+    with Image.open(io.BytesIO(raw_bytes)) as img:
+        n_frames = max(1, int(getattr(img, "n_frames", 1) or 1))
+        if n_frames == 1 or cap == 1:
+            resized, orig_size, new_size = resize_image_to_max_dim(img.copy(), max_dimension=max_dimension)
+            jpeg_bytes = encode_pil_to_jpeg(resized, quality=jpeg_quality)
+            return [(jpeg_bytes, orig_size, new_size)]
+
+        for frame in ImageSequence.Iterator(img):
+            if len(results) >= cap:
+                break
+            resized, orig_size, new_size = resize_image_to_max_dim(frame.copy(), max_dimension=max_dimension)
+            jpeg_bytes = encode_pil_to_jpeg(resized, quality=jpeg_quality)
+            # Skip only exact byte-identical duplicate frames (safe for multi-page financial docs)
+            if jpeg_bytes in seen_payloads:
+                continue
+            seen_payloads.add(jpeg_bytes)
+            results.append((jpeg_bytes, orig_size, new_size))
+
+    return results
+
+
 def normalize_image_bytes(
     raw_bytes: bytes,
     max_dimension: int = 1024,
@@ -129,18 +172,15 @@ def normalize_image_bytes(
 ) -> Tuple[bytes, Tuple[int, int], Tuple[int, int]]:
     """
     Load raw image or WebM bytes (JPG, PNG, HEIC, HEIF, WEBP, WEBM, TIFF, BMP, GIF),
-    clamp max(w, h) <= max_dimension, and encode as JPEG.
+    clamp max(w, h) <= max_dimension, and encode the primary frame as JPEG.
     """
-    if _is_webm_payload(raw_bytes, filename=filename):
-        img = _extract_webm_frame_to_pil(raw_bytes)
-        resized, orig_size, new_size = resize_image_to_max_dim(img, max_dimension=max_dimension)
-        jpeg_bytes = encode_pil_to_jpeg(resized, quality=jpeg_quality)
-        return jpeg_bytes, orig_size, new_size
-
-    with Image.open(io.BytesIO(raw_bytes)) as img:
-        resized, orig_size, new_size = resize_image_to_max_dim(img, max_dimension=max_dimension)
-        jpeg_bytes = encode_pil_to_jpeg(resized, quality=jpeg_quality)
-    return jpeg_bytes, orig_size, new_size
+    return normalize_image_frames(
+        raw_bytes,
+        max_dimension=max_dimension,
+        jpeg_quality=jpeg_quality,
+        filename=filename,
+        max_frames=1,
+    )[0]
 
 
 def render_pdf_page_to_jpeg(

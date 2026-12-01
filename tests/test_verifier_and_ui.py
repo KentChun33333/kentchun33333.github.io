@@ -1117,6 +1117,79 @@ class TestVerifierAndUI(unittest.TestCase):
         self.assertEqual(batch_run.parse_args(["--triage-mode", "hybrid_llm"]).triage_mode, "hybrid_llm")
         self.assertEqual(batch_run.parse_args(["--triage-mode", "rule"]).triage_mode, "rule")
 
+    def test_multiframe_heic_and_tiff_concurrent_pipeline(self) -> None:
+        import io
+        from PIL import Image
+        from solutions.pipeline import process_document_with_units
+        from utils.image_utils import normalize_image_frames, pillow_heif
+
+        # Build 3 distinct frames + 1 exact duplicate frame
+        f1 = Image.new("RGB", (1400, 700), (240, 220, 200))
+        f2 = Image.new("RGB", (1400, 700), (200, 235, 220))
+        f3 = Image.new("RGB", (1400, 700), (210, 215, 245))
+
+        # 1. Multi-page TIFF (always available in Pillow)
+        tif_buf = io.BytesIO()
+        f1.save(tif_buf, format="TIFF", save_all=True, append_images=[f2, f2, f3])
+        tif_frames = normalize_image_frames(tif_buf.getvalue(), max_dimension=1024, filename="scan.tiff", max_frames=8)
+        self.assertEqual(len(tif_frames), 3)  # duplicate f2 deduplicated safely
+        for jb, orig_sz, res_sz in tif_frames:
+            self.assertEqual(orig_sz, (1400, 700))
+            self.assertEqual(max(res_sz), 1024)
+            self.assertEqual(jb[:2], b"\xff\xd8")
+
+        # 2. Multi-frame HEIC (tested whenever pillow-heif is installed, e.g. in .venv)
+        sample_bytes = tif_buf.getvalue()
+        sample_name = "scan_3pages.tiff"
+        if pillow_heif is not None:
+            hf = pillow_heif.from_pillow(f1)
+            hf.add_from_pillow(f2)
+            hf.add_from_pillow(f3)
+            heic_buf = io.BytesIO()
+            hf.save(heic_buf, quality=85)
+            heic_bytes = heic_buf.getvalue()
+            heic_frames = normalize_image_frames(heic_bytes, max_dimension=1024, filename="burst.heic", max_frames=8)
+            self.assertEqual(len(heic_frames), 3)
+            sample_bytes = heic_bytes
+            sample_name = "burst.heic"
+
+        # 3. End-to-end pipeline runs concurrent ocr_batch across all 3 frames & passes all 3 PageUnits to QwenClient
+        cfg = load_config()
+        fake_ocr_map = {
+            "image_1": "DBS Savings Ending Balance S$12,000.00",
+            "image_2": "CPF Ordinary Account Balance S$85,000.00",
+            "image_3": "NVDA 100 shares Market Value $14,000.00",
+        }
+        fake_records = [
+            ExtractedRecord(record_id=1, document_type="bank_statement", page_number=1, section_or_sheet="Frame 1", entity_or_ticker="DBS", metric_key="ending_balance", value_raw="S$12,000.00", value_numeric=12000.0, currency="SGD"),
+            ExtractedRecord(record_id=2, document_type="investment", page_number=3, section_or_sheet="Frame 3", entity_or_ticker="NVDA", metric_key="market_value", value_raw="$14,000.00", value_numeric=14000.0, currency="USD"),
+        ]
+
+        mock_ocr_batch = AsyncMock(return_value=fake_ocr_map)
+        mock_extract = AsyncMock(return_value=fake_records)
+
+        with patch("solutions.pipeline.PaddleOCRClient.ocr_batch", mock_ocr_batch), \
+             patch("solutions.pipeline.QwenClient.extract_chunk", mock_extract):
+            res, _, units = asyncio.run(
+                process_document_with_units(
+                    file_bytes=sample_bytes,
+                    filename=sample_name,
+                    client_name="Kent",
+                    cfg=cfg,
+                )
+            )
+
+        self.assertEqual(mock_ocr_batch.await_count, 1)
+        sent_batch = mock_ocr_batch.await_args.args[0]
+        self.assertEqual([uid for uid, _ in sent_batch], ["image_1", "image_2", "image_3"])
+        self.assertEqual(res.stats.total_pages_or_sheets, 3)
+        self.assertEqual(res.stats.ocr_pages_count, 3)
+        self.assertEqual([u.section_or_sheet for u in units], ["Frame 1", "Frame 2", "Frame 3"])
+        self.assertEqual(mock_extract.await_count, 1)
+        sent_chunk = mock_extract.await_args.kwargs["chunk"]
+        self.assertEqual(len(sent_chunk), 3)
+        self.assertTrue(mock_extract.await_args.kwargs["use_vision"])
+
 
 if __name__ == "__main__":
     unittest.main()
