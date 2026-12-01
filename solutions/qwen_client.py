@@ -120,6 +120,7 @@ def build_user_prompt(
     schema: dict[str, Any],
     use_vision: bool,
     max_chars_per_call: int,
+    carry_context: str = "",
 ) -> str:
     """Build the solution-specific user prompt payload for a 1..5 page/sheet chunk."""
     solution_contexts = schema.get("prompt_settings", {}).get("solution_contexts", {})
@@ -137,6 +138,8 @@ def build_user_prompt(
     ]
     if mode_context:
         text_sections.append(f"Context: {mode_context}")
+    if carry_context:
+        text_sections.append(carry_context)
 
     # Inject ONLY domain glossary definitions matched in this chunk (e.g., SRS, T-Bill, Private Fund, FCN, ILP)
     combined_chunk_text = "\n".join(u.text for u in chunk if u.text)
@@ -471,6 +474,7 @@ class QwenClient:
         use_vision: bool,
         budget: DeadlineBudget,
         solution_mode: str = "small_pdf",
+        carry_context: str = "",
     ) -> List[ExtractedRecord]:
         """Run one bounded LLM call on a chunk (local Qwen3.8 or prod7 coordinator)."""
         if not budget.has_soft_budget(min_needed_sec=2.0):
@@ -487,6 +491,7 @@ class QwenClient:
             schema=self.schema,
             use_vision=use_vision,
             max_chars_per_call=self.cfg.max_chars_per_call,
+            carry_context=carry_context,
         )
 
         if use_vision and any(u.image_jpeg_bytes for u in chunk):

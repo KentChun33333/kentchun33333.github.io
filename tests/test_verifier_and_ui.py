@@ -1455,6 +1455,102 @@ class TestVerifierAndUI(unittest.TestCase):
         residuals_atomic = build_residual_units_after_fastpath(units, acc)
         self.assertEqual([u.unit_id for u in residuals_atomic], ["u_bank", "u_mix"])
 
+    def test_pdf_cross_page_table_header_carry_forward(self) -> None:
+        from solutions.page_triage import (
+            build_cross_chunk_pdf_context,
+            carry_forward_cross_page_table_headers,
+        )
+
+        # Page 1: real header + 2 equity rows
+        p1 = PageUnit(
+            unit_id="page_1",
+            page_number=1,
+            section_or_sheet="Page 1",
+            text=(
+                "Equity Holdings Summary (USD)\n\n"
+                "[Table 1 (3x4)]\n"
+                "|Ticker|Shares|Cost Basis|Market Value|\n"
+                "|---|---|---|---|\n"
+                "|AAPL|600|$108,000.00|$139,500.00|\n"
+                "|NVDA|420|$38,850.00|$59,556.00|"
+            ),
+        )
+        # Page 2: headless continuation where PyMuPDF promoted MSFT row above |---|
+        p2 = PageUnit(
+            unit_id="page_2",
+            page_number=2,
+            section_or_sheet="Page 2",
+            text=(
+                "[Table 1 (2x4)]\n"
+                "|MSFT|160|$60,800.00|$71,720.00|\n"
+                "|---|---|---|---|\n"
+                "|VOO|350|$161,735.00|$190,890.00|"
+            ),
+        )
+        # Page 3: chained 3rd page continuation (also headless)
+        p3 = PageUnit(
+            unit_id="page_3",
+            page_number=3,
+            section_or_sheet="Page 3",
+            text=(
+                "[Table 1 (2x4)]\n"
+                "|QQQ|210|$87,150.00|$107,520.00|\n"
+                "|---|---|---|---|\n"
+                "|TSM|900|$126,000.00|$178,200.00|"
+            ),
+        )
+        # Page 4: already repeats the header -> must NOT be double-prefixed
+        p4 = PageUnit(
+            unit_id="page_4",
+            page_number=4,
+            section_or_sheet="Page 4",
+            text=(
+                "[Table 1 (2x4)]\n"
+                "|Ticker|Shares|Cost Basis|Market Value|\n"
+                "|---|---|---|---|\n"
+                "|BRK.B|400|$144,000.00|$185,000.00|"
+            ),
+        )
+        # Page 5: unrelated 2-col summary table -> must NOT inherit 4-col header
+        p5 = PageUnit(
+            unit_id="page_5",
+            page_number=5,
+            section_or_sheet="Page 5",
+            text=(
+                "[Table 1 (2x2)]\n"
+                "|Cash Sweep|$84,320.00|\n"
+                "|---|---|\n"
+                "|Total|$1,248,920.00|"
+            ),
+        )
+
+        repaired = carry_forward_cross_page_table_headers([p1, p2, p3, p4, p5])
+        self.assertEqual(repaired, 2)
+
+        # Page 2 gets Page 1's header AND rescues MSFT below |---|
+        p2_lines = p2.text.splitlines()
+        self.assertIn("continued from Page 1", p2_lines[0])
+        self.assertEqual(p2_lines[1], "|Ticker|Shares|Cost Basis|Market Value|")
+        self.assertEqual(p2_lines[3], "|MSFT|160|$60,800.00|$71,720.00|")
+        self.assertIn("header_carry_from_p1", p2.matched_signals)
+
+        # Page 3 chain-inherits header from repaired Page 2 AND rescues QQQ
+        p3_lines = p3.text.splitlines()
+        self.assertIn("continued from Page 2", p3_lines[0])
+        self.assertEqual(p3_lines[1], "|Ticker|Shares|Cost Basis|Market Value|")
+        self.assertEqual(p3_lines[3], "|QQQ|210|$87,150.00|$107,520.00|")
+
+        # Page 4 (already had header) & Page 5 (different col count) remain untouched
+        self.assertEqual(p4.text.count("|Ticker|Shares|Cost Basis|Market Value|"), 1)
+        self.assertNotIn("Ticker", p5.text)
+
+        # Cross-chunk context bridge carries header + currency + section heading in 1 line
+        ctx = build_cross_chunk_pdf_context(p1, p2)
+        self.assertIn("Page 1", ctx)
+        self.assertIn("Ticker | Shares | Cost Basis | Market Value", ctx)
+        self.assertIn("USD", ctx)
+        self.assertEqual(build_cross_chunk_pdf_context(p1, p3), "")  # non-adjacent pages -> empty
+
 
 if __name__ == "__main__":
     unittest.main()

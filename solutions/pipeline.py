@@ -13,7 +13,7 @@ from typing import Any, List, Optional, Tuple
 
 from solutions.excel_parser import parse_excel_to_units
 from solutions.ocr_client import PaddleOCRClient
-from solutions.page_triage import extract_and_triage_pdf_pages
+from solutions.page_triage import build_cross_chunk_pdf_context, extract_and_triage_pdf_pages
 from solutions.qwen_client import QwenClient, chunk_units_for_llm
 from solutions.table_fastpath import (
     build_residual_units_after_fastpath,
@@ -382,13 +382,19 @@ async def process_document_with_units(
         ):
             chunk_jobs.append((ch, use_vision))
 
-    async def _run_chunk(chunk_idx: int, chunk: List[PageUnit], chunk_vision: bool) -> List[ExtractedRecord]:
+    async def _run_chunk(
+        chunk_idx: int,
+        chunk: List[PageUnit],
+        chunk_vision: bool,
+        carry_context: str = "",
+    ) -> List[ExtractedRecord]:
         nonlocal llm_calls_count, partial_due_to_sla
         if not budget.has_soft_budget(min_needed_sec=2.0):
             partial_due_to_sla = True
             return []
         llm_calls_count += 1
         try:
+            extra_kwargs = {"carry_context": carry_context} if carry_context else {}
             return await qwen_client.extract_chunk(
                 chunk=chunk,
                 client_name=client_name,
@@ -397,6 +403,7 @@ async def process_document_with_units(
                 use_vision=chunk_vision,
                 budget=budget,
                 solution_mode=solution_mode,
+                **extra_kwargs,
             )
         except Exception as exc:
             err_msg = f"{type(exc).__name__}: {exc}" if str(exc) else type(exc).__name__
@@ -405,8 +412,20 @@ async def process_document_with_units(
             return []
 
     if chunk_jobs:
+        # PDF-only cross-chunk context carry-over when consecutive pages split across LLM chunks
+        chunk_carries: List[str] = [""] * len(chunk_jobs)
+        if file_kind == "pdf" and len(chunk_jobs) > 1:
+            for c_i in range(1, len(chunk_jobs)):
+                prev_ch = chunk_jobs[c_i - 1][0]
+                curr_ch = chunk_jobs[c_i][0]
+                if prev_ch and curr_ch:
+                    chunk_carries[c_i] = build_cross_chunk_pdf_context(prev_ch[-1], curr_ch[0])
+
         # Execute chunks concurrently under the shared semaphore + hard SLA wait_for guard
-        tasks = [asyncio.create_task(_run_chunk(i, ch, vis)) for i, (ch, vis) in enumerate(chunk_jobs)]
+        tasks = [
+            asyncio.create_task(_run_chunk(i, ch, vis, chunk_carries[i]))
+            for i, (ch, vis) in enumerate(chunk_jobs)
+        ]
         wait_limit = max(2.0, budget.remaining_hard - 1.0)
         done, pending = await asyncio.wait(tasks, timeout=wait_limit)
 

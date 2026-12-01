@@ -553,6 +553,173 @@ def _extract_table_aware_digital_page(page: pymupdf.Page) -> Tuple[str, str]:
     return _compact_sorted_text(page.get_text("text", sort=True) or ""), "sorted_text"
 
 
+_MD_TABLE_HEADER_RE = re.compile(r"^\[Table\s+\d+\s*\([^\]]+\)\]$")
+_MD_SEP_LINE_RE = re.compile(r"^\|?(?:\s*:?-{2,}:?\s*\|)+\s*$")
+_CONT_CUE_RE = re.compile(r"\b(?:continued|cont(?:'d|\.)?)\b|續前頁|承前頁|續上頁", re.IGNORECASE)
+_CARRY_DATA_CELL_RE = re.compile(
+    r"(?:[\$€£¥]|US\$|HK\$|SG\$|S\$)\s*[-+]?\d"
+    r"|^\s*[-+]?\d[\d,]*(?:\.\d+)?\s*%?\s*$"
+    r"|^\s*(?:20\d{2}[-/]\d{1,2}[-/]\d{1,2}|\d{1,2}/\d{1,2}(?:/\d{2,4})?)\s*$"
+)
+_CARRY_CURR_RE = re.compile(r"\b(USD|SGD|HKD|EUR|GBP|JPY|CNY|RMB|AUD|CAD|CHF)\b", re.IGNORECASE)
+
+
+def _split_md_cells(line: str) -> List[str]:
+    s = (line or "").strip()
+    if s.startswith("|"):
+        s = s[1:]
+    if s.endswith("|"):
+        s = s[:-1]
+    return [c.strip().strip("*") for c in s.split("|")]
+
+
+def _looks_like_data_row(cells: List[str]) -> bool:
+    non_empty = [c for c in cells if c and c not in ("-", "--", "—", "N/A")]
+    if not non_empty:
+        return False
+    data_hits = sum(1 for c in non_empty if _CARRY_DATA_CELL_RE.search(c))
+    return data_hits >= 1
+
+
+def _looks_like_real_header(cells: List[str]) -> bool:
+    non_empty = [c for c in cells if c]
+    if len(non_empty) < 2:
+        return False
+    data_hits = sum(1 for c in non_empty if _CARRY_DATA_CELL_RE.search(c))
+    return (data_hits / len(non_empty)) < 0.35
+
+
+def _find_md_tables_in_text(text: str) -> List[Dict[str, Any]]:
+    """Locate `[Table N (...)]` Markdown table blocks and their exact line spans in a PDF page."""
+    lines = (text or "").splitlines()
+    found: List[Dict[str, Any]] = []
+    n = len(lines)
+    i = 0
+    while i < n:
+        if not _MD_TABLE_HEADER_RE.match(lines[i].strip()):
+            i += 1
+            continue
+        label_idx = i
+        j = i + 1
+        while j < n and lines[j].strip().startswith("|"):
+            j += 1
+        # Expect at least header line + separator line + 1 data line
+        if j - (label_idx + 1) >= 2 and _MD_SEP_LINE_RE.match(lines[label_idx + 2].strip()):
+            hdr_line = lines[label_idx + 1]
+            sep_line = lines[label_idx + 2]
+            found.append(
+                {
+                    "label_idx": label_idx,
+                    "hdr_idx": label_idx + 1,
+                    "sep_idx": label_idx + 2,
+                    "end_idx": j,
+                    "label": lines[label_idx].strip(),
+                    "hdr_line": hdr_line,
+                    "sep_line": sep_line,
+                    "hdr_cells": _split_md_cells(hdr_line),
+                    "col_count": len(_split_md_cells(hdr_line)),
+                }
+            )
+        i = j
+    return found
+
+
+def carry_forward_cross_page_table_headers(units: List[PageUnit]) -> int:
+    """
+    PDF-only (<1ms) deterministic header carry-forward for cross-page tables:
+    When Page k+1 starts a Markdown table with the exact same column count as Page k's last
+    table, and PyMuPDF mistakenly promoted Page k+1's first data row above `|---|` (headless
+    continuation), restore Page k's true header above `|---|` and demote the promoted row
+    back into the first data row. Chains automatically across 3+ consecutive pages.
+    """
+    repaired_count = 0
+    for idx in range(1, len(units)):
+        prev_u = units[idx - 1]
+        curr_u = units[idx]
+        if prev_u.page_number is None or curr_u.page_number is None:
+            continue
+        if curr_u.page_number != prev_u.page_number + 1:
+            continue
+
+        prev_tables = _find_md_tables_in_text(prev_u.text)
+        curr_tables = _find_md_tables_in_text(curr_u.text)
+        if not prev_tables or not curr_tables:
+            continue
+
+        prev_tb = prev_tables[-1]
+        curr_tb = curr_tables[0]
+
+        if prev_tb["col_count"] != curr_tb["col_count"] or prev_tb["col_count"] < 2:
+            continue
+        if not _looks_like_real_header(prev_tb["hdr_cells"]):
+            continue
+
+        prev_norm = [c.lower() for c in prev_tb["hdr_cells"]]
+        curr_norm = [c.lower() for c in curr_tb["hdr_cells"]]
+        # Skip if Page k+1 already repeated the column header verbatim or near-verbatim
+        if prev_norm == curr_norm:
+            continue
+
+        curr_lines = curr_u.text.splitlines()
+        pre_table_text = "\n".join(curr_lines[: curr_tb["label_idx"]])
+        has_cont_cue = bool(_CONT_CUE_RE.search(pre_table_text))
+
+        is_headless = _looks_like_data_row(curr_tb["hdr_cells"]) or (
+            has_cont_cue and not _looks_like_real_header(curr_tb["hdr_cells"])
+        )
+        if not is_headless:
+            continue
+
+        # Rewrite: insert true header from Page k above `|---|`, and rescue curr's top line as row 1
+        new_label = f"[Table 1 (continued from Page {prev_u.page_number}, {curr_tb['col_count']} cols)]"
+        rebuilt = (
+            curr_lines[: curr_tb["label_idx"]]
+            + [new_label, prev_tb["hdr_line"], curr_tb["sep_line"], curr_tb["hdr_line"]]
+            + curr_lines[curr_tb["sep_idx"] + 1 :]
+        )
+        curr_u.text = "\n".join(rebuilt)
+        sig = f"header_carry_from_p{prev_u.page_number}"
+        if sig not in curr_u.matched_signals:
+            curr_u.matched_signals.append(sig)
+        repaired_count += 1
+
+    return repaired_count
+
+
+def build_cross_chunk_pdf_context(prev_unit: PageUnit, curr_unit: PageUnit) -> str:
+    """
+    Build a compact 1-line (~25 token) context bridge when consecutive PDF pages are split
+    across adjacent LLM chunks so column headers, currency, and section context carry over.
+    """
+    if prev_unit.page_number is None or curr_unit.page_number is None:
+        return ""
+    if curr_unit.page_number != prev_unit.page_number + 1:
+        return ""
+
+    parts: List[str] = []
+    prev_tables = _find_md_tables_in_text(prev_unit.text)
+    if prev_tables:
+        last_tb = prev_tables[-1]
+        if _looks_like_real_header(last_tb["hdr_cells"]):
+            parts.append("Last table header: " + " | ".join(last_tb["hdr_cells"]))
+
+    # Include currency hint from prev page if present
+    curr_match = _CARRY_CURR_RE.search(prev_unit.text or "")
+    if curr_match:
+        parts.append(f"Currency cue: {curr_match.group(1).upper()}")
+
+    # Include top non-table heading from prev page
+    for ln in (prev_unit.text or "").splitlines()[:8]:
+        s = ln.strip()
+        if s and not s.startswith("|") and not s.startswith("[Table ") and 4 <= len(s) <= 80:
+            parts.append(f"Prev section: {s}")
+            break
+
+    if not parts:
+        return ""
+    return f"[Continued context from Page {prev_unit.page_number}: " + " | ".join(parts) + "]"
+
+
 async def extract_and_triage_pdf_pages(
     pdf_bytes: bytes,
     cfg: ConfigNode,
@@ -824,6 +991,12 @@ async def extract_and_triage_pdf_pages(
             unit.image_jpeg_bytes = jpeg_bytes
             unit.original_size = orig_sz
             unit.resized_size = res_sz
+
+    # Step 5: PDF-only cross-page table header carry-forward (<1ms, rescues headless continuations)
+    if table_aware and len(selected) >= 2:
+        carried = carry_forward_cross_page_table_headers(selected)
+        if timings is not None and carried > 0:
+            timings["header_carry_pages"] = carried
 
     parse_sec += time.perf_counter() - t_table_start
     doc.close()

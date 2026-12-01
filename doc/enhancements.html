@@ -1,0 +1,1140 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>your-financial-plan &middot; Advanced Enhancements (Problem &rarr; Solution &amp; Diagrams)</title>
+  <style>
+    :root {
+      --bg: #f5efe6;
+      --grid: #e8dfd1;
+      --surface: #ffffff;
+      --surface-soft: #faf6ef;
+      --ink: #1c1917;
+      --muted: #78716c;
+      --border: #ddd5c7;
+      --border-soft: #ece5d8;
+      --border-strong: #b2a694;
+      --accent: #c95d3c;
+      --accent-hover: #ad492b;
+      --accent-soft: #fcece4;
+      --accent-border: #e6b39d;
+      --green: #1d8a68;
+      --green-soft: #e6f5f0;
+      --green-border: #a7dac9;
+      --blue: #3b6fd8;
+      --blue-soft: #ecf3fe;
+      --blue-border: #bdd3f8;
+      --amber: #b8860b;
+      --amber-soft: #fdf6e3;
+      --amber-border: #e8cfa0;
+      --violet: #6d4aff;
+      --violet-soft: #f3effe;
+      --violet-border: #cfc1fa;
+      --red: #b84238;
+      --red-soft: #fceeee;
+      --red-border: #ebc1bd;
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      color: var(--ink);
+      background-color: var(--bg);
+      background-image:
+        linear-gradient(var(--grid) 1px, transparent 1px),
+        linear-gradient(90deg, var(--grid) 1px, transparent 1px);
+      background-size: 28px 28px;
+      font: 400 14.5px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Helvetica, Arial, sans-serif;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    header {
+      padding: 13px 22px;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      flex-wrap: wrap;
+      position: sticky;
+      top: 0;
+      z-index: 30;
+    }
+    header .left { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+    header b { font-size: 16.5px; letter-spacing: -0.025em; font-weight: 800; }
+    header span { font-size: 12.5px; color: var(--muted); }
+    nav { display: flex; gap: 6px; flex-wrap: wrap; }
+    nav a {
+      text-decoration: none;
+      color: var(--ink);
+      font-size: 12.5px;
+      font-weight: 600;
+      padding: 6px 12px;
+      border-radius: 8px;
+      border: 1px solid var(--border-strong);
+      background: var(--surface);
+      transition: all .15s;
+    }
+    nav a:hover { background: var(--surface-soft); border-color: var(--ink); }
+    nav a.active {
+      color: #ffffff;
+      background: var(--accent);
+      border-color: var(--accent);
+      font-weight: 700;
+    }
+
+    main {
+      max-width: 1320px;
+      margin: 0 auto;
+      padding: 22px 18px 48px;
+    }
+
+    .hero {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 22px 24px;
+      margin-bottom: 16px;
+    }
+    .eyebrow {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font: 700 11px ui-monospace, SFMono-Regular, Menlo, monospace;
+      letter-spacing: .09em;
+      text-transform: uppercase;
+      color: var(--accent);
+      background: var(--accent-soft);
+      border: 1px solid var(--accent-border);
+      padding: 3px 9px;
+      border-radius: 6px;
+      margin-bottom: 8px;
+    }
+    .hero h1 {
+      margin: 4px 0 8px;
+      font-size: 26px;
+      line-height: 1.2;
+      letter-spacing: -0.03em;
+    }
+    .hero p.lead {
+      margin: 0 0 16px;
+      color: var(--muted);
+      max-width: 920px;
+      font-size: 14px;
+    }
+
+    /* Empirical Bottleneck Bar */
+    .telemetry-strip {
+      background: var(--surface-soft);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 13px 16px;
+    }
+    .telemetry-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 8px;
+      font-size: 12.5px;
+    }
+    .telemetry-head strong { color: var(--ink); }
+    .telemetry-head span { color: var(--muted); font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 11.5px; }
+    .stacked-bar {
+      display: flex;
+      height: 22px;
+      border-radius: 7px;
+      overflow: hidden;
+      border: 1px solid var(--border-strong);
+      background: var(--surface);
+    }
+    .seg-parse { background: var(--blue); color: #fff; font: 700 10.5px ui-monospace, monospace; display: flex; align-items: center; justify-content: center; }
+    .seg-ocr { background: var(--amber); color: #fff; font: 700 10.5px ui-monospace, monospace; display: flex; align-items: center; justify-content: center; }
+    .seg-llm { background: var(--accent); color: #fff; font: 700 11px ui-monospace, monospace; display: flex; align-items: center; justify-content: center; letter-spacing: .02em; }
+    .telemetry-legend {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 14px;
+      margin-top: 8px;
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .dot { display: inline-block; width: 9px; height: 9px; border-radius: 3px; margin-right: 5px; vertical-align: middle; }
+
+    /* High-contrast pill tabs */
+    .filter-bar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      padding: 6px;
+      background: #ebe3d5;
+      border: 1px solid var(--border-strong);
+      border-radius: 12px;
+      margin-bottom: 16px;
+      position: sticky;
+      top: 62px;
+      z-index: 20;
+    }
+    .tab-btn {
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--ink);
+      font: 700 12.5px/1.2 inherit;
+      padding: 8px 13px;
+      border-radius: 8px;
+      cursor: pointer;
+      transition: all .15s;
+    }
+    .tab-btn:hover { background: var(--surface); border-color: var(--border-strong); }
+    .tab-btn.active {
+      background: var(--ink);
+      color: #ffffff;
+      border-color: var(--ink);
+    }
+
+    /* Enhancement Cards */
+    .enh-section {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 20px 22px;
+      margin-bottom: 16px;
+    }
+    .enh-section.hidden { display: none; }
+    .enh-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 12px;
+      flex-wrap: wrap;
+      margin-bottom: 14px;
+      padding-bottom: 12px;
+      border-bottom: 1px solid var(--border-soft);
+    }
+    .enh-head h2 {
+      margin: 4px 0 2px;
+      font-size: 20px;
+      letter-spacing: -0.025em;
+    }
+    .enh-head p { margin: 0; font-size: 13px; color: var(--muted); }
+    .pill {
+      display: inline-block;
+      font: 700 11px ui-monospace, SFMono-Regular, Menlo, monospace;
+      padding: 3px 8px;
+      border-radius: 6px;
+      letter-spacing: .04em;
+      text-transform: uppercase;
+    }
+    .pill-terracotta { background: var(--accent-soft); color: var(--accent); border: 1px solid var(--accent-border); }
+    .pill-green { background: var(--green-soft); color: var(--green); border: 1px solid var(--green-border); }
+    .pill-blue { background: var(--blue-soft); color: var(--blue); border: 1px solid var(--blue-border); }
+    .pill-amber { background: var(--amber-soft); color: var(--amber); border: 1px solid var(--amber-border); }
+    .pill-violet { background: var(--violet-soft); color: var(--violet); border: 1px solid var(--violet-border); }
+    .pill-red { background: var(--red-soft); color: var(--red); border: 1px solid var(--red-border); }
+
+    .ps-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+      margin-bottom: 16px;
+    }
+    .ps-box {
+      border-radius: 10px;
+      padding: 13px 15px;
+      font-size: 13px;
+    }
+    .ps-box strong { display: block; font-size: 12px; text-transform: uppercase; letter-spacing: .07em; font-family: ui-monospace, monospace; margin-bottom: 5px; }
+    .ps-box p { margin: 0; color: var(--ink); line-height: 1.55; }
+    .ps-problem { background: var(--red-soft); border: 1px solid var(--red-border); }
+    .ps-problem strong { color: var(--red); }
+    .ps-solution { background: var(--green-soft); border: 1px solid var(--green-border); }
+    .ps-solution strong { color: var(--green); }
+
+    .diagram-wrap {
+      background: var(--surface-soft);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px;
+      margin-bottom: 16px;
+      overflow-x: auto;
+    }
+    .diagram-caption {
+      font: 700 11px ui-monospace, SFMono-Regular, Menlo, monospace;
+      text-transform: uppercase;
+      letter-spacing: .08em;
+      color: var(--muted);
+      margin-bottom: 8px;
+      display: flex;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    svg.flow-svg {
+      display: block;
+      width: 100%;
+      min-width: 780px;
+      height: auto;
+    }
+    .n-box { fill: #ffffff; stroke: #c5baa9; stroke-width: 1.5; rx: 9; }
+    .n-blue { fill: #ecf3fe; stroke: #3b6fd8; stroke-width: 1.6; }
+    .n-green { fill: #e6f5f0; stroke: #1d8a68; stroke-width: 1.6; }
+    .n-amber { fill: #fdf6e3; stroke: #b8860b; stroke-width: 1.6; }
+    .n-terra { fill: #fcece4; stroke: #c95d3c; stroke-width: 1.8; }
+    .n-violet { fill: #f3effe; stroke: #6d4aff; stroke-width: 1.6; }
+    .n-red { fill: #fceeee; stroke: #b84238; stroke-width: 1.6; }
+    .n-dash { fill: #faf6ef; stroke: #b2a694; stroke-width: 1.5; stroke-dasharray: 5 4; }
+    .t-title { font: 700 12.5px -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; fill: #1c1917; }
+    .t-sub { font: 500 10.5px ui-monospace, SFMono-Regular, Menlo, monospace; fill: #57534e; }
+    .t-tag { font: 700 10px ui-monospace, SFMono-Regular, Menlo, monospace; fill: #c95d3c; }
+    .t-tag-g { font: 700 10px ui-monospace, SFMono-Regular, Menlo, monospace; fill: #1d8a68; }
+    .t-tag-b { font: 700 10px ui-monospace, SFMono-Regular, Menlo, monospace; fill: #3b6fd8; }
+    .t-tag-r { font: 700 10px ui-monospace, SFMono-Regular, Menlo, monospace; fill: #b84238; }
+    .w-line { fill: none; stroke: #8c8173; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+    .w-green { fill: none; stroke: #1d8a68; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+    .w-terra { fill: none; stroke: #c95d3c; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+    .w-dash { fill: none; stroke: #b8860b; stroke-width: 1.8; stroke-dasharray: 5 4; stroke-linecap: round; stroke-linejoin: round; }
+
+    /* Tables & KPI */
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12.5px;
+      font-variant-numeric: tabular-nums;
+    }
+    th {
+      text-align: left;
+      font: 800 11px ui-monospace, SFMono-Regular, Menlo, monospace;
+      letter-spacing: .05em;
+      text-transform: uppercase;
+      color: var(--muted);
+      background: var(--surface-soft);
+      padding: 8px 10px;
+      border-bottom: 1px solid var(--border);
+    }
+    td {
+      padding: 8px 10px;
+      border-bottom: 1px solid var(--border-soft);
+      vertical-align: top;
+    }
+    tr:last-child td { border-bottom: none; }
+    .num-good { color: var(--green); font-weight: 700; }
+    .num-accent { color: var(--accent); font-weight: 700; }
+    .num-bad { color: var(--red); font-weight: 700; }
+
+    code {
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 11.5px;
+      background: var(--surface-soft);
+      border: 1px solid var(--border-soft);
+      color: var(--ink);
+      padding: 1px 5px;
+      border-radius: 4px;
+    }
+
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+    .kpi-card {
+      background: var(--surface-soft);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 11px 13px;
+    }
+    .kpi-card small {
+      display: block;
+      font: 700 10.5px ui-monospace, monospace;
+      text-transform: uppercase;
+      letter-spacing: .06em;
+      color: var(--muted);
+    }
+    .kpi-card strong {
+      display: block;
+      font-size: 19px;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      margin: 2px 0;
+      font-variant-numeric: tabular-nums;
+    }
+    .kpi-card span { font-size: 12px; color: var(--muted); }
+
+    .two-col {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 14px;
+    }
+    .callout {
+      border-radius: 10px;
+      padding: 12px 14px;
+      font-size: 13px;
+      border: 1px solid var(--border);
+      background: var(--surface-soft);
+    }
+    .callout h3 { margin: 0 0 6px; font-size: 14px; }
+    .callout ul { margin: 0; padding-left: 18px; }
+    .callout li { margin-bottom: 5px; }
+
+    footer {
+      text-align: center;
+      color: var(--muted);
+      font-size: 12px;
+      margin-top: 22px;
+      padding-top: 14px;
+      border-top: 1px solid var(--border);
+    }
+
+    @media (max-width: 820px) {
+      .ps-grid, .two-col { grid-template-columns: 1fr; }
+      .filter-bar { position: static; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="left">
+      <b>your-financial-plan</b>
+      <span>Advanced Enhancements &middot; Problem Statements, Solutions &amp; Diagrams</span>
+    </div>
+    <nav>
+      <a href="index.html">Architecture Walkthrough</a>
+      <a href="prompts_and_schema.html">Prompts &amp; Key Schema</a>
+      <a href="api_and_ops.html">API, UI &amp; Benchmarks</a>
+      <a href="enhancements.html" class="active">Advanced Enhancements</a>
+    </nav>
+  </header>
+
+  <main>
+    <!-- HERO + EMPIRICAL TELEMETRY PROBLEM STATEMENT -->
+    <section class="hero">
+      <div class="eyebrow">Data-Driven Engineering &middot; Problem &rarr; Solution Blueprint</div>
+      <h1>Advanced Pipeline Enhancements: Speed Levers, Routing &amp; Hardening</h1>
+      <p class="lead">
+        Profiling real multi-document runs (<code>run_v3</code> 16 files, <code>run_ylp_v2_test</code> 5 files, and <code>heic_6p_test</code> 6-frame HEIC)
+        proved that <strong>LLM inference accounts for 95.5%&ndash;97.7% of wall-clock latency</strong>, while PyMuPDF, PaddleOCR, Triage, and Verifier combined take under 4.5%.
+        Every enhancement below directly targets LLM input tokens, LLM output tokens, or page/media routing precision &mdash; with deterministic fallbacks so accuracy never regresses.
+      </p>
+
+      <div class="telemetry-strip">
+        <div class="telemetry-head">
+          <strong>Empirical Latency Breakdown (<code>outputs/run_v3/run_meta.csv</code> &middot; 16 files, 857.66s total)</strong>
+          <span>parse 2.1% &middot; ocr 2.3% &middot; triage 0.0% &middot; verify 0.0% &middot; LLM 95.5%</span>
+        </div>
+        <div class="stacked-bar" role="img" aria-label="Latency breakdown: 2.1% parse, 2.3% OCR, 95.5% LLM">
+          <div class="seg-parse" style="width:2.6%" title="PyMuPDF / Excel Parse: 2.1%"></div>
+          <div class="seg-ocr" style="width:2.9%" title="PaddleOCR: 2.3%"></div>
+          <div class="seg-llm" style="width:94.5%">LLM Decode + Visual Tokens: 95.5%&ndash;97.7% of Total Runtime</div>
+        </div>
+        <div class="telemetry-legend">
+          <span><i class="dot" style="background:var(--blue)"></i>Parse (PyMuPDF / openpyxl): <b>0.4%&ndash;2.1%</b></span>
+          <span><i class="dot" style="background:var(--amber)"></i>Local PaddleOCR: <b>0.7%&ndash;2.3%</b></span>
+          <span><i class="dot" style="background:var(--accent)"></i>Qwen3.8 Inference: <b>95.5%&ndash;97.7%</b> (Primary Bottleneck)</span>
+          <span><i class="dot" style="background:var(--green)"></i>Verifier + Triage: <b>&lt;0.1%</b></span>
+        </div>
+      </div>
+    </section>
+
+    <!-- HIGH-CONTRAST INTERACTIVE FILTER BAR -->
+    <div class="filter-bar" role="tablist" aria-label="Filter enhancement sections">
+      <button class="tab-btn active" data-target="all">All Enhancements (6)</button>
+      <button class="tab-btn" data-target="enh1">01 &middot; Table Fastpath</button>
+      <button class="tab-btn" data-target="enh2">02 &middot; Vision Gate + HSV Chart</button>
+      <button class="tab-btn" data-target="enh3">03 &middot; Hybrid LLM Triage</button>
+      <button class="tab-btn" data-target="enh4">04 &middot; Multi-Frame HEIC/TIFF/GIF</button>
+      <button class="tab-btn" data-target="enh5">05 &middot; PDF Cross-Page Tables</button>
+      <button class="tab-btn" data-target="enh6">06 &middot; Risk Audit &amp; Split Analysis</button>
+    </div>
+
+    <!-- ===================================================================== -->
+    <!-- ENHANCEMENT 01: TABLE HEADER FASTPATH (LEVER #1)                       -->
+    <!-- ===================================================================== -->
+    <article class="enh-section" data-section="enh1">
+      <div class="enh-head">
+        <div>
+          <span class="pill pill-green">Speed Lever #1 &middot; Output-Token Elimination</span>
+          <h2>01. Homogeneous Table Header-Mapper + Python Row Emitter</h2>
+          <p>Modules: <code>solutions/table_fastpath.py</code> &middot; <code>QwenClient.map_table_headers()</code> &middot; Config: <code>llm.table_fastpath</code></p>
+        </div>
+        <span class="pill pill-terracotta">2.89&times; Faster &middot; 4.86&times; More Rows &middot; 0 Truncation</span>
+      </div>
+
+      <div class="ps-grid">
+        <div class="ps-box ps-problem">
+          <strong>Problem Statement</strong>
+          <p>
+            Institutional holdings tables (30&ndash;200 rows of equities, bonds, or yearly policy cash-value schedules) force Qwen3.8 to transcribe hundreds of repetitive JSON rows one token at a time.
+            On a 47-row portfolio workbook, full-LLM extraction hits <code>max_tokens: 1536</code>, takes <code>25.42s</code>, and <strong>truncates ~80% of holdings</strong> (returning only 44 rows).
+            Conversely, blindly hardcoding rules breaks on messy mixed sheets (e.g., <code>sg_wealth_srs_tbill_private_fund.xlsx</code>) or retail bank transaction ledgers.
+          </p>
+        </div>
+        <div class="ps-box ps-solution">
+          <strong>Solution Architecture</strong>
+          <p>
+            Use LLM for <strong>column semantics only</strong>, and Python for <strong>deterministic row emission</strong>.
+            Tables (&ge;8 rows, default <code>apply_to: ["excel"]</code>) pass a deterministic Homogeneity Gate (rejects bank transaction logs &amp; sparse KV cards).
+            One tiny LLM call (<code>max_tokens: 640</code>) inspects headers + 4 sample rows and returns a column map (or <code>use_fastpath: false</code> for heterogeneous rows).
+            Keys are validated strictly against the active YAML schema, Python emits all rows in <code>&lt;2ms</code>, and an <strong>All-or-Nothing Atomic Commit</strong> guarantees zero silent drops if any split sub-section is rejected.
+          </p>
+        </div>
+      </div>
+
+      <div class="diagram-wrap">
+        <div class="diagram-caption">
+          <span>Flow Diagram &middot; Lever #1 Header-Mapper Fastpath with Atomic Rollback</span>
+          <span>Safe on Mixed Tables &middot; Lossless Fallback to Full LLM</span>
+        </div>
+        <svg class="flow-svg" viewBox="0 0 980 265" role="img" aria-label="Table header fastpath architecture diagram">
+          <defs>
+            <marker id="ar1" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8Z" fill="#8c8173"/></marker>
+            <marker id="ar1g" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8Z" fill="#1d8a68"/></marker>
+            <marker id="ar1t" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8Z" fill="#c95d3c"/></marker>
+            <marker id="ar1a" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8Z" fill="#b8860b"/></marker>
+          </defs>
+
+          <!-- Node 1 -->
+          <rect class="n-box n-blue" x="14" y="24" width="146" height="72" rx="9"/>
+          <text class="t-title" x="87" y="52" text-anchor="middle">1. Table Blocks</text>
+          <text class="t-sub" x="87" y="70" text-anchor="middle">Excel [Sheet:] / PDF</text>
+          <text class="t-sub" x="87" y="85" text-anchor="middle">Section Splitter</text>
+
+          <path class="w-line" d="M160 60 H192" marker-end="url(#ar1)"/>
+
+          <!-- Node 2 -->
+          <rect class="n-box n-amber" x="194" y="16" width="174" height="88" rx="9"/>
+          <text class="t-title" x="281" y="42" text-anchor="middle">2. Homogeneity Gate</text>
+          <text class="t-sub" x="281" y="60" text-anchor="middle">&ge;8 rows &middot; 3..18 cols</text>
+          <text class="t-sub" x="281" y="75" text-anchor="middle">Blocks Bank Ledgers</text>
+          <text class="t-sub" x="281" y="90" text-anchor="middle">&amp; Sparse KV Cards</text>
+
+          <path class="w-green" d="M368 60 H404" marker-end="url(#ar1g)"/>
+          <text class="t-tag-g" x="386" y="51" text-anchor="middle">PASS</text>
+
+          <!-- Node 3 -->
+          <rect class="n-box n-terra" x="406" y="16" width="182" height="88" rx="9"/>
+          <text class="t-title" x="497" y="42" text-anchor="middle">3. 1-Shot Header Map</text>
+          <text class="t-sub" x="497" y="60" text-anchor="middle">Headers + 4 sample rows</text>
+          <text class="t-sub" x="497" y="75" text-anchor="middle">max_tokens: 640 (~1.5s)</text>
+          <text class="t-sub" x="497" y="90" text-anchor="middle">use_fastpath: true|false</text>
+
+          <path class="w-green" d="M588 60 H624" marker-end="url(#ar1g)"/>
+          <text class="t-tag-g" x="606" y="51" text-anchor="middle">TRUE</text>
+
+          <!-- Node 4 -->
+          <rect class="n-box n-green" x="626" y="16" width="172" height="88" rx="9"/>
+          <text class="t-title" x="712" y="42" text-anchor="middle">4. Schema + Emitter</text>
+          <text class="t-sub" x="712" y="60" text-anchor="middle">Strict YAML key check</text>
+          <text class="t-sub" x="712" y="75" text-anchor="middle">Python emits ALL rows</text>
+          <text class="t-sub" x="712" y="90" text-anchor="middle">&lt;2ms &middot; 0 truncation</text>
+
+          <path class="w-green" d="M798 60 H828" marker-end="url(#ar1g)"/>
+
+          <!-- Node 5 -->
+          <rect class="n-box n-violet" x="830" y="16" width="136" height="88" rx="9"/>
+          <text class="t-title" x="898" y="42" text-anchor="middle">5. Atomic Commit</text>
+          <text class="t-sub" x="898" y="60" text-anchor="middle">All-or-Nothing</text>
+          <text class="t-sub" x="898" y="75" text-anchor="middle">parent block rule</text>
+          <text class="t-sub" x="898" y="90" text-anchor="middle">&rarr; Verifier</text>
+
+          <!-- Fallback wires down to Residual Full LLM -->
+          <path class="w-dash" d="M281 104 V178 H420" marker-end="url(#ar1a)"/>
+          <text class="t-tag" x="218" y="148">FAIL (KV / Ledger / &lt;8r)</text>
+
+          <path class="w-dash" d="M497 104 V158" marker-end="url(#ar1a)"/>
+          <text class="t-tag" x="556" y="138">use_fastpath: false</text>
+
+          <path class="w-dash" d="M898 104 V196 H690" marker-end="url(#ar1a)"/>
+          <text class="t-tag-r" x="795" y="186" text-anchor="middle">Partial sibling reject &rarr; Atomic Rollback</text>
+
+          <!-- Residual Node -->
+          <rect class="n-box n-dash" x="424" y="160" width="262" height="74" rx="9"/>
+          <text class="t-title" x="555" y="188" text-anchor="middle">Residual Full-LLM Extraction</text>
+          <text class="t-sub" x="555" y="206" text-anchor="middle">Untouched raw_block_text &rarr; Qwen3.8</text>
+          <text class="t-sub" x="555" y="221" text-anchor="middle">100% lossless fallback for mixed/messy blocks</text>
+        </svg>
+      </div>
+
+      <div style="overflow-x:auto;">
+        <table>
+          <thead>
+            <tr>
+              <th>Benchmark File</th>
+              <th>Full LLM (<code>enabled=False</code>)</th>
+              <th>Header Fastpath (<code>enabled=True</code>)</th>
+              <th>Routing Outcome &amp; Verified Gain</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><code>synthetic_47row_portfolio_mixed.xlsx</code><br><span style="color:var(--muted)">(35 Equities + 12 Bonds + Mixed KV sheet)</span></td>
+              <td><code>25.42s</code> &middot; <span class="num-bad">44 rows (truncated)</span></td>
+              <td><span class="num-good">8.81s</span> &middot; <span class="num-good">214/214 grounded (100%)</span></td>
+              <td><strong>2.89&times; faster (-65.3%)</strong> &middot; <strong>4.86&times; completeness</strong> (211 Python + 3 residual LLM)</td>
+            </tr>
+            <tr>
+              <td><code>sg_wealth_srs_tbill_private_fund.xlsx</code><br><span style="color:var(--muted)">(Heterogeneous SRS/CPF/T-Bill/FCN table)</span></td>
+              <td><code>21.09s</code> &middot; 32/32 grounded</td>
+              <td>LLM returned <code>use_fastpath: false</code> &rarr; 32/32 grounded</td>
+              <td>Heterogeneous wrappers cleanly deferred to full LLM reasoning (0 loss)</td>
+            </tr>
+            <tr>
+              <td><code>builders_bank_sample_statement.pdf</code><br><span style="color:var(--muted)">(16-row retail Starbucks/Target ledger)</span></td>
+              <td><code>12.42s</code> &middot; 11/11 grounded</td>
+              <td><code>12.27s</code> &middot; Gate rejected ledger (0 extra calls)</td>
+              <td>Retail transaction ledger blocked deterministically; summary intact</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </article>
+
+    <!-- ===================================================================== -->
+    <!-- ENHANCEMENT 02: CONFIDENCE-GATED VISION + HSV CHART DETECTOR (LEVER #2)-->
+    <!-- ===================================================================== -->
+    <article class="enh-section" data-section="enh2">
+      <div class="enh-head">
+        <div>
+          <span class="pill pill-amber">Speed Lever #2 &middot; Visual-Token Elimination</span>
+          <h2>02. 3-Gate Confidence-Gated Vision + &lt;5ms HSV Color-Chart Detector</h2>
+          <p>Modules: <code>solutions/vision_gate.py</code> &middot; <code>utils/paddle_ocr_server.py</code> &middot; Config: <code>llm.image_vision_mode: "confidence_gated"</code></p>
+        </div>
+        <span class="pill pill-green">-25.4% to -30.7% Latency &middot; Higher Grounding</span>
+      </div>
+
+      <div class="ps-grid">
+        <div class="ps-box ps-problem">
+          <strong>Problem Statement</strong>
+          <p>
+            Sending every standalone image and multi-frame HEIC unconditionally to Qwen3.8 Vision (<code>vision_for_images: true</code>) injects <strong>500&ndash;1,000 visual tokens per frame</strong> &mdash;
+            even for razor-sharp mobile app screenshots where PaddleOCR already reads every digit in <code>~0.15s</code> at <code>0.99</code> confidence.
+            However, turning vision completely off fails on blurry camera photos, handwriting, or visual pie/bar charts embedded above a dense holdings table.
+          </p>
+        </div>
+        <div class="ps-box ps-solution">
+          <strong>Solution Architecture</strong>
+          <p>
+            Run fast PaddleOCR (returning per-box <code>avg_score</code>, <code>low_conf_ratio</code>, <code>text_area_ratio</code>) plus a <strong>&lt;5ms Pillow/NumPy HSV color-block detector</strong> first.
+            Three sequential gates route each frame independently inside multi-frame uploads: crisp screenshots take the <strong>text-only fast path</strong>;
+            blurry photos, sparse text, or colorful multi-hue charts automatically attach <code>image_url</code> for VLM; and <strong>Gate 3</strong> auto-retries only frames with 0 rows or ungrounded numeric errors.
+          </p>
+        </div>
+      </div>
+
+      <div class="diagram-wrap">
+        <div class="diagram-caption">
+          <span>Flow Diagram &middot; Per-Frame 3-Gate Vision Router &amp; HSV Chart Detector</span>
+          <span>Zero Visual Tokens on Crisp Screenshots &middot; Automatic VLM on Blur / Charts</span>
+        </div>
+        <svg class="flow-svg" viewBox="0 0 980 285" role="img" aria-label="Confidence-gated vision architecture diagram">
+          <defs>
+            <marker id="ar2" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8Z" fill="#8c8173"/></marker>
+            <marker id="ar2g" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8Z" fill="#1d8a68"/></marker>
+            <marker id="ar2t" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8Z" fill="#c95d3c"/></marker>
+            <marker id="ar2a" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8Z" fill="#b8860b"/></marker>
+          </defs>
+
+          <!-- Input -->
+          <rect class="n-box n-blue" x="14" y="64" width="144" height="84" rx="9"/>
+          <text class="t-title" x="86" y="92" text-anchor="middle">Image / Frame</text>
+          <text class="t-sub" x="86" y="110" text-anchor="middle">Clamped &le;1024px</text>
+          <text class="t-sub" x="86" y="125" text-anchor="middle">PaddleOCR (~0.15s)</text>
+          <text class="t-sub" x="86" y="140" text-anchor="middle">+ HSV Scan (&lt;5ms)</text>
+
+          <path class="w-line" d="M158 106 H192" marker-end="url(#ar2)"/>
+
+          <!-- Gate 1 -->
+          <rect class="n-box n-amber" x="194" y="54" width="170" height="104" rx="9"/>
+          <text class="t-title" x="279" y="80" text-anchor="middle">Gate 1: OCR Quality</text>
+          <text class="t-sub" x="279" y="99" text-anchor="middle">avg_score &ge; 0.88</text>
+          <text class="t-sub" x="279" y="114" text-anchor="middle">low_conf &le; 15%</text>
+          <text class="t-sub" x="279" y="129" text-anchor="middle">text non-empty</text>
+          <text class="t-sub" x="279" y="144" text-anchor="middle">(catches blur/glare)</text>
+
+          <path class="w-green" d="M364 106 H398" marker-end="url(#ar2g)"/>
+
+          <!-- Gate 2 -->
+          <rect class="n-box n-amber" x="400" y="46" width="194" height="120" rx="9"/>
+          <text class="t-title" x="497" y="72" text-anchor="middle">Gate 2: Layout &amp; Chart</text>
+          <text class="t-sub" x="497" y="91" text-anchor="middle">&ge;120 chars &middot; &ge;2 numbers</text>
+          <text class="t-sub" x="497" y="106" text-anchor="middle">orphan noise &le; 35%</text>
+          <text class="t-sub" x="497" y="121" text-anchor="middle">HSV color_ratio &lt; 4%</text>
+          <text class="t-sub" x="497" y="136" text-anchor="middle">or hues &lt; 2 (top 12% cut)</text>
+          <text class="t-sub" x="497" y="152" text-anchor="middle">(catches pie/bar charts)</text>
+
+          <!-- Fast Path (Top right) -->
+          <path class="w-green" d="M594 82 H646" marker-end="url(#ar2g)"/>
+          <text class="t-tag-g" x="620" y="73" text-anchor="middle">CRISP</text>
+
+          <rect class="n-box n-green" x="648" y="24" width="166" height="86" rx="9"/>
+          <text class="t-title" x="731" y="50" text-anchor="middle">Text-Only Fastpath</text>
+          <text class="t-sub" x="731" y="68" text-anchor="middle">use_vision = False</text>
+          <text class="t-sub" x="731" y="83" text-anchor="middle">0 visual tokens</text>
+          <text class="t-sub" x="731" y="98" text-anchor="middle">Merges multi-frame</text>
+
+          <!-- Vision Path (Bottom right) -->
+          <path class="w-terra" d="M279 158 V226 H644" marker-end="url(#ar2t)"/>
+          <path class="w-terra" d="M497 166 V226" />
+          <text class="t-tag" x="392" y="218" text-anchor="middle">LOW CONF / BLUR / SPARSE / COLORFUL CHART</text>
+
+          <rect class="n-box n-terra" x="648" y="182" width="166" height="86" rx="9"/>
+          <text class="t-title" x="731" y="208" text-anchor="middle">VLM Vision Path</text>
+          <text class="t-sub" x="731" y="226" text-anchor="middle">use_vision = True</text>
+          <text class="t-sub" x="731" y="241" text-anchor="middle">OCR hint + image_url</text>
+          <text class="t-sub" x="731" y="256" text-anchor="middle">Full visual reading</text>
+
+          <!-- Gate 3 Safety Net -->
+          <path class="w-green" d="M814 67 H842" marker-end="url(#ar2g)"/>
+          <rect class="n-box n-violet" x="844" y="24" width="124" height="96" rx="9"/>
+          <text class="t-title" x="906" y="48" text-anchor="middle">Gate 3 Safety</text>
+          <text class="t-sub" x="906" y="66" text-anchor="middle">0 rows OR</text>
+          <text class="t-sub" x="906" y="81" text-anchor="middle">&gt;30% numeric</text>
+          <text class="t-sub" x="906" y="96" text-anchor="middle">ungrounded</text>
+          <text class="t-sub" x="906" y="111" text-anchor="middle">(numeric only)</text>
+
+          <path class="w-dash" d="M906 120 V225 H816" marker-end="url(#ar2a)"/>
+          <text class="t-tag" x="900" y="176" text-anchor="end">Targeted retry</text>
+        </svg>
+      </div>
+
+      <div class="kpi-grid">
+        <div class="kpi-card">
+          <small>6-Frame HEIC Speedup</small>
+          <strong class="num-good">39.62s &rarr; 29.55s</strong>
+          <span>-10.07s (-25.4%) &middot; 6/6 fastpath</span>
+        </div>
+        <div class="kpi-card">
+          <small>6-Frame Grounding</small>
+          <strong class="num-good">85.2% &rarr; 97.9%</strong>
+          <span>46/54 &rarr; 46/47 grounded</span>
+        </div>
+        <div class="kpi-card">
+          <small>Single Brokerage PNG</small>
+          <strong class="num-good">32.73s &rarr; 22.67s</strong>
+          <span>-30.7% &middot; 30/30 grounded, 0 retry</span>
+        </div>
+        <div class="kpi-card">
+          <small>HSV Chart Signal Margin</small>
+          <strong class="num-accent">&gt;14&times; Separation</strong>
+          <span>Real docs &le;0.0063 vs Chart 0.0889 (&lt;5ms)</span>
+        </div>
+      </div>
+
+      <div style="overflow-x:auto;">
+        <table>
+          <thead>
+            <tr>
+              <th>Test Media</th>
+              <th>HSV Color Ratio / Hues</th>
+              <th>Vision Always</th>
+              <th>Confidence-Gated (Calibrated)</th>
+              <th>Gate Decision</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><code>sample_wealth_bundle_6pages.heic</code> (6f)</td>
+              <td><code>0.0026&ndash;0.0063</code> / <code>0</code> hues</td>
+              <td><code>39.62s</code> &middot; 46/54 grounded</td>
+              <td><span class="num-good">29.55s</span> &middot; <span class="num-good">46/47 grounded</span></td>
+              <td>6/6 <code>ocr_high_confidence</code> (<code>avg 0.97&ndash;0.99</code>)</td>
+            </tr>
+            <tr>
+              <td><code>highres_brokerage_2048px.png</code> (v1)</td>
+              <td><code>0.0000</code> / <code>0</code> hues</td>
+              <td><code>32.73s</code> &middot; 30/30 grounded</td>
+              <td><span class="num-good">22.67s</span> &middot; <span class="num-good">30/30 grounded</span></td>
+              <td><code>ocr_high_confidence</code> (<code>retry=0</code>)</td>
+            </tr>
+            <tr>
+              <td><code>sample_brokerage_iphone.heic</code> (v2)</td>
+              <td><code>0.0000</code> / <code>0</code> hues</td>
+              <td><code>14.57s</code> &middot; 16 rows</td>
+              <td><span class="num-good">12.62s</span> &middot; 16 rows</td>
+              <td><code>ocr_high_confidence</code> (-13.4%)</td>
+            </tr>
+            <tr>
+              <td><code>synthetic_pie_chart.png</code> &amp; <code>mixed_chart+table</code></td>
+              <td><span class="num-accent">0.0889 / 3 hues</span> (<code>4.64ms</code>)</td>
+              <td><code>4.23s</code> &middot; 4/4 slices</td>
+              <td><span class="num-good">3.96s</span> &middot; 4/4 slices (auto-VLM)</td>
+              <td>Auto-triggered VLM (<code>colorful_chart_region</code> / <code>sparse_text</code>)</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </article>
+
+    <!-- ===================================================================== -->
+    <!-- ENHANCEMENT 03: DUAL LARGE-PDF TRIAGE (HYBRID_LLM | RULE)              -->
+    <!-- ===================================================================== -->
+    <article class="enh-section" data-section="enh3">
+      <div class="enh-head">
+        <div>
+          <span class="pill pill-blue">Recall &amp; Multilingual Breakthrough</span>
+          <h2>03. Dual Large-PDF Triage (<code>hybrid_llm</code> | <code>rule</code>)</h2>
+          <p>Modules: <code>solutions/page_triage.py</code> &middot; <code>QwenClient.select_triage_pages()</code> &middot; Config: <code>pdf.triage_mode</code></p>
+        </div>
+        <span class="pill pill-blue">Equitable 2 &rarr; 23 Rows &middot; Schwab 96 &rarr; 117 Rows</span>
+      </div>
+
+      <div class="ps-grid">
+        <div class="ps-box ps-problem">
+          <strong>Problem Statement</strong>
+          <p>
+            Rule-only keyword scoring breaks on non-English statements (Chinese/Japanese/European) and misses late-document continuation tables whose headers only appear once
+            (e.g., <code>equitable_sample_insurance_policy.pdf</code> 57p missed late value tables P42&ndash;52 and yielded only 2 rows; <code>schwab</code> 19p missed summary pages P1, P3, P12).
+          </p>
+        </div>
+        <div class="ps-box ps-solution">
+          <strong>Solution Architecture</strong>
+          <p>
+            <code>pdf.triage_mode: "hybrid_llm"</code> computes language-agnostic structural geometry (numeric/table/pipe density, line regularity) + extracts PDF bookmarks/TOC,
+            builds compact 1-line fingerprints for up to 40 candidates, and sends <strong>1 single 160-token LLM routing call</strong> (12s timeout cap) returning <code>{"p":[...]}</code> &mdash;
+            with seamless fallback to deterministic <code>rule</code> ranking on timeout or SLA pressure.
+          </p>
+        </div>
+      </div>
+
+      <div class="diagram-wrap">
+        <div class="diagram-caption">
+          <span>Flow Diagram &middot; Language-Agnostic Hybrid LLM Page Router</span>
+          <span>160-Token Router Call &middot; Zero-Downtime Deterministic Fallback</span>
+        </div>
+        <svg class="flow-svg" viewBox="0 0 980 200" role="img" aria-label="Hybrid LLM PDF triage architecture diagram">
+          <defs>
+            <marker id="ar3" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8Z" fill="#8c8173"/></marker>
+            <marker id="ar3g" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8Z" fill="#1d8a68"/></marker>
+            <marker id="ar3a" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8Z" fill="#b8860b"/></marker>
+          </defs>
+
+          <rect class="n-box n-blue" x="14" y="24" width="166" height="76" rx="9"/>
+          <text class="t-title" x="97" y="52" text-anchor="middle">Large PDF (&gt;9p)</text>
+          <text class="t-sub" x="97" y="70" text-anchor="middle">PyMuPDF fast probe</text>
+          <text class="t-sub" x="97" y="85" text-anchor="middle">+ OCR (&lt;60ch pages)</text>
+
+          <path class="w-line" d="M180 62 H214" marker-end="url(#ar3)"/>
+
+          <rect class="n-box n-amber" x="216" y="24" width="194" height="76" rx="9"/>
+          <text class="t-title" x="313" y="50" text-anchor="middle">Geometry + PDF TOC</text>
+          <text class="t-sub" x="313" y="68" text-anchor="middle">Language-agnostic density</text>
+          <text class="t-sub" x="313" y="84" text-anchor="middle">Top-40 1-line fingerprints</text>
+
+          <path class="w-green" d="M410 62 H448" marker-end="url(#ar3g)"/>
+
+          <rect class="n-box n-terra" x="450" y="24" width="212" height="76" rx="9"/>
+          <text class="t-title" x="556" y="50" text-anchor="middle">1-Shot LLM Page Router</text>
+          <text class="t-sub" x="556" y="68" text-anchor="middle">max_tokens: 160 &middot; cap 12s</text>
+          <text class="t-sub" x="556" y="84" text-anchor="middle">Output: {"p":[1,3,12,...]}</text>
+
+          <path class="w-green" d="M662 62 H706" marker-end="url(#ar3g)"/>
+
+          <rect class="n-box n-green" x="708" y="24" width="254" height="76" rx="9"/>
+          <text class="t-title" x="835" y="50" text-anchor="middle">Top 8&ndash;12 Pages &rarr; MD Upgrade</text>
+          <text class="t-sub" x="835" y="68" text-anchor="middle">find_tables() &rarr; Markdown</text>
+          <text class="t-sub" x="835" y="84" text-anchor="middle">Adaptive 8&rarr;12p when SLA &ge;30s</text>
+
+          <path class="w-dash" d="M556 100 V152 H835 V102" marker-end="url(#ar3a)"/>
+          <rect class="n-box n-dash" x="450" y="132" width="268" height="44" rx="8"/>
+          <text class="t-sub" x="584" y="159" text-anchor="middle">mode="rule" or router timeout &rarr; Deterministic Ranker</text>
+        </svg>
+      </div>
+    </article>
+
+    <!-- ===================================================================== -->
+    <!-- ENHANCEMENT 04: MULTI-FRAME HEIC/TIFF/GIF CONCURRENT EXTRACTION       -->
+    <!-- ===================================================================== -->
+    <article class="enh-section" data-section="enh4">
+      <div class="enh-head">
+        <div>
+          <span class="pill pill-violet">Mobile &amp; Container Media Support</span>
+          <h2>04. Multi-Frame HEIC / HEIF / TIFF / GIF Concurrent Pipeline</h2>
+          <p>Modules: <code>utils/image_utils.py</code> &middot; <code>solutions/pipeline.py</code> &middot; <code>utils/run_store.py</code> &middot; Config: <code>image.max_frames: 8</code></p>
+        </div>
+        <span class="pill pill-violet">Up to 8 Frames &middot; Concurrent OCR &middot; UI ?page=N</span>
+      </div>
+
+      <div class="ps-grid">
+        <div class="ps-box ps-problem">
+          <strong>Problem Statement</strong>
+          <p>
+            iOS users and document scanners frequently upload multi-image containers (multi-frame <code>.heic</code>/<code>.heif</code> bursts, multi-page scanned <code>.tiff</code>, or animated <code>.gif</code>).
+            Single-frame image loaders silently dropped frames 2..N, losing entire statements packed into one file.
+          </p>
+        </div>
+        <div class="ps-box ps-solution">
+          <strong>Solution Architecture</strong>
+          <p>
+            <code>normalize_image_frames()</code> iterates container frames up to <code>image.max_frames: 8</code>, deduplicates byte-identical auxiliary thumbnails safely, clamps each frame to <code>&le;1024px</code> JPEG,
+            runs concurrent <code>/ocr/batch</code> (under 1s for 6 frames), routes every frame independently through the Vision Gate, and serves exact per-frame previews via <code>/preview?page=N</code> in the Review UI.
+          </p>
+        </div>
+      </div>
+
+      <div class="diagram-wrap">
+        <div class="diagram-caption">
+          <span>Flow Diagram &middot; Multi-Frame Container Unpacking &amp; Concurrent Fan-Out</span>
+          <span>Verified on <code>dataset/sample_wealth_bundle_6pages.heic</code> (6 Frames, 9 YLP Categories)</span>
+        </div>
+        <svg class="flow-svg" viewBox="0 0 980 150" role="img" aria-label="Multi-frame HEIC concurrent pipeline diagram">
+          <defs>
+            <marker id="ar4" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8Z" fill="#8c8173"/></marker>
+            <marker id="ar4g" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8Z" fill="#1d8a68"/></marker>
+          </defs>
+          <rect class="n-box n-violet" x="14" y="28" width="166" height="86" rx="9"/>
+          <text class="t-title" x="97" y="56" text-anchor="middle">HEIC / TIFF / GIF</text>
+          <text class="t-sub" x="97" y="74" text-anchor="middle">1..8 frames packed</text>
+          <text class="t-sub" x="97" y="90" text-anchor="middle">pillow-heif + Pillow</text>
+
+          <path class="w-line" d="M180 71 H212" marker-end="url(#ar4)"/>
+
+          <rect class="n-box n-blue" x="214" y="28" width="194" height="86" rx="9"/>
+          <text class="t-title" x="311" y="56" text-anchor="middle">normalize_image_frames</text>
+          <text class="t-sub" x="311" y="74" text-anchor="middle">Clamp &le;1024px JPEG</text>
+          <text class="t-sub" x="311" y="90" text-anchor="middle">Safe byte-identical dedup</text>
+
+          <path class="w-line" d="M408 71 H440" marker-end="url(#ar4)"/>
+
+          <rect class="n-box n-amber" x="442" y="28" width="168" height="86" rx="9"/>
+          <text class="t-title" x="526" y="56" text-anchor="middle">Concurrent OCR</text>
+          <text class="t-sub" x="526" y="74" text-anchor="middle">ocr_batch (6f &lt;1.6s)</text>
+          <text class="t-sub" x="526" y="90" text-anchor="middle">Per-frame avg_score</text>
+
+          <path class="w-green" d="M610 71 H642" marker-end="url(#ar4g)"/>
+
+          <rect class="n-box n-green" x="644" y="28" width="154" height="86" rx="9"/>
+          <text class="t-title" x="721" y="56" text-anchor="middle">Per-Frame Gate</text>
+          <text class="t-sub" x="721" y="74" text-anchor="middle">Crisp &rarr; Text-only</text>
+          <text class="t-sub" x="721" y="90" text-anchor="middle">Blur/Chart &rarr; VLM</text>
+
+          <path class="w-green" d="M798 71 H828" marker-end="url(#ar4g)"/>
+
+          <rect class="n-box n-terra" x="830" y="28" width="136" height="86" rx="9"/>
+          <text class="t-title" x="898" y="56" text-anchor="middle">UI &amp; CSV Output</text>
+          <text class="t-sub" x="898" y="74" text-anchor="middle">Frame 1..N tagged</text>
+          <text class="t-sub" x="898" y="90" text-anchor="middle">/preview?page=N</text>
+        </svg>
+      </div>
+    </article>
+
+    <!-- ===================================================================== -->
+    <!-- ENHANCEMENT 05: PDF CROSS-PAGE TABLE HEADER CARRY-FORWARD              -->
+    <!-- ===================================================================== -->
+    <article class="enh-section" data-section="enh5">
+      <div class="enh-head">
+        <div>
+          <span class="pill pill-blue">PDF-Only &middot; &lt;1ms Deterministic Continuity</span>
+          <h2>05. PDF Cross-Page Table Header &amp; Context Carry-Forward</h2>
+          <p>Modules: <code>solutions/page_triage.py</code> (<code>carry_forward_cross_page_table_headers</code>, <code>build_cross_chunk_pdf_context</code>) &middot; <code>solutions/pipeline.py</code></p>
+        </div>
+        <span class="pill pill-green">&lt;1ms &middot; 0 Extra LLM Calls &middot; Chained P1&rarr;P2&rarr;P3+</span>
+      </div>
+
+      <div class="ps-grid">
+        <div class="ps-box ps-problem">
+          <strong>Problem Statement</strong>
+          <p>
+            When a multi-page PDF table spans consecutive pages without repeating column headers on pages 2..N, two silent failures occur:
+            (1) PyMuPDF's per-page <code>find_tables().to_markdown()</code> promotes Page k+1's <strong>first real data row</strong> above <code>|---|</code> as if it were the column header; and
+            (2) when dense tables split across LLM chunks (e.g., Chunk 1 = P1&ndash;P2, Chunk 2 = P3&ndash;P4), Chunk 2 loses column headers, currency, and section titles.
+          </p>
+        </div>
+        <div class="ps-box ps-solution">
+          <strong>Solution Architecture</strong>
+          <p>
+            Two deterministic PDF-only passes costing <code>&lt;1ms</code> and 0 extra LLM calls:
+            (A) <code>carry_forward_cross_page_table_headers()</code> checks consecutive pages with identical column counts; whenever Page k+1's top Markdown line looks like a data row (amounts/dates) or follows a <code>continued</code> cue, it restores Page k's real header above <code>|---|</code> and rescues the promoted row as Row 1 (chaining cleanly across 3+ pages);
+            (B) <code>build_cross_chunk_pdf_context()</code> injects a 1-line (~25-token) header/currency bridge into adjacent PDF chunks without mutating source text.
+          </p>
+        </div>
+      </div>
+
+      <div class="diagram-wrap">
+        <div class="diagram-caption">
+          <span>Flow Diagram &middot; PDF Cross-Page Header Rescue &amp; Cross-Chunk Context Bridge</span>
+          <span>PDF-Only &middot; Preserves Verbatim Grounding &middot; Skips Already-Repeated Headers</span>
+        </div>
+        <svg class="flow-svg" viewBox="0 0 980 185" role="img" aria-label="PDF cross-page table header carry-forward diagram">
+          <defs>
+            <marker id="ar5" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8Z" fill="#8c8173"/></marker>
+            <marker id="ar5g" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8Z" fill="#1d8a68"/></marker>
+            <marker id="ar5b" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0 L8 4 L0 8Z" fill="#3b6fd8"/></marker>
+          </defs>
+
+          <rect class="n-box n-blue" x="14" y="24" width="206" height="96" rx="9"/>
+          <text class="t-title" x="117" y="48" text-anchor="middle">Page k (Header Owner)</text>
+          <text class="t-sub" x="117" y="66" text-anchor="middle">|Ticker|Shares|Cost|MV|</text>
+          <text class="t-sub" x="117" y="81" text-anchor="middle">|---|---|---|---|</text>
+          <text class="t-sub" x="117" y="96" text-anchor="middle">|AAPL|600|$108k|$139k|</text>
+          <text class="t-sub" x="117" y="111" text-anchor="middle">4 cols &middot; Currency: USD</text>
+
+          <path class="w-green" d="M220 72 H268" marker-end="url(#ar5g)"/>
+          <text class="t-tag-g" x="244" y="62" text-anchor="middle">Carry</text>
+
+          <rect class="n-box n-amber" x="270" y="24" width="218" height="96" rx="9"/>
+          <text class="t-title" x="379" y="48" text-anchor="middle">Page k+1 (Raw PyMuPDF)</text>
+          <text class="t-tag-r" x="379" y="66" text-anchor="middle">|MSFT|160|$60k|$71k| &larr; bug!</text>
+          <text class="t-sub" x="379" y="81" text-anchor="middle">|---|---|---|---|</text>
+          <text class="t-sub" x="379" y="96" text-anchor="middle">|VOO|350|$161k|$190k|</text>
+          <text class="t-sub" x="379" y="111" text-anchor="middle">Same 4 cols &middot; top row = data</text>
+
+          <path class="w-green" d="M488 72 H534" marker-end="url(#ar5g)"/>
+          <text class="t-tag-g" x="511" y="62" text-anchor="middle">Fix</text>
+
+          <rect class="n-box n-green" x="536" y="18" width="234" height="108" rx="9"/>
+          <text class="t-title" x="653" y="42" text-anchor="middle">Page k+1 (Repaired MD)</text>
+          <text class="t-tag-g" x="653" y="59" text-anchor="middle">|Ticker|Shares|Cost|MV|</text>
+          <text class="t-sub" x="653" y="74" text-anchor="middle">|---|---|---|---|</text>
+          <text class="t-tag-b" x="653" y="89" text-anchor="middle">|MSFT|160|$60k|$71k| &larr; rescued</text>
+          <text class="t-sub" x="653" y="104" text-anchor="middle">|VOO|350|$161k|$190k|</text>
+          <text class="t-sub" x="653" y="119" text-anchor="middle">Chains to Page k+2 automatically</text>
+
+          <path class="w-line" d="M770 72 H804" marker-end="url(#ar5)"/>
+
+          <rect class="n-box n-violet" x="806" y="24" width="160" height="96" rx="9"/>
+          <text class="t-title" x="886" y="50" text-anchor="middle">Chunk 2 Prompt</text>
+          <text class="t-sub" x="886" y="68" text-anchor="middle">1-line carry_context</text>
+          <text class="t-sub" x="886" y="83" text-anchor="middle">Last header + USD</text>
+          <text class="t-sub" x="886" y="98" text-anchor="middle">+ Prev section</text>
+          <text class="t-sub" x="886" y="113" text-anchor="middle">(~25 tokens)</text>
+
+          <rect class="n-box n-dash" x="270" y="138" width="500" height="34" rx="7"/>
+          <text class="t-sub" x="520" y="159" text-anchor="middle">Safety guards: skips if header already repeated OR col_count differs (zero false merges)</text>
+        </svg>
+      </div>
+    </article>
+
+    <!-- ===================================================================== -->
+    <!-- ENHANCEMENT 06: RISK AUDIT, HARDENING & UPPER/BOTTOM SPLIT ANALYSIS    -->
+    <!-- ===================================================================== -->
+    <article class="enh-section" data-section="enh6">
+      <div class="enh-head">
+        <div>
+          <span class="pill pill-red">Engineering Rigor &middot; Hardening &amp; Architecture Decisions</span>
+          <h2>06. Risk Audit Log &amp; Why We Rejected Blind Upper/Bottom Page Splitting</h2>
+          <p>Real bugs caught via 17-file full-dataset testing (<code>run_fastpath_v4</code>: 17/17 OK, 688/688 grounded) + trade-off analysis for future layout cropping</p>
+        </div>
+        <span class="pill pill-green">5 Risks Hardened &middot; 21/21 Unit Tests Passing</span>
+      </div>
+
+      <h3 style="margin:0 0 8px; font-size:15px;">A. Production Hardening Audit (Real Edge Cases Caught &amp; Closed)</h3>
+      <div style="overflow-x:auto; margin-bottom:18px;">
+        <table>
+          <thead>
+            <tr>
+              <th>Risk Found</th>
+              <th>Root Cause</th>
+              <th>Hardened Fix Implemented</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><span class="pill pill-red">High</span> Partial Parent-Table Drop</td>
+              <td>Split sub-sections (<code>Equities</code> + <code>Fixed Income</code>) shared one <code>raw_block_text</code>; accepting one &amp; rejecting the other stripped the whole parent block.</td>
+              <td><code>commit_atomic_table_fastpath()</code> enforces <strong>All-or-Nothing</strong> parent-block commit; any rejected sibling rolls back the whole block to full LLM.</td>
+            </tr>
+            <tr>
+              <td><span class="pill pill-amber">Med-High</span> Gate 3 False VLM Retries</td>
+              <td>Gate 3 counted non-numeric enum strings (<code>"Stocks"</code>) and triggered on structural math mismatches even when 100% of numbers were OCR-grounded (doubled 5 brokerage images to 85&ndash;100s).</td>
+              <td>Gate 3 now evaluates <strong>numeric records only</strong> (<code>value_numeric is not None</code>) and requires <code>ungrounded_numeric &gt; 0</code> alongside math mismatches (<code>highres_brokerage</code>: <code>100.82s &rarr; 22.67s</code>).</td>
+            </tr>
+            <tr>
+              <td><span class="pill pill-amber">Med-High</span> Noisy PDF +1 Call Overhead</td>
+              <td><code>find_tables()</code> on complex PDFs (<code>carson_bank</code>, <code>ubs</code>) produced 4 candidate tables each that LLM rejected (<code>accepted=0</code>), wasting +1 round-trip.</td>
+              <td>Added <code>table_fastpath.apply_to: ["excel"]</code> default so noisy PDFs pay 0 overhead while Excel large portfolios get the full 2.89&times; boost.</td>
+            </tr>
+            <tr>
+              <td><span class="pill pill-blue">Medium</span> Mixed Chart + Dense Table Screenshot</td>
+              <td>A dense bottom holdings table pushed OCR chars &amp; text area past Gate 2 thresholds, risking blind skipping of a top pie chart.</td>
+              <td>Added <code>&lt;5ms</code> Pillow/NumPy <code>detect_colorful_graphic_region()</code> (multi-hue saturated block + vertical span, top 12% header masked).</td>
+            </tr>
+            <tr>
+              <td><span class="pill pill-violet">Low-Med</span> Hallucinated Column Key &amp; Mode Leak</td>
+              <td>Unvalidated column keys could emit off-schema names; Gate 3 didn't check <code>mode == "confidence_gated"</code> when <code>mode="off"</code>.</td>
+              <td>Strict active-YAML schema key filtering in <code>emit_records_from_table_mapping()</code> + explicit <code>mode == "confidence_gated"</code> guard in <code>pipeline.py</code>.</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h3 style="margin:0 0 8px; font-size:15px;">B. Architectural Decision: Blind 50/50 Upper/Bottom Split vs Layout-Aware Cropping</h3>
+      <div class="diagram-wrap">
+        <div class="diagram-caption">
+          <span>Visual Trade-Off &middot; Why Blind 50/50 Splitting Fails on Financial Statements</span>
+          <span>Current Status: Not Implemented (Deliberate) &middot; Future Roadmap Ready</span>
+        </div>
+        <svg class="flow-svg" viewBox="0 0 980 180" role="img" aria-label="Comparison of blind 50/50 split vs layout-aware chart bbox crop">
+          <!-- Left: Rejected Blind Split -->
+          <rect class="n-box n-red" x="14" y="14" width="460" height="152" rx="10"/>
+          <text class="t-title" x="34" y="38">Rejected: Blind 50/50 Upper / Bottom Cut</text>
+          <rect x="34" y="50" width="130" height="100" rx="6" fill="#fff" stroke="#b84238" stroke-width="1.3"/>
+          <text class="t-sub" x="99" y="67" text-anchor="middle">Currency: USD</text>
+          <rect x="46" y="75" width="106" height="62" rx="3" fill="#ecf3fe" stroke="#3b6fd8" stroke-width="1"/>
+          <text class="t-sub" x="99" y="92" text-anchor="middle">Table Header</text>
+          <text class="t-sub" x="99" y="128" text-anchor="middle">Rows 6..12</text>
+          <line x1="26" y1="102" x2="172" y2="102" stroke="#b84238" stroke-width="2.2" stroke-dasharray="5 3"/>
+          <text class="t-tag-r" x="184" y="74">&times; Cuts mid-table (bottom loses headers)</text>
+          <text class="t-tag-r" x="184" y="98">&times; Bottom loses top Currency / As-Of Date</text>
+          <text class="t-tag-r" x="184" y="122">&times; 2 serial LLM calls on single-slot server</text>
+          <text class="t-sub" x="184" y="146">Result: higher latency + broken alignment</text>
+
+          <!-- Right: Preferred Layout-Aware Path -->
+          <rect class="n-box n-green" x="506" y="14" width="460" height="152" rx="10"/>
+          <text class="t-title" x="526" y="38">Preferred Strategy: HSV Whole-Frame + Future BBox / Gutter</text>
+          <rect x="526" y="50" width="130" height="100" rx="6" fill="#fff" stroke="#1d8a68" stroke-width="1.3"/>
+          <rect x="536" y="60" width="110" height="34" rx="4" fill="#fcece4" stroke="#c95d3c" stroke-width="1.2"/>
+          <text class="t-sub" x="591" y="81" text-anchor="middle">Chart BBox &rarr; VLM</text>
+          <rect x="536" y="100" width="110" height="42" rx="4" fill="#e6f5f0" stroke="#1d8a68" stroke-width="1.2"/>
+          <text class="t-sub" x="591" y="125" text-anchor="middle">Intact Table &rarr; Text</text>
+          <text class="t-tag-g" x="676" y="74">&check; Now: &lt;5ms HSV detects chart &rarr; 1 VLM call</text>
+          <text class="t-tag-g" x="676" y="98">&check; Future PDF: crop ONLY chart bbox (PyMuPDF)</text>
+          <text class="t-tag-g" x="676" y="122">&check; Future Long Mobile (H/W &gt; 2.2): gutter split</text>
+          <text class="t-sub" x="676" y="146">Zero broken headers &middot; Top context preserved</text>
+        </svg>
+      </div>
+
+      <div class="two-col">
+        <div class="callout">
+          <h3>Pros of Upper / Bottom Splitting</h3>
+          <ul>
+            <li>Decouples top visual chart from bottom holdings table (halves VLM visual tokens on chart half).</li>
+            <li>Doubles effective resolution for ultra-tall scrolling mobile screenshots before <code>1024px</code> clamp.</li>
+            <li>Enables cheaper localized Gate 3 retry if only one half fails grounding.</li>
+          </ul>
+        </div>
+        <div class="callout">
+          <h3>Cons &amp; When We Will Actually Add It</h3>
+          <ul>
+            <li>Blind 50/50 cuts split tables across halves, strip column headers, and drop top-of-page currency/date context.</li>
+            <li>On single-slot local Qwen3.8, 2 serial LLM calls add prefill latency unless one half bypasses LLM.</li>
+            <li><strong>Trigger to build later</strong>: real user uploads with <code>H/W &gt; 2.2</code> scrolling screenshots (whitespace gutter split) or digital PDFs containing data-only embedded charts (PyMuPDF chart <code>bbox</code> crop).</li>
+          </ul>
+        </div>
+      </div>
+    </article>
+
+    <footer>
+      your-financial-plan &middot; Warm Editorial Blueprint Documentation &middot; All benchmarks measured on local Qwen3.8 + PaddleOCR (21/21 unit tests passing)
+    </footer>
+  </main>
+
+  <script>
+    const buttons = document.querySelectorAll('.tab-btn');
+    const sections = document.querySelectorAll('.enh-section');
+
+    function showSection(target) {
+      buttons.forEach(btn => btn.classList.toggle('active', btn.dataset.target === target));
+      sections.forEach(sec => {
+        const visible = target === 'all' || sec.dataset.section === target;
+        sec.classList.toggle('hidden', !visible);
+      });
+    }
+
+    buttons.forEach(btn => {
+      btn.addEventListener('click', () => showSection(btn.dataset.target));
+    });
+  </script>
+</body>
+</html>
