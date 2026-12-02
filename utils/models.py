@@ -54,7 +54,7 @@ class ProcessingStats(BaseModel):
     table_tiers: dict[str, int] = Field(default_factory=dict)
     step_latencies: dict[str, float] = Field(default_factory=dict)
     elapsed_sec: float = 0.0
-    sla_timeout_sec: float = 50.0
+    sla_timeout_sec: float = 60.0
     within_sla: bool = True
     partial_due_to_sla: bool = False
     warnings: List[str] = Field(default_factory=list)
@@ -88,9 +88,9 @@ class PageUnit:
 
 
 class DeadlineBudget:
-    """Monotonic wall-clock tracker to enforce the <50s sync API SLA."""
+    """Monotonic wall-clock tracker to enforce the <60s sync API SLA."""
 
-    def __init__(self, hard_limit_sec: float = 50.0, soft_margin_sec: float = 4.0) -> None:
+    def __init__(self, hard_limit_sec: float = 60.0, soft_margin_sec: float = 4.0) -> None:
         self.start_time = time.monotonic()
         self.hard_limit_sec = hard_limit_sec
         self.soft_limit_sec = max(5.0, hard_limit_sec - soft_margin_sec)

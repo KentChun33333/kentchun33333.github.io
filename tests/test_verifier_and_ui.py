@@ -1766,6 +1766,7 @@ class TestVerifierAndUI(unittest.TestCase):
         import inspect
 
         client = TestClient(api_app.app)
+        html_text = client.get("/ui").text
         css_text = client.get("/ui/assets/css/app.css").text
         js_text = client.get("/ui/assets/js/app.js").text
 
@@ -1773,12 +1774,42 @@ class TestVerifierAndUI(unittest.TestCase):
         self.assertIn(".preview-body.is-zoomed", css_text)
         self.assertIn(".preview-img-wrap.is-zoomed", css_text)
         self.assertIn(".lightbox-backdrop", css_text)
+        self.assertIn(".queue-search-box", css_text)
+        self.assertIn(".queue-search-input", css_text)
+
+        self.assertIn('id="fileSearchInput"', html_text)
+        self.assertIn('id="fileSearchClearBtn"', html_text)
 
         self.assertIn("ZOOM_LEVELS", js_text)
         self.assertIn("function renderZoomableImage(", js_text)
         self.assertIn("function attachPanAndWheel(", js_text)
         self.assertIn("function openLightbox(", js_text)
         self.assertNotIn("cycleZoom", js_text)
+
+        # Left-panel per-run file search & scatter chart max-page alignment
+        self.assertIn("fileSearch", js_text)
+        self.assertIn("const maxPageOf = (r) =>", js_text)
+        self.assertIn("Pages: <b>${maxPageOf(r)}</b>", js_text)
+        self.assertIn("<td>${r.selected_pages}/${r.total_pages}</td>", js_text)
+
+        # Output report table search & numerical column sorting
+        self.assertIn('id="reportTableSearchInput"', html_text)
+        self.assertIn('data-sort-key="total_latency_sec"', html_text)
+        self.assertIn('data-sort-key="total_pages"', html_text)
+        self.assertIn('data-sort-key="file_size_mb"', html_text)
+        self.assertIn("function reportNumericVal(", js_text)
+        self.assertIn("function updateReportSortHeaders(", js_text)
+        self.assertIn(".rep-table th.sortable-th", css_text)
+
+        # Unified 60s SLA across config, models, /api/meta, and scatter chart
+        cfg = load_config()
+        self.assertEqual(float(cfg.server.sla_timeout_sec), 60.0)
+        self.assertEqual(float(DeadlineBudget().hard_limit_sec), 60.0)
+        self.assertEqual(float(ProcessingStats(file_kind="pdf", total_pages_or_sheets=1).sla_timeout_sec), 60.0)
+        meta_resp = client.get("/api/meta").json()
+        self.assertEqual(float(meta_resp["sla_timeout_sec"]), 60.0)
+        self.assertIn("60s SLA target", html_text)
+        self.assertIn("state.meta?.sla_timeout_sec || 60", js_text)
 
         # Higher-DPI preview defaults for sharp zoomed-in inspection
         sig_pdf = inspect.signature(render_pdf_page_png)

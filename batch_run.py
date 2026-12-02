@@ -356,8 +356,9 @@ async def run_batch(
     if not (1 <= workers <= cfg.batch.max_workers):
         raise ValueError(f"--workers must be between 1 and {cfg.batch.max_workers}, got {workers}")
 
-    # Offline batch runs may queue up to `workers` concurrent calls on a local LLM;
-    # use the generous batch per-file timeout instead of the 50s sync API SLA.
+    # Evaluate `within_sla` against the configured document SLA (60s), while allowing
+    # offline batch runs with `--workers 1..4` to finish queued files up to `per_file_timeout_sec`.
+    target_sla_sec = float(cfg.server.sla_timeout_sec)
     cfg.server.sla_timeout_sec = cfg.batch.per_file_timeout_sec
     cfg.llm.request_timeout_sec = cfg.batch.per_file_timeout_sec
     if triage_mode:
@@ -555,6 +556,8 @@ async def run_batch(
 
                 combined_records.extend(result.records)
                 st = result.stats
+                st.sla_timeout_sec = target_sla_sec
+                st.within_sla = float(st.elapsed_sec) <= target_sla_sec
                 steps = st.step_latencies or {}
                 ver = st.verification or {}
                 meta_rows[path.name] = {

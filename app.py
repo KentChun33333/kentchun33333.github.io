@@ -1,5 +1,5 @@
 """
-Synchronous Financial Document Key-Value Extraction API (<50s SLA) + Review & Labeling UI.
+Synchronous Financial Document Key-Value Extraction API (<60s SLA) + Review & Labeling UI.
 
 Endpoints:
   GET  /                                      - Redirects to /ui

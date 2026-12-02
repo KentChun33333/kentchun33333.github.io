@@ -5,7 +5,7 @@
 server:
   host: "127.0.0.1"
   port: 8000
-  sla_timeout_sec: 50.0          # Hard sync API SLA target (seconds)
+  sla_timeout_sec: 60.0          # Hard sync API SLA target for all documents (seconds)
   soft_deadline_margin_sec: 4.0  # Reserve margin for merge + CSV serialization
   max_upload_mb: 100
 
@@ -19,8 +19,8 @@ llm:
   model: "qwen3.8-flash-next-iq3_s"
   temperature: 0.0
   max_tokens: 1536
-  request_timeout_sec: 44.0
-  enable_thinking: false         # Critical for <50s SLA on Qwen3.8 reasoning models
+  request_timeout_sec: 54.0
+  enable_thinking: false         # Critical for <60s SLA on Qwen3.8 reasoning models
   # Context-window & density-aware chunking guardrails
   pages_per_call: 4                 # Max PDF pages per dense/vision Qwen3.8 call (1-5)
   max_chars_per_call: 12000         # Max text characters per dense Excel/PDF chunk call
@@ -99,7 +99,7 @@ pdf:
   triage_llm_max_tokens: 160     # Tiny output budget for {"p":[1,2,...]} page-index response
   triage_llm_timeout_sec: 12.0   # Per-call cap before seamless fallback to deterministic structural+rule ranking
   large_pdf_page_threshold: 9    # PDFs with > 9 pages trigger PaddleOCR triage & page selection
-  max_selected_pages: 8          # Base cap of high-signal pages sent to Qwen3.8 for large PDFs (fits <50s SLA)
+  max_selected_pages: 8          # Base cap of high-signal pages sent to Qwen3.8 for large PDFs (fits <60s SLA)
   dense_max_selected_pages: 12   # Adaptive ceiling when SLA headroom >= 30s and extra pages are high-density tables
   very_large_pdf_page_threshold: 50  # PDFs with > 50 pages expand adaptive selection ceiling to cover deep schedules
   very_large_max_selected_pages: 16  # Max selected pages for >50-page PDFs when SLA headroom >= 30s

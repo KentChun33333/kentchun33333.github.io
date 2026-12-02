@@ -50,6 +50,10 @@
         </div>
         <select id="queueRunSelect" class="queue-run-select" aria-label="Select run in sidebar"></select>
       </div>
+      <div class="queue-search-box">
+        <input type="text" id="fileSearchInput" class="queue-search-input" placeholder="Search files in this run..." aria-label="Search files in current run" autocomplete="off" />
+        <button type="button" id="fileSearchClearBtn" class="queue-search-clear" title="Clear search" aria-label="Clear file search" style="display:none;">&times;</button>
+      </div>
       <div class="queue-filters" id="queueFilters">
         <button class="qfilter active" data-filter="all">All</button>
         <button class="qfilter" data-filter="has_output">Has Output</button>
@@ -182,31 +186,40 @@
           <span><i style="background:#1d8a68;"></i>Excel</span>
           <span><i style="background:#b8860b;"></i>Image / WebM</span>
           <span><i style="background:#b84238;"></i>Error</span>
-          <span style="margin-left:auto;">Dashed line = 50s SLA target</span>
+          <span id="scatterSlaLegend" style="margin-left:auto;">Dashed line = 60s SLA target</span>
         </div>
       </section>
 
       <section class="report-card">
         <div class="report-card-head">
-          <span class="report-card-title">Per-File Step Latency &amp; Status (<code>run_meta.csv</code>)</span>
-          <span style="font-size:11.5px;color:var(--muted);" id="reportSourceNote"></span>
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            <span class="report-card-title">Per-File Step Latency &amp; Status (<code>run_meta.csv</code>)</span>
+            <span style="font-size:11.5px;color:var(--muted);" id="reportTableCount"></span>
+          </div>
+          <div class="rep-table-tools">
+            <div class="rep-search-wrap">
+              <input type="text" id="reportTableSearchInput" class="rep-search-input" placeholder="Search filename, kind, status..." aria-label="Search per-file latency table" autocomplete="off" />
+              <button type="button" id="reportTableSearchClearBtn" class="rep-search-clear" title="Clear table search" aria-label="Clear table search" style="display:none;">&times;</button>
+            </div>
+            <span style="font-size:11.5px;color:var(--muted);" id="reportSourceNote"></span>
+          </div>
         </div>
         <div class="report-table-wrap">
-          <table class="rep-table">
+          <table class="rep-table" id="reportTable">
             <thead>
               <tr>
                 <th>Filename</th>
                 <th>Kind</th>
                 <th>Status</th>
-                <th>Size (MB)</th>
-                <th>Pages</th>
-                <th>Rows</th>
-                <th>Parse (s)</th>
-                <th>OCR (s)</th>
-                <th>Triage (s)</th>
-                <th>LLM (s)</th>
-                <th>Verify (s)</th>
-                <th>Total (s)</th>
+                <th class="sortable-th" data-sort-key="file_size_mb" title="Sort by file size">Size (MB)<span class="sort-ind">↕</span></th>
+                <th class="sortable-th" data-sort-key="total_pages" title="Sort by total pages">Pages<span class="sort-ind">↕</span></th>
+                <th class="sortable-th" data-sort-key="records_count" title="Sort by extracted row count">Rows<span class="sort-ind">↕</span></th>
+                <th class="sortable-th" data-sort-key="parse_sec" title="Sort by parse latency">Parse (s)<span class="sort-ind">↕</span></th>
+                <th class="sortable-th" data-sort-key="ocr_sec" title="Sort by OCR latency">OCR (s)<span class="sort-ind">↕</span></th>
+                <th class="sortable-th" data-sort-key="triage_sec" title="Sort by triage latency">Triage (s)<span class="sort-ind">↕</span></th>
+                <th class="sortable-th" data-sort-key="llm_sec" title="Sort by LLM latency">LLM (s)<span class="sort-ind">↕</span></th>
+                <th class="sortable-th" data-sort-key="verify_sec" title="Sort by verification latency">Verify (s)<span class="sort-ind">↕</span></th>
+                <th class="sortable-th" data-sort-key="total_latency_sec" title="Sort by total latency">Total (s)<span class="sort-ind">↕</span></th>
                 <th>Updated</th>
               </tr>
             </thead>

@@ -9,6 +9,7 @@
     currentFileId: null,
     fileDetail: null,
     queueFilter: "all",
+    fileSearch: "",
     previewMode: "visual", // visual | text
     currentPage: 1,
     zoom: "fit",           // "fit" | 75 | 100 | 125 | 150 | 200 | 250
@@ -27,6 +28,9 @@
     outputReport: null,
     scatterXAxis: "file_size_mb", // file_size_mb | total_pages
     highlightedFile: "",
+    reportTableSearch: "",
+    reportSortKey: "",            // "" | numerical column key
+    reportSortDir: "desc",        // desc | asc
     reportPollTimer: null,
     leftCollapsed: false,
     rightCollapsed: false,
@@ -340,10 +344,19 @@
 
     $("scatterSub").textContent = `${pts.length} file${pts.length === 1 ? "" : "s"} plotted (1 dot = 1 file) · Hover any dot for step breakdown; click dot or table row to highlight.`;
 
-    const xVals = pts.map((r) => Number(r[xKey] || 0));
+    const maxPageOf = (r) => Math.max(Number(r.total_pages || 0), Number(r.selected_pages || 0));
+    const xValOf = (r) => (xKey === "file_size_mb" ? Number(r.file_size_mb || 0) : maxPageOf(r));
+
+    const xVals = pts.map(xValOf);
     const yVals = pts.map((r) => Number(r.total_latency_sec || 0));
-    const maxX = Math.max(xKey === "file_size_mb" ? 0.1 : 1, ...xVals) * 1.12;
-    const maxY = Math.max(55, ...yVals) * 1.12;
+    const yTicks = 5;
+    const xTicks = 5;
+    const rawMaxX = Math.max(xKey === "file_size_mb" ? 0.1 : 1, ...xVals);
+    const maxX = xKey === "file_size_mb"
+      ? rawMaxX * 1.12
+      : Math.max(1, Math.ceil((rawMaxX * 1.1) / xTicks)) * xTicks;
+    const slaSec = Number(state.meta?.sla_timeout_sec || 60);
+    const maxY = Math.max(slaSec + 5, ...yVals) * 1.12;
 
     const sx = (v) => pad.left + (Math.max(0, v) / maxX) * plotW;
     const sy = (v) => pad.top + plotH - (Math.max(0, v) / maxY) * plotH;
@@ -360,8 +373,6 @@
       return stem.length > 20 ? stem.slice(0, 19) + "…" : stem;
     };
 
-    const yTicks = 5;
-    const xTicks = 5;
     let out = "";
 
     // Grid & axes
@@ -379,11 +390,13 @@
       out += `<text x="${x.toFixed(1)}" y="${H - pad.bottom + 18}" text-anchor="middle" fill="#78716c" font-size="11">${lbl}</text>`;
     }
 
-    // 50s SLA line
-    const slaY = sy(50);
+    // SLA target line (defaults to 60s, synced with /api/meta)
+    const slaLeg = $("scatterSlaLegend");
+    if (slaLeg) slaLeg.textContent = `Dashed line = ${slaSec}s SLA target`;
+    const slaY = sy(slaSec);
     if (slaY >= pad.top && slaY <= H - pad.bottom) {
       out += `<line x1="${pad.left}" y1="${slaY.toFixed(1)}" x2="${W - pad.right}" y2="${slaY.toFixed(1)}" stroke="#b84238" stroke-width="1.4" stroke-dasharray="5 4"/>`;
-      out += `<text x="${W - pad.right - 4}" y="${(slaY - 5).toFixed(1)}" text-anchor="end" fill="#b84238" font-size="10.5" font-weight="700">50s SLA</text>`;
+      out += `<text x="${W - pad.right - 4}" y="${(slaY - 5).toFixed(1)}" text-anchor="end" fill="#b84238" font-size="10.5" font-weight="700">${slaSec}s SLA</text>`;
     }
 
     // Axis borders & titles
@@ -395,7 +408,7 @@
     // Gentle deterministic collision separation so overlapping per-file dots stay individually visible & hoverable
     const placed = [];
     const coords = pts.map((r, idx) => {
-      let cx = sx(Number(r[xKey] || 0));
+      let cx = sx(xValOf(r));
       let cy = sy(Number(r.total_latency_sec || 0));
       let tries = 0;
       while (tries < 12 && placed.some((p) => Math.hypot(p.cx - cx, p.cy - cy) < 11)) {
@@ -457,7 +470,7 @@
         tooltip.innerHTML = `
           <div style="font-weight:750;margin-bottom:3px;">${esc(r.filename)}</div>
           <div>Status: <b>${esc(r.status)}</b> · Kind: ${esc(r.file_kind)}</div>
-          <div>Size: <b>${Number(r.file_size_mb || 0).toFixed(3)} MB</b> · Pages: <b>${r.selected_pages}/${r.total_pages}</b> · Rows: <b>${r.records_count}</b></div>
+          <div>Size: <b>${Number(r.file_size_mb || 0).toFixed(3)} MB</b> · Pages: <b>${maxPageOf(r)}</b> · Rows: <b>${r.records_count}</b></div>
           <div>Total Latency: <b>${Number(r.total_latency_sec || 0).toFixed(2)}s</b></div>
           <div style="color:#cbd5e1;margin-top:2px;">Parse ${Number(r.parse_sec || 0).toFixed(2)}s · OCR ${Number(r.ocr_sec || 0).toFixed(2)}s · Triage ${Number(r.triage_sec || 0).toFixed(2)}s · LLM ${Number(r.llm_sec || 0).toFixed(2)}s · Ver ${Number(r.verify_sec || 0).toFixed(2)}s</div>
           ${r.error ? `<div style="color:#fca5a5;margin-top:2px;">Error: ${esc(r.error)}</div>` : ""}
@@ -480,13 +493,71 @@
     });
   }
 
+  function reportNumericVal(r, key) {
+    if (key === "total_pages") {
+      return Math.max(Number(r.total_pages || 0), Number(r.selected_pages || 0));
+    }
+    return Number(r[key] || 0);
+  }
+
+  function updateReportSortHeaders() {
+    const tbl = $("reportTable");
+    if (!tbl) return;
+    tbl.querySelectorAll("th.sortable-th[data-sort-key]").forEach((th) => {
+      const active = th.dataset.sortKey === state.reportSortKey;
+      th.classList.toggle("is-sorted", active);
+      const ind = th.querySelector(".sort-ind");
+      if (ind) {
+        ind.textContent = active ? (state.reportSortDir === "desc" ? "▼" : "▲") : "↕";
+      }
+      th.setAttribute("aria-sort", active ? (state.reportSortDir === "desc" ? "descending" : "ascending") : "none");
+    });
+  }
+
   function renderReportTable(rows) {
     const tbody = $("reportTableBody");
+    const countEl = $("reportTableCount");
+    updateReportSortHeaders();
     if (!rows.length) {
+      if (countEl) countEl.textContent = "";
       tbody.innerHTML = '<tr><td colspan="13" style="text-align:center;color:var(--muted);padding:20px;">No file metrics in this output folder yet.</td></tr>';
       return;
     }
-    tbody.innerHTML = rows
+
+    const q = (state.reportTableSearch || "").trim().toLowerCase();
+    let displayRows = rows;
+    if (q) {
+      const terms = q.split(/\s+/).filter(Boolean);
+      displayRows = rows.filter((r) => {
+        const hay = `${r.filename || ""} ${r.file_kind || ""} ${r.status || ""} ${r.error || ""}`.toLowerCase();
+        return terms.every((t) => hay.includes(t));
+      });
+    }
+
+    if (state.reportSortKey) {
+      const key = state.reportSortKey;
+      const mult = state.reportSortDir === "asc" ? 1 : -1;
+      displayRows = [...displayRows].sort((a, b) => {
+        const diff = reportNumericVal(a, key) - reportNumericVal(b, key);
+        if (diff !== 0) return diff * mult;
+        if (key === "total_pages") {
+          const selDiff = Number(a.selected_pages || 0) - Number(b.selected_pages || 0);
+          if (selDiff !== 0) return selDiff * mult;
+        }
+        return String(a.filename || "").localeCompare(String(b.filename || ""));
+      });
+    }
+
+    if (countEl) {
+      countEl.textContent = q ? `${displayRows.length} / ${rows.length} files` : `${rows.length} files`;
+    }
+
+    if (!displayRows.length) {
+      tbody.innerHTML = `<tr><td colspan="13" style="text-align:center;color:var(--muted);padding:20px;">No files match "<b>${esc(q)}</b>".</td></tr>`;
+      return;
+    }
+
+    tbody.innerHTML = displayRows
       .map((r) => {
         const stCls = r.status === "ok" ? "st-ok" : r.status === "error" ? "st-error" : r.status === "running" ? "st-running" : "st-pending";
         const hi = state.highlightedFile === r.filename ? "rep-highlight" : "";
@@ -516,6 +587,51 @@
         renderScatterChart(rows);
         renderReportTable(rows);
       };
+    });
+  }
+
+  const reportTableSearchInput = $("reportTableSearchInput");
+  const reportTableSearchClearBtn = $("reportTableSearchClearBtn");
+  if (reportTableSearchInput) {
+    const syncReportSearch = (val) => {
+      state.reportTableSearch = val;
+      if (reportTableSearchClearBtn) reportTableSearchClearBtn.style.display = val ? "inline-flex" : "none";
+      if (state.outputReport) renderReportTable(state.outputReport.rows || []);
+    };
+    reportTableSearchInput.addEventListener("input", (e) => syncReportSearch(e.target.value));
+    reportTableSearchInput.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") {
+        reportTableSearchInput.value = "";
+        syncReportSearch("");
+        reportTableSearchInput.blur();
+      }
+    });
+    if (reportTableSearchClearBtn) {
+      reportTableSearchClearBtn.addEventListener("click", () => {
+        reportTableSearchInput.value = "";
+        syncReportSearch("");
+        reportTableSearchInput.focus();
+      });
+    }
+  }
+
+  const reportTableEl = $("reportTable");
+  if (reportTableEl) {
+    reportTableEl.querySelectorAll("th.sortable-th[data-sort-key]").forEach((th) => {
+      th.addEventListener("click", () => {
+        const key = th.dataset.sortKey;
+        if (state.reportSortKey !== key) {
+          state.reportSortKey = key;
+          state.reportSortDir = "desc";
+        } else if (state.reportSortDir === "desc") {
+          state.reportSortDir = "asc";
+        } else {
+          state.reportSortKey = "";
+          state.reportSortDir = "desc";
+        }
+        if (state.outputReport) renderReportTable(state.outputReport.rows || []);
+        else updateReportSortHeaders();
+      });
     });
   }
 
@@ -665,7 +781,15 @@
   }
 
   async function selectRun(runId, preferFileId = null) {
+    const runChanged = state.currentRunId !== runId;
     state.currentRunId = runId;
+    if (runChanged) {
+      state.fileSearch = "";
+      const sInput = $("fileSearchInput");
+      if (sInput) sInput.value = "";
+      const sClear = $("fileSearchClearBtn");
+      if (sClear) sClear.style.display = "none";
+    }
     const url = new URL(window.location.href);
     url.searchParams.set("run", runId);
     window.history.replaceState({}, "", url);
@@ -692,9 +816,20 @@
   }
 
   function filteredFiles() {
-    const files = state.currentRun?.files || [];
-    if (state.queueFilter === "has_output") return files.filter((f) => (f.records_count || 0) > 0 && f.extract_status !== "error");
-    if (state.queueFilter === "no_output") return files.filter((f) => (f.records_count || 0) === 0 || f.extract_status === "error");
+    let files = state.currentRun?.files || [];
+    if (state.queueFilter === "has_output") {
+      files = files.filter((f) => (f.records_count || 0) > 0 && f.extract_status !== "error");
+    } else if (state.queueFilter === "no_output") {
+      files = files.filter((f) => (f.records_count || 0) === 0 || f.extract_status === "error");
+    }
+    const q = (state.fileSearch || "").trim().toLowerCase();
+    if (q) {
+      const terms = q.split(/\s+/).filter(Boolean);
+      files = files.filter((f) => {
+        const hay = `${f.filename || ""} ${f.file_kind || ""} ${f.file_id || ""}`.toLowerCase();
+        return terms.every((t) => hay.includes(t));
+      });
+    }
     return files;
   }
 
@@ -707,11 +842,18 @@
       return;
     }
 
-    $("runMetaSmall").textContent = `${run.file_count || 0} files · ${run.total_records || 0} rows`;
-
+    const totalFiles = run.file_count || (run.files || []).length;
     const files = filteredFiles();
+    const isFiltered = state.queueFilter !== "all" || Boolean((state.fileSearch || "").trim());
+    $("runMetaSmall").textContent = isFiltered
+      ? `${files.length}/${totalFiles} files · ${run.total_records || 0} rows`
+      : `${totalFiles} files · ${run.total_records || 0} rows`;
+
     if (!files.length) {
-      list.innerHTML = `<div class="empty"><p>No files match this filter.</p></div>`;
+      const q = (state.fileSearch || "").trim();
+      list.innerHTML = q
+        ? `<div class="empty"><p>No files match "<b>${esc(q)}</b>".</p></div>`
+        : `<div class="empty"><p>No files match this filter.</p></div>`;
       return;
     }
 
@@ -1420,6 +1562,34 @@
       renderQueue();
     };
   });
+
+  const fileSearchInput = $("fileSearchInput");
+  const fileSearchClearBtn = $("fileSearchClearBtn");
+  if (fileSearchInput) {
+    const syncSearch = (val) => {
+      state.fileSearch = val;
+      if (fileSearchClearBtn) fileSearchClearBtn.style.display = val ? "inline-flex" : "none";
+      renderQueue();
+    };
+    fileSearchInput.addEventListener("input", (e) => syncSearch(e.target.value));
+    fileSearchInput.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") {
+        fileSearchInput.value = "";
+        syncSearch("");
+        fileSearchInput.blur();
+      } else if (e.key === "Enter") {
+        const matches = filteredFiles();
+        if (matches.length) selectFile(matches[0].file_id);
+      }
+    });
+    if (fileSearchClearBtn) {
+      fileSearchClearBtn.addEventListener("click", () => {
+        fileSearchInput.value = "";
+        syncSearch("");
+        fileSearchInput.focus();
+      });
+    }
+  }
 
   $("tabVisual").onclick = () => { state.previewMode = "visual"; renderPreview(); };
   $("tabText").onclick = () => { state.previewMode = "text"; renderPreview(); };
