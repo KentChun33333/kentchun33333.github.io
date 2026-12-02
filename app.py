@@ -37,7 +37,7 @@ from pathlib import Path
 from typing import Any, List, Literal, Optional
 
 import uvicorn
-from fastapi import Body, FastAPI, File, Form, HTTPException, Query, UploadFile
+from fastapi import Body, FastAPI, File, Form, HTTPException, Query, Request, UploadFile
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
 
@@ -128,19 +128,53 @@ def _schema_hash(schema_version: Optional[str] = None) -> str:
     ).hexdigest()[:12]
 
 
-@app.get("/", include_in_schema=False)
-async def root_redirect():
-    return RedirectResponse(url="/ui")
+def _resolve_proxy_prefix(request: Request) -> str:
+    """Resolve optional reverse-proxy subpath prefix from X-Forwarded-Prefix or ASGI root_path."""
+    raw = (
+        request.headers.get("x-forwarded-prefix")
+        or request.scope.get("root_path")
+        or os.environ.get("ROOT_PATH", "")
+        or ""
+    ).strip()
+    if not raw or raw == "/":
+        return ""
+    if not raw.startswith("/"):
+        raw = "/" + raw
+    return raw.rstrip("/")
+
+
+def _render_ui_html(request: Request) -> HTMLResponse:
+    if not UI_INDEX_PATH.is_file():
+        raise HTTPException(status_code=404, detail="UI bundle ui/index.html not found.")
+    html = UI_INDEX_PATH.read_text(encoding="utf-8")
+    prefix = _resolve_proxy_prefix(request)
+    if prefix:
+        # Inject explicit app-base meta & prefix static assets when behind a subpath proxy forwarding X-Forwarded-Prefix
+        html = html.replace(
+            "<head>",
+            f'<head>\n  <meta name="app-base" content="{prefix}" />',
+            1,
+        )
+        html = html.replace('href="ui/assets/', f'href="{prefix}/ui/assets/')
+        html = html.replace('src="ui/assets/', f'src="{prefix}/ui/assets/')
+    return HTMLResponse(content=html, headers={"Cache-Control": "no-store"})
+
+
+@app.get("/", response_class=HTMLResponse, include_in_schema=False)
+async def serve_root_ui(request: Request):
+    """Serve UI directly at `/` so subpath reverse proxies (e.g. proxy.sh) never lose their prefix on redirect."""
+    return _render_ui_html(request)
 
 
 @app.get("/ui", response_class=HTMLResponse, include_in_schema=False)
-async def serve_ui():
-    if not UI_INDEX_PATH.is_file():
-        raise HTTPException(status_code=404, detail="UI bundle ui/index.html not found.")
-    return HTMLResponse(
-        content=UI_INDEX_PATH.read_text(encoding="utf-8"),
-        headers={"Cache-Control": "no-store"},
-    )
+async def serve_ui(request: Request):
+    return _render_ui_html(request)
+
+
+@app.get("/ui/", include_in_schema=False)
+async def serve_ui_trailing_slash():
+    """Normalize `/ui/` -> `../ui` relatively so relative `ui/assets/...` paths never double."""
+    return RedirectResponse(url="../ui")
 
 
 @app.get("/health")
@@ -794,7 +828,16 @@ async def api_list_feedback(
 def main() -> None:
     host = os.environ.get("API_HOST", cfg.server.host)
     port = int(os.environ.get("API_PORT", cfg.server.port))
-    uvicorn.run(app, host=host, port=port, log_level="info")
+    root_path = os.environ.get("ROOT_PATH", "").strip()
+    uvicorn.run(
+        app,
+        host=host,
+        port=port,
+        root_path=root_path,
+        proxy_headers=True,
+        forwarded_allow_ips="*",
+        log_level="info",
+    )
 
 
 if __name__ == "__main__":

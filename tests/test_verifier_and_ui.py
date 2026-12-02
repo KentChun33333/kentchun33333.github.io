@@ -832,8 +832,8 @@ class TestVerifierAndUI(unittest.TestCase):
                 r_ui = client.get("/ui")
                 self.assertEqual(r_ui.status_code, 200)
                 self.assertIn("Financial Plan Review", r_ui.text)
-                self.assertIn("/ui/assets/css/app.css", r_ui.text)
-                self.assertIn("/ui/assets/js/app.js", r_ui.text)
+                self.assertIn("ui/assets/css/app.css", r_ui.text)
+                self.assertIn("ui/assets/js/app.js", r_ui.text)
 
                 r_css = client.get("/ui/assets/css/app.css")
                 self.assertEqual(r_css.status_code, 200)
@@ -1550,6 +1550,43 @@ class TestVerifierAndUI(unittest.TestCase):
         self.assertIn("Ticker | Shares | Cost Basis | Market Value", ctx)
         self.assertIn("USD", ctx)
         self.assertEqual(build_cross_chunk_pdf_context(p1, p3), "")  # non-adjacent pages -> empty
+
+    def test_reverse_proxy_subpath_ui_and_assets(self) -> None:
+        from fastapi.testclient import TestClient
+        import app as api_app
+
+        client = TestClient(api_app.app)
+
+        # 1. Direct root `/` serves HTML directly (no root-absolute `/ui` redirect) with relative asset URLs
+        r_root = client.get("/", follow_redirects=False)
+        self.assertEqual(r_root.status_code, 200)
+        self.assertIn('href="ui/assets/css/app.css"', r_root.text)
+        self.assertIn('src="ui/assets/js/app.js"', r_root.text)
+        self.assertNotIn('href="/ui/assets/', r_root.text)
+
+        # 2. `/ui` serves same proxy-safe relative assets
+        r_ui = client.get("/ui")
+        self.assertEqual(r_ui.status_code, 200)
+        self.assertIn('href="ui/assets/css/app.css"', r_ui.text)
+        self.assertIn('src="ui/assets/js/app.js"', r_ui.text)
+
+        # 3. Trailing slash `/ui/` normalizes via relative redirect `../ui` (preserves proxy prefix)
+        r_slash = client.get("/ui/", follow_redirects=False)
+        self.assertIn(r_slash.status_code, (302, 307))
+        self.assertEqual(r_slash.headers.get("location"), "../ui")
+
+        # 4. Behind a reverse proxy forwarding X-Forwarded-Prefix, injects app-base meta & prefixed assets
+        r_proxied = client.get("/", headers={"X-Forwarded-Prefix": "/user/kent/proxy/8000"})
+        self.assertEqual(r_proxied.status_code, 200)
+        self.assertIn('<meta name="app-base" content="/user/kent/proxy/8000" />', r_proxied.text)
+        self.assertIn('href="/user/kent/proxy/8000/ui/assets/css/app.css"', r_proxied.text)
+        self.assertIn('src="/user/kent/proxy/8000/ui/assets/js/app.js"', r_proxied.text)
+
+        # 5. JS bundle routes all API/download/preview URLs through apiUrl()
+        js_text = client.get("/ui/assets/js/app.js").text
+        self.assertIn("function apiUrl(", js_text)
+        self.assertIn("fetch(apiUrl(url)", js_text)
+        self.assertNotIn("window.location.href = `/api/", js_text)
 
 
 if __name__ == "__main__":

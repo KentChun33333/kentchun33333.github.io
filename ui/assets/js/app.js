@@ -46,8 +46,23 @@
       .replace(/'/g, "&#39;");
   }
 
+  // Reverse-proxy-safe base path resolution (supports direct :8000 AND any subpath proxy like /user/x/proxy/8000)
+  const APP_BASE = (() => {
+    const meta = document.querySelector('meta[name="app-base"]');
+    if (meta && meta.content) return meta.content.replace(/\/+$/, "");
+    const p = window.location.pathname || "/";
+    return p.replace(/\/ui(?:\/.*)?$/, "").replace(/\/+$/, "");
+  })();
+
+  function apiUrl(path) {
+    const s = String(path || "");
+    if (/^https?:\/\//i.test(s)) return s;
+    const clean = s.startsWith("/") ? s : `/${s}`;
+    return `${APP_BASE}${clean}`;
+  }
+
   async function api(url, opts = {}) {
-    const res = await fetch(url, opts);
+    const res = await fetch(apiUrl(url), opts);
     if (!res.ok) {
       let msg = `HTTP ${res.status}`;
       try {
@@ -548,7 +563,7 @@
   };
   $("downloadMetaCsvBtn").onclick = () => {
     if (!state.currentOutputFolder) return;
-    window.location.href = `/api/outputs/meta-csv?folder=${encodeURIComponent(state.currentOutputFolder)}`;
+    window.location.href = apiUrl(`/api/outputs/meta-csv?folder=${encodeURIComponent(state.currentOutputFolder)}`);
   };
   $("openLinkedRunBtn").onclick = async () => {
     if (!state.outputReport?.run_id) return;
@@ -785,7 +800,7 @@
     const preview = d.preview || {};
     const runId = encodeURIComponent(state.currentRunId);
     const fileId = encodeURIComponent(d.file_id);
-    const rawUrl = `/api/runs/${runId}/files/${fileId}/source`;
+    const rawUrl = apiUrl(`/api/runs/${runId}/files/${fileId}/source`);
 
     if (state.previewMode === "text") {
       strip.style.display = "none";
@@ -830,7 +845,7 @@
       $("nextPageBtn").onclick = () => { state.currentPage = Math.min(total, p + 1); renderPreview(); renderReview(); };
       $("zoomBtn").onclick = cycleZoom;
 
-      const imgUrl = `/api/runs/${runId}/files/${fileId}/preview?page=${p}`;
+      const imgUrl = apiUrl(`/api/runs/${runId}/files/${fileId}/preview?page=${p}`);
       const zoomCls = state.zoom === "100" ? "zoom-100" : state.zoom === "150" ? "zoom-150" : "";
       body.innerHTML = `<div class="preview-img-wrap ${zoomCls}"><img src="${imgUrl}" alt="Page ${p}" /></div>`;
 
@@ -876,7 +891,7 @@
         <a class="btn btn-sm" href="${rawUrl}" target="_blank" rel="noopener">Raw</a>
       `;
       $("zoomBtn").onclick = cycleZoom;
-      const imgUrl = `/api/runs/${runId}/files/${fileId}/preview`;
+      const imgUrl = apiUrl(`/api/runs/${runId}/files/${fileId}/preview`);
       const zoomCls = state.zoom === "100" ? "zoom-100" : state.zoom === "150" ? "zoom-150" : "";
       body.innerHTML = `<div class="preview-img-wrap ${zoomCls}"><img src="${imgUrl}" alt="${esc(d.filename)}" /></div>`;
       return;
@@ -1221,7 +1236,7 @@
   $("tabText").onclick = () => { state.previewMode = "text"; renderPreview(); };
 
   $("exportCsvAllBtn").onclick = () => {
-    window.location.href = `/api/runs/${encodeURIComponent(state.currentRunId)}/export/csv?approved_only=false`;
+    window.location.href = apiUrl(`/api/runs/${encodeURIComponent(state.currentRunId)}/export/csv?approved_only=false`);
   };
 
   // ---------------- Upload Modal ----------------
