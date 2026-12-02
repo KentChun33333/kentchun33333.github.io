@@ -101,6 +101,8 @@ pdf:
   large_pdf_page_threshold: 9    # PDFs with > 9 pages trigger PaddleOCR triage & page selection
   max_selected_pages: 8          # Base cap of high-signal pages sent to Qwen3.8 for large PDFs (fits <50s SLA)
   dense_max_selected_pages: 12   # Adaptive ceiling when SLA headroom >= 30s and extra pages are high-density tables
+  very_large_pdf_page_threshold: 50  # PDFs with > 50 pages expand adaptive selection ceiling to cover deep schedules
+  very_large_max_selected_pages: 16  # Max selected pages for >50-page PDFs when SLA headroom >= 30s
   dense_page_signal_score: 18.0  # Minimum score required to expand beyond max_selected_pages
   min_embedded_chars_per_page: 60 # If PyMuPDF text < 60 chars, treat page as scanned and run PaddleOCR
   force_paddle_ocr_for_large_pdf: false # Set true to run PaddleOCR even on digital-text PDFs

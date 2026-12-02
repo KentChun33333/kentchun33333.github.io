@@ -1673,6 +1673,119 @@ class TestVerifierAndUI(unittest.TestCase):
             with self.assertRaises(SystemExit):
                 cml_proxy.main()
 
+    def test_very_large_pdf_over_50_pages_selects_up_to_16_pages(self) -> None:
+        import fitz
+
+        def _make_dense_pdf(num_pages: int) -> bytes:
+            doc = fitz.open()
+            section_headers = [
+                "Equity Portfolio Holdings | Market Value | Cost Basis | Unrealized Gain",
+                "Fixed Income Bond Schedule | Coupon Rate | Maturity Date | Principal Value",
+                "Bank Deposit Account Summary | Beginning Balance | Ending Balance | Interest Earned",
+                "Insurance Policy Schedule | Sum Assured | Cash Surrender Value | Annual Premium",
+                "Real Estate Property & Mortgage | Market Value | Outstanding Loan | Rental Income",
+            ]
+            for i in range(1, num_pages + 1):
+                page = doc.new_page()
+                hdr = section_headers[i % len(section_headers)]
+                lines = [
+                    f"Financial Report Section {i} - {hdr}",
+                    f"Account Ref #{10000 + i}  Currency: USD  Valuation Date: 2026-06-30",
+                ]
+                for row in range(1, 14):
+                    lines.append(
+                        f"Item-{i}-{row:02d}  Qty {row * 10}  Price ${100 + row * 5:.2f}  "
+                        f"Cost ${(row * 10) * (95 + row * 5):,.2f}  Value ${(row * 10) * (100 + row * 5):,.2f}"
+                    )
+                lines.append(f"Section Total Net Worth: ${250000 + i * 1500:,.2f}  Cash Balance: $12,500.00")
+                page.insert_text((40, 45), "\n".join(lines), fontsize=9)
+            raw = doc.tobytes()
+            doc.close()
+            return raw
+
+        cfg = load_config()
+        self.assertEqual(int(cfg.pdf.very_large_pdf_page_threshold), 50)
+        self.assertEqual(int(cfg.pdf.very_large_max_selected_pages), 16)
+
+        # 1. 20-page dense PDF (<= 50 pages) remains capped at dense_max_selected_pages (12)
+        pdf_20 = _make_dense_pdf(20)
+        sel_20, total_20, is_large_20, _, _ = asyncio.run(
+            extract_and_triage_pdf_pages(
+                pdf_bytes=pdf_20,
+                filename="medium_20p.pdf",
+                cfg=cfg,
+                ocr_client=None,
+                budget=DeadlineBudget(180.0, 20.0),
+                triage_mode="rule",
+            )
+        )
+        self.assertEqual(total_20, 20)
+        self.assertTrue(is_large_20)
+        self.assertEqual(len(sel_20), 12)
+
+        # 2. 55-page dense PDF (> 50 pages) expands selection ceiling up to 16 pages in rule mode
+        pdf_55 = _make_dense_pdf(55)
+        sel_55_rule, total_55, is_large_55, _, _ = asyncio.run(
+            extract_and_triage_pdf_pages(
+                pdf_bytes=pdf_55,
+                filename="huge_55p.pdf",
+                cfg=cfg,
+                ocr_client=None,
+                budget=DeadlineBudget(180.0, 20.0),
+                triage_mode="rule",
+            )
+        )
+        self.assertEqual(total_55, 55)
+        self.assertTrue(is_large_55)
+        self.assertEqual(len(sel_55_rule), 16)
+
+        # 3. 55-page PDF in hybrid_llm mode passes max_pages=16 to router and honors all 16 returned pages
+        captured = {}
+        mock_qwen = MagicMock()
+
+        async def _fake_select_triage_pages(**kwargs):
+            captured.update(kwargs)
+            return sorted(kwargs["valid_pages"])[: kwargs["max_pages"]]
+
+        mock_qwen.select_triage_pages = AsyncMock(side_effect=_fake_select_triage_pages)
+        sel_55_llm, _, _, _, _ = asyncio.run(
+            extract_and_triage_pdf_pages(
+                pdf_bytes=pdf_55,
+                filename="huge_55p.pdf",
+                cfg=cfg,
+                ocr_client=None,
+                budget=DeadlineBudget(180.0, 20.0),
+                qwen_client=mock_qwen,
+                triage_mode="hybrid_llm",
+            )
+        )
+        self.assertEqual(captured.get("max_pages"), 16)
+        self.assertEqual(len(sel_55_llm), 16)
+
+    def test_ui_zoom_mode_and_lightbox_assets(self) -> None:
+        import inspect
+
+        client = TestClient(api_app.app)
+        css_text = client.get("/ui/assets/css/app.css").text
+        js_text = client.get("/ui/assets/js/app.js").text
+
+        self.assertIn(".zoom-group", css_text)
+        self.assertIn(".preview-body.is-zoomed", css_text)
+        self.assertIn(".preview-img-wrap.is-zoomed", css_text)
+        self.assertIn(".lightbox-backdrop", css_text)
+
+        self.assertIn("ZOOM_LEVELS", js_text)
+        self.assertIn("function renderZoomableImage(", js_text)
+        self.assertIn("function attachPanAndWheel(", js_text)
+        self.assertIn("function openLightbox(", js_text)
+        self.assertNotIn("cycleZoom", js_text)
+
+        # Higher-DPI preview defaults for sharp zoomed-in inspection
+        sig_pdf = inspect.signature(render_pdf_page_png)
+        sig_img = inspect.signature(render_image_preview_jpeg)
+        self.assertGreaterEqual(sig_pdf.parameters["max_dim"].default, 1800)
+        self.assertGreaterEqual(sig_img.parameters["max_dim"].default, 1800)
+
 
 if __name__ == "__main__":
     unittest.main()

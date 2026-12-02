@@ -883,6 +883,10 @@ async def extract_and_triage_pdf_pages(
     if is_large_pdf:
         base_cap = int(cfg.pdf.max_selected_pages)
         dense_cap = max(base_cap, int(cfg.pdf.get("dense_max_selected_pages", base_cap)))
+        very_large_threshold = int(cfg.pdf.get("very_large_pdf_page_threshold", 50))
+        very_large_cap = max(dense_cap, int(cfg.pdf.get("very_large_max_selected_pages", 16)))
+        if total_pages > very_large_threshold:
+            dense_cap = very_large_cap
         dense_min_score = float(cfg.pdf.get("dense_page_signal_score", 18.0))
         target_cap = dense_cap if budget.remaining_soft >= 30.0 else base_cap
 

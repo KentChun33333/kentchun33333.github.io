@@ -608,15 +608,15 @@ def get_source_file_path(runs_dir: Path, run_id: str, file_id: str) -> Tuple[Pat
     return path, str(extracted.get("filename") or source_name)
 
 
-def render_pdf_page_png(source_path: Path, page_number: int, max_dim: int = 1400) -> bytes:
-    """Render one PDF page (1-indexed) to crisp PNG bytes for the browser preview pane."""
+def render_pdf_page_png(source_path: Path, page_number: int, max_dim: int = 1800) -> bytes:
+    """Render one PDF page (1-indexed) to crisp high-DPI PNG bytes for zoomable browser preview."""
     with fitz.open(source_path) as doc:
         if page_number < 1 or page_number > len(doc):
             raise ValueError(f"Page {page_number} out of range (1..{len(doc)})")
         page = doc.load_page(page_number - 1)
         rect = page.rect
         longest = max(rect.width, rect.height, 1.0)
-        scale = min(2.2, max(1.0, max_dim / longest))
+        scale = min(2.8, max(1.0, max_dim / longest))
         pix = page.get_pixmap(matrix=fitz.Matrix(scale, scale), alpha=False)
         return pix.tobytes("png")
 
@@ -624,7 +624,7 @@ def render_pdf_page_png(source_path: Path, page_number: int, max_dim: int = 1400
 def render_image_preview_jpeg(
     source_path: Path,
     filename: str,
-    max_dim: int = 1400,
+    max_dim: int = 1800,
     page_number: int = 1,
 ) -> bytes:
     """Normalize any supported image (single or multi-frame HEIC/TIFF/GIF) or WebM keyframe into browser-safe JPEG."""

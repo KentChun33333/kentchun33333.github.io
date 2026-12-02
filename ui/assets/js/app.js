@@ -11,7 +11,8 @@
     queueFilter: "all",
     previewMode: "visual", // visual | text
     currentPage: 1,
-    zoom: "fit",           // fit | 100 | 150
+    zoom: "fit",           // "fit" | 75 | 100 | 125 | 150 | 200 | 250
+    lightboxOpen: false,
     excelData: null,
     excelSheetIdx: 0,
     recordSearch: "",
@@ -786,6 +787,7 @@
     const ctrls = $("previewControls");
     const strip = $("pageStrip");
     const d = state.fileDetail;
+    body.classList.remove("is-zoomed", "is-dragging");
 
     if (!d) {
       ctrls.innerHTML = "";
@@ -835,19 +837,20 @@
       state.currentPage = p;
       const rawLabel = preview.kind === "pdf" ? "PDF" : "Raw";
       ctrls.innerHTML = `
-        <button class="btn btn-sm" id="prevPageBtn" ${p <= 1 ? "disabled" : ""}>←</button>
+        <button class="btn btn-sm" id="prevPageBtn" ${p <= 1 ? "disabled" : ""} title="Previous page">←</button>
         <span style="font-size:11.5px;font-weight:700;font-variant-numeric:tabular-nums;">p.${p} / ${total}</span>
-        <button class="btn btn-sm" id="nextPageBtn" ${p >= total ? "disabled" : ""}>→</button>
-        <button class="btn btn-sm" id="zoomBtn">${state.zoom === "fit" ? "Fit" : state.zoom + "%"}</button>
+        <button class="btn btn-sm" id="nextPageBtn" ${p >= total ? "disabled" : ""} title="Next page">→</button>
+        ${renderZoomControlsHtml()}
+        <button class="btn btn-sm" id="expandPreviewBtn" title="Fullscreen zoom viewer">⛶</button>
         <a class="btn btn-sm" href="${rawUrl}" target="_blank" rel="noopener">${rawLabel}</a>
       `;
       $("prevPageBtn").onclick = () => { state.currentPage = Math.max(1, p - 1); renderPreview(); renderReview(); };
       $("nextPageBtn").onclick = () => { state.currentPage = Math.min(total, p + 1); renderPreview(); renderReview(); };
-      $("zoomBtn").onclick = cycleZoom;
+      bindZoomControls(ctrls);
+      $("expandPreviewBtn").onclick = () => openLightbox();
 
       const imgUrl = apiUrl(`/api/runs/${runId}/files/${fileId}/preview?page=${p}`);
-      const zoomCls = state.zoom === "100" ? "zoom-100" : state.zoom === "150" ? "zoom-150" : "";
-      body.innerHTML = `<div class="preview-img-wrap ${zoomCls}"><img src="${imgUrl}" alt="Page ${p}" /></div>`;
+      renderZoomableImage(body, imgUrl, `Page ${p}`);
 
       // Page triage strip
       const pages = preview.pages || [];
@@ -881,19 +884,22 @@
       } else {
         strip.style.display = "none";
       }
+      if (state.lightboxOpen) renderLightbox();
       return;
     }
 
     if (preview.kind === "image") {
       strip.style.display = "none";
       ctrls.innerHTML = `
-        <button class="btn btn-sm" id="zoomBtn">${state.zoom === "fit" ? "Fit" : state.zoom + "%"}</button>
+        ${renderZoomControlsHtml()}
+        <button class="btn btn-sm" id="expandPreviewBtn" title="Fullscreen zoom viewer">⛶</button>
         <a class="btn btn-sm" href="${rawUrl}" target="_blank" rel="noopener">Raw</a>
       `;
-      $("zoomBtn").onclick = cycleZoom;
+      bindZoomControls(ctrls);
+      $("expandPreviewBtn").onclick = () => openLightbox();
       const imgUrl = apiUrl(`/api/runs/${runId}/files/${fileId}/preview`);
-      const zoomCls = state.zoom === "100" ? "zoom-100" : state.zoom === "150" ? "zoom-150" : "";
-      body.innerHTML = `<div class="preview-img-wrap ${zoomCls}"><img src="${imgUrl}" alt="${esc(d.filename)}" /></div>`;
+      renderZoomableImage(body, imgUrl, d.filename || "Image");
+      if (state.lightboxOpen) renderLightbox();
       return;
     }
 
@@ -943,9 +949,192 @@
     body.innerHTML = `<div class="empty"><p>No inline preview for this file format.</p></div>`;
   }
 
-  function cycleZoom() {
-    state.zoom = state.zoom === "fit" ? "100" : state.zoom === "100" ? "150" : "fit";
+  const ZOOM_LEVELS = ["fit", 75, 100, 125, 150, 200, 250];
+
+  function zoomPixelWidth(zoomVal, containerWidth) {
+    if (zoomVal === "fit") return null;
+    const base = Math.max(680, Math.round((containerWidth || 720) - 36));
+    return Math.round((base * Number(zoomVal)) / 100);
+  }
+
+  function renderZoomControlsHtml() {
+    const idx = ZOOM_LEVELS.indexOf(state.zoom);
+    const label = state.zoom === "fit" ? "Fit" : `${state.zoom}%`;
+    const isZoomed = state.zoom !== "fit";
+    return `
+      <span class="zoom-group" role="group" aria-label="Zoom controls">
+        <button class="btn btn-sm" data-zoom-action="out" ${idx <= 0 ? "disabled" : ""} title="Zoom out (−)">−</button>
+        <button class="btn btn-sm zoom-label ${isZoomed ? "is-zoomed" : ""}" data-zoom-action="toggle" title="Toggle Fit / 150% (double-click image)">${label}</button>
+        <button class="btn btn-sm" data-zoom-action="in" ${idx >= ZOOM_LEVELS.length - 1 ? "disabled" : ""} title="Zoom in (+)">+</button>
+      </span>
+    `;
+  }
+
+  function stepZoom(delta) {
+    let idx = ZOOM_LEVELS.indexOf(state.zoom);
+    if (idx < 0) idx = 0;
+    const nextIdx = Math.max(0, Math.min(ZOOM_LEVELS.length - 1, idx + delta));
+    if (ZOOM_LEVELS[nextIdx] === state.zoom) return;
+    state.zoom = ZOOM_LEVELS[nextIdx];
     renderPreview();
+  }
+
+  function toggleFitZoom() {
+    state.zoom = state.zoom === "fit" ? 150 : "fit";
+    renderPreview();
+  }
+
+  function bindZoomControls(rootEl) {
+    if (!rootEl) return;
+    const outBtn = rootEl.querySelector('[data-zoom-action="out"]');
+    const togBtn = rootEl.querySelector('[data-zoom-action="toggle"]');
+    const inBtn = rootEl.querySelector('[data-zoom-action="in"]');
+    if (outBtn) outBtn.onclick = () => stepZoom(-1);
+    if (togBtn) togBtn.onclick = () => toggleFitZoom();
+    if (inBtn) inBtn.onclick = () => stepZoom(1);
+  }
+
+  function attachPanAndWheel(containerEl) {
+    if (!containerEl || containerEl._panBound) return;
+    containerEl._panBound = true;
+    let dragging = false;
+    let startX = 0;
+    let startY = 0;
+    let scrollL = 0;
+    let scrollT = 0;
+
+    containerEl.addEventListener("mousedown", (e) => {
+      if (state.zoom === "fit" || e.button !== 0) return;
+      dragging = true;
+      startX = e.clientX;
+      startY = e.clientY;
+      scrollL = containerEl.scrollLeft;
+      scrollT = containerEl.scrollTop;
+      containerEl.classList.add("is-dragging");
+      e.preventDefault();
+    });
+    window.addEventListener("mousemove", (e) => {
+      if (!dragging) return;
+      containerEl.scrollLeft = scrollL - (e.clientX - startX);
+      containerEl.scrollTop = scrollT - (e.clientY - startY);
+    });
+    window.addEventListener("mouseup", () => {
+      if (!dragging) return;
+      dragging = false;
+      containerEl.classList.remove("is-dragging");
+    });
+    containerEl.addEventListener("wheel", (e) => {
+      if (!(e.ctrlKey || e.metaKey)) return;
+      e.preventDefault();
+      stepZoom(e.deltaY < 0 ? 1 : -1);
+    }, { passive: false });
+  }
+
+  function renderZoomableImage(containerEl, imgUrl, altText) {
+    const isZoomed = state.zoom !== "fit";
+    containerEl.classList.toggle("is-zoomed", isZoomed);
+    const widthPx = zoomPixelWidth(state.zoom, containerEl.clientWidth);
+    const imgStyle = widthPx ? `style="width:${widthPx}px;"` : "";
+    containerEl.innerHTML = `
+      <div class="preview-img-wrap ${isZoomed ? "is-zoomed" : ""}">
+        <img src="${imgUrl}" alt="${esc(altText)}" ${imgStyle} />
+      </div>
+    `;
+    const img = containerEl.querySelector("img");
+    if (img) {
+      img.ondblclick = () => toggleFitZoom();
+    }
+    attachPanAndWheel(containerEl);
+  }
+
+  function ensureLightboxEl() {
+    let el = $("previewLightbox");
+    if (el) return el;
+    el = document.createElement("div");
+    el.id = "previewLightbox";
+    el.className = "lightbox-backdrop";
+    el.innerHTML = `
+      <div class="lightbox-toolbar">
+        <span class="lightbox-title" id="lightboxTitle"></span>
+        <div class="preview-controls" id="lightboxControls"></div>
+      </div>
+      <div class="lightbox-body" id="lightboxBody"></div>
+    `;
+    el.addEventListener("click", (e) => {
+      if (e.target === el) closeLightbox();
+    });
+    document.body.appendChild(el);
+    document.addEventListener("keydown", (e) => {
+      if (!state.lightboxOpen) return;
+      if (e.key === "Escape") { closeLightbox(); return; }
+      if (e.key === "+" || e.key === "=") { e.preventDefault(); stepZoom(1); return; }
+      if (e.key === "-") { e.preventDefault(); stepZoom(-1); return; }
+      if (e.key === "0") { e.preventDefault(); state.zoom = "fit"; renderPreview(); return; }
+      const preview = state.fileDetail?.preview || {};
+      const total = preview.total_pages || 1;
+      const isMulti = preview.kind === "pdf" || (preview.kind === "image" && total > 1);
+      if (isMulti && e.key === "ArrowLeft" && state.currentPage > 1) {
+        e.preventDefault();
+        state.currentPage -= 1;
+        renderPreview();
+        renderReview();
+      } else if (isMulti && e.key === "ArrowRight" && state.currentPage < total) {
+        e.preventDefault();
+        state.currentPage += 1;
+        renderPreview();
+        renderReview();
+      }
+    });
+    return el;
+  }
+
+  function openLightbox() {
+    state.lightboxOpen = true;
+    const el = ensureLightboxEl();
+    el.classList.add("open");
+    renderLightbox();
+  }
+
+  function closeLightbox() {
+    state.lightboxOpen = false;
+    const el = $("previewLightbox");
+    if (el) el.classList.remove("open");
+  }
+
+  function renderLightbox() {
+    const d = state.fileDetail;
+    const el = ensureLightboxEl();
+    if (!d) { closeLightbox(); return; }
+    const preview = d.preview || {};
+    const runId = encodeURIComponent(state.currentRunId);
+    const fileId = encodeURIComponent(d.file_id);
+    const isMulti = preview.kind === "pdf" || (preview.kind === "image" && (preview.total_pages || 1) > 1);
+    const total = preview.total_pages || 1;
+    const p = Math.min(Math.max(1, state.currentPage), total);
+    const imgUrl = isMulti
+      ? apiUrl(`/api/runs/${runId}/files/${fileId}/preview?page=${p}`)
+      : apiUrl(`/api/runs/${runId}/files/${fileId}/preview`);
+
+    $("lightboxTitle").textContent = isMulti ? `${d.filename} — p.${p} / ${total}` : d.filename;
+    const ctrls = $("lightboxControls");
+    ctrls.innerHTML = `
+      ${isMulti ? `
+        <button class="btn btn-sm" id="lbPrevBtn" ${p <= 1 ? "disabled" : ""}>←</button>
+        <span style="font-size:11.5px;font-weight:700;font-variant-numeric:tabular-nums;">p.${p} / ${total}</span>
+        <button class="btn btn-sm" id="lbNextBtn" ${p >= total ? "disabled" : ""}>→</button>
+      ` : ""}
+      ${renderZoomControlsHtml()}
+      <button class="btn btn-sm btn-primary" id="lbCloseBtn">Close (Esc)</button>
+    `;
+    if (isMulti) {
+      $("lbPrevBtn").onclick = () => { state.currentPage = Math.max(1, p - 1); renderPreview(); renderReview(); };
+      $("lbNextBtn").onclick = () => { state.currentPage = Math.min(total, p + 1); renderPreview(); renderReview(); };
+    }
+    bindZoomControls(ctrls);
+    $("lbCloseBtn").onclick = closeLightbox;
+
+    const lbBody = $("lightboxBody");
+    renderZoomableImage(lbBody, imgUrl, isMulti ? `Page ${p}` : d.filename);
   }
 
   // ---------------- Right Pane: Minimalist Extracted Output & Feedback ----------------

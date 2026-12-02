@@ -575,7 +575,39 @@ select:focus, input:focus, textarea:focus {
 .preview-controls {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
+  flex-wrap: wrap;
+}
+.zoom-group {
+  display: inline-flex;
+  align-items: center;
+  background: #ebe3d5;
+  border: 1px solid #b2a694;
+  border-radius: 7px;
+  padding: 1px;
+  gap: 1px;
+}
+.zoom-group .btn {
+  border: none;
+  background: transparent;
+  padding: 3px 7px;
+  min-width: 24px;
+  font-variant-numeric: tabular-nums;
+}
+.zoom-group .btn:hover:not(:disabled) {
+  background: #ffffff;
+  color: var(--ink);
+}
+.zoom-group .zoom-label {
+  font-size: 11px;
+  font-weight: 700;
+  min-width: 44px;
+  text-align: center;
+}
+.zoom-group .zoom-label.is-zoomed {
+  background: var(--accent);
+  color: #ffffff;
+  border-radius: 5px;
 }
 .preview-body {
   flex: 1 1 auto;
@@ -587,6 +619,14 @@ select:focus, input:focus, textarea:focus {
   flex-direction: column;
   align-items: center;
 }
+.preview-body.is-zoomed {
+  align-items: flex-start;
+  cursor: grab;
+  user-select: none;
+}
+.preview-body.is-zoomed.is-dragging {
+  cursor: grabbing;
+}
 .preview-img-wrap {
   background: #fff;
   border: 1px solid var(--border);
@@ -594,15 +634,74 @@ select:focus, input:focus, textarea:focus {
   box-shadow: 0 3px 14px rgba(15, 30, 45, .07);
   overflow: hidden;
   max-width: 100%;
+  flex-shrink: 0;
+}
+.preview-img-wrap.is-zoomed {
+  max-width: none;
+  overflow: visible;
+  margin: 0 auto;
 }
 .preview-img-wrap img {
   display: block;
   max-width: 100%;
   height: auto;
-  transition: width .15s ease;
+  -webkit-user-drag: none;
+  transition: width .12s ease;
 }
-.preview-img-wrap.zoom-100 img { max-width: none; width: 780px; }
-.preview-img-wrap.zoom-150 img { max-width: none; width: 1150px; }
+.preview-img-wrap.is-zoomed img {
+  max-width: none;
+}
+
+/* Fullscreen Lightbox Viewer for dense/large PDFs & images */
+.lightbox-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(28, 25, 23, 0.78);
+  z-index: 120;
+  display: none;
+  flex-direction: column;
+}
+.lightbox-backdrop.open {
+  display: flex;
+}
+.lightbox-toolbar {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 16px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+}
+.lightbox-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--ink);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.lightbox-body {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  padding: 18px;
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  cursor: grab;
+  user-select: none;
+}
+.lightbox-body.is-zoomed {
+  justify-content: flex-start;
+}
+.lightbox-body.is-dragging {
+  cursor: grabbing;
+}
+.lightbox-body .preview-img-wrap {
+  margin: auto;
+}
 
 .excel-wrap {
   width: 100%;
