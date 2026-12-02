@@ -26,6 +26,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import csv
+import glob
 import hashlib
 import json
 import logging
@@ -123,7 +124,14 @@ def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
         "--pattern",
         type=str,
         default="*",
-        help="Optional filename glob filter inside each input directory (e.g. '*.pdf').",
+        help="Optional filename glob filter inside each input directory (applied recursively by default, e.g. '*.pdf').",
+    )
+    parser.add_argument(
+        "--no-recursive",
+        dest="recursive",
+        action="store_false",
+        default=True,
+        help="Scan only the top level of each --input-dir instead of recursively scanning nested subfolders.",
     )
     parser.add_argument(
         "--skip-existing",
@@ -145,31 +153,69 @@ def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
     return args
 
 
+def _is_ignored_path(path: Path, root: Optional[Path] = None) -> bool:
+    """Skip hidden dotfiles/folders (.git, .DS_Store), macOS __MACOSX, and Office lock files (~$*)."""
+    try:
+        rel_parts = path.relative_to(root).parts if root is not None else (path.name,)
+    except ValueError:
+        rel_parts = path.parts
+    for part in rel_parts:
+        if part.startswith(".") or part == "__MACOSX":
+            return True
+    return path.name.startswith("~$")
+
+
 def collect_files(
     input_paths: Union[Path, Sequence[Path]],
     pattern: str = "*",
+    recursive: bool = True,
 ) -> List[Path]:
-    """Collect supported financial documents from one or more input directories/files."""
+    """
+    Collect supported financial documents from one or more input directories, files,
+    or glob expressions (e.g. `dataset/*/2026` or `dataset/**/*.pdf`).
+
+    Directories are scanned recursively (`rglob`) by default so multi-layer dataset
+    folders are discovered automatically while skipping hidden/temp files.
+    """
     paths = [input_paths] if isinstance(input_paths, Path) else list(input_paths)
     collected: List[Path] = []
     seen_resolved: set[Path] = set()
 
+    def _add_file(p: Path, root: Optional[Path] = None) -> None:
+        if not p.is_file() or _is_ignored_path(p, root=root):
+            return
+        if p.suffix.lower() not in SUPPORTED_EXTS:
+            return
+        res = p.resolve()
+        if res not in seen_resolved:
+            seen_resolved.add(res)
+            collected.append(p)
+
+    def _scan_dir(dir_path: Path) -> None:
+        iterator = dir_path.rglob(pattern) if recursive else dir_path.glob(pattern)
+        for p in sorted(iterator):
+            _add_file(p, root=dir_path)
+
     for input_path in paths:
+        raw_str = str(input_path)
+        if glob.has_magic(raw_str):
+            matched = sorted(Path(m) for m in glob.glob(raw_str, recursive=True))
+            if not matched:
+                raise FileNotFoundError(f"Input glob pattern matched no paths: {raw_str}")
+            for entry in matched:
+                if entry.is_file():
+                    _add_file(entry)
+                elif entry.is_dir():
+                    _scan_dir(entry)
+            continue
+
         if input_path.is_file():
-            if input_path.suffix.lower() in SUPPORTED_EXTS:
-                res = input_path.resolve()
-                if res not in seen_resolved:
-                    seen_resolved.add(res)
-                    collected.append(input_path)
+            _add_file(input_path)
             continue
         if not input_path.is_dir():
             raise FileNotFoundError(f"Input path does not exist: {input_path}")
-        for p in sorted(input_path.glob(pattern)):
-            if p.is_file() and p.suffix.lower() in SUPPORTED_EXTS:
-                res = p.resolve()
-                if res not in seen_resolved:
-                    seen_resolved.add(res)
-                    collected.append(p)
+        _scan_dir(input_path)
+
     return collected
 
 
@@ -229,17 +275,51 @@ def _load_previous_batch_summary(output_dir: Path) -> Dict[str, Any]:
 
 
 def _build_csv_stem_map(files: List[Path]) -> Dict[Path, str]:
-    """Use `<stem>` when unique across input folders; disambiguate with parent folder name on collision."""
+    """
+    Use `<stem>` when unique across input folders; on collision across nested multi-layer
+    directories, climb ancestor folder names (`grandparent__parent__stem`) until unique.
+    """
     stem_counts: Dict[str, int] = {}
     for p in files:
         stem_counts[p.stem] = stem_counts.get(p.stem, 0) + 1
+
     out: Dict[Path, str] = {}
+    colliding: List[Path] = []
     for p in files:
         if stem_counts[p.stem] == 1:
             out[p] = p.stem
         else:
-            parent_slug = p.parent.name or "dir"
-            out[p] = f"{parent_slug}__{p.stem}"
+            colliding.append(p)
+
+    if not colliding:
+        return out
+
+    # Progressively add ancestor folder names (depth 1..4) for colliding stems
+    for depth in range(1, 5):
+        cand_map: Dict[Path, str] = {}
+        cand_counts: Dict[str, int] = {}
+        for p in colliding:
+            ancestors = [par.name for par in list(p.parents)[:depth] if par.name]
+            ancestors.reverse()
+            slug = "__".join(ancestors + [p.stem]) if ancestors else p.stem
+            cand_map[p] = slug
+            cand_counts[slug] = cand_counts.get(slug, 0) + 1
+        still_colliding: List[Path] = []
+        for p in colliding:
+            slug = cand_map[p]
+            if cand_counts[slug] == 1 and slug not in out.values():
+                out[p] = slug
+            else:
+                still_colliding.append(p)
+        colliding = still_colliding
+        if not colliding:
+            break
+
+    # Final deterministic hash fallback if two deeply nested paths still share identical last-4 dirs
+    for p in colliding:
+        h = hashlib.sha1(str(p.resolve()).encode("utf-8")).hexdigest()[:6]
+        parent_slug = p.parent.name or "dir"
+        out[p] = f"{parent_slug}__{p.stem}__{h}"
     return out
 
 
@@ -625,7 +705,7 @@ def main() -> None:
         logger.error("--workers must be between 1 and %d (got %d).", cfg.batch.max_workers, workers)
         sys.exit(2)
 
-    files = collect_files(args.input_dirs, args.pattern)
+    files = collect_files(args.input_dirs, args.pattern, recursive=args.recursive)
     if not files:
         logger.error(
             "No supported financial files found in %s (pattern=%s).",

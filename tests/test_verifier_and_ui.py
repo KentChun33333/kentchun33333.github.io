@@ -1588,6 +1588,48 @@ class TestVerifierAndUI(unittest.TestCase):
         self.assertIn("fetch(apiUrl(url)", js_text)
         self.assertNotIn("window.location.href = `/api/", js_text)
 
+    def test_batch_collect_files_recursive_multilayer_and_glob(self) -> None:
+        from batch_run import _build_csv_stem_map, collect_files
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "multi_dataset"
+            (root / "client_a" / "2026").mkdir(parents=True)
+            (root / "client_b" / "2026").mkdir(parents=True)
+            (root / ".hidden").mkdir(parents=True)
+            (root / "__MACOSX").mkdir(parents=True)
+
+            f_top = root / "top_wealth.xlsx"
+            f_a = root / "client_a" / "2026" / "statement.pdf"
+            f_b = root / "client_b" / "2026" / "statement.pdf"
+            f_hid = root / ".hidden" / "secret.pdf"
+            f_mac = root / "__MACOSX" / "ghost.pdf"
+            f_lock = root / "client_a" / "~$temp_lock.xlsx"
+
+            for f in (f_top, f_a, f_b, f_hid, f_mac, f_lock):
+                f.write_bytes(b"dummy")
+
+            # 1. Default recursive scan finds all 3 valid nested files and ignores hidden/temp files
+            found = collect_files(root)
+            self.assertEqual({p.resolve() for p in found}, {f_top.resolve(), f_a.resolve(), f_b.resolve()})
+
+            # 2. Non-recursive scan finds only top-level file
+            found_flat = collect_files(root, recursive=False)
+            self.assertEqual([p.resolve() for p in found_flat], [f_top.resolve()])
+
+            # 3. Filename pattern works recursively across all layers
+            found_pdfs = collect_files(root, pattern="*.pdf")
+            self.assertEqual({p.resolve() for p in found_pdfs}, {f_a.resolve(), f_b.resolve()})
+
+            # 4. Glob pattern directly inside --input-dir works (including **)
+            found_glob = collect_files(Path(f"{root}/client_*/**/*.pdf"))
+            self.assertEqual({p.resolve() for p in found_glob}, {f_a.resolve(), f_b.resolve()})
+
+            # 5. Multi-layer colliding stems disambiguate cleanly via ancestor folders
+            stems = _build_csv_stem_map([f_top, f_a, f_b])
+            self.assertEqual(stems[f_top], "top_wealth")
+            self.assertEqual(stems[f_a], "client_a__2026__statement")
+            self.assertEqual(stems[f_b], "client_b__2026__statement")
+
 
 if __name__ == "__main__":
     unittest.main()

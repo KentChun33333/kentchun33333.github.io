@@ -60,7 +60,7 @@ llm:
     cookie: ""                      # Optional Cookie header
     chat_path: "/v1/chat/completions"
     models_path: "/v1/models"
-    verify_ssl: true                # Set false only for internal self-signed corporate CAs
+    verify_ssl: false               # Disabled by default for internal corporate/self-signed coordinator gateways (set true for public CA)
     send_thinking_flag: true        # Auto-falls back if coordinator rejects chat_template_kwargs
     stream: false                   # Set true to request SSE streaming from coordinator gateway
     max_retries: 2                  # Bounded retries on transient 5xx/empty response within DeadlineBudget
@@ -89,7 +89,7 @@ paddle_ocr:
     model_back: "centralized-ocr/v1/ocr/file"
     api_key: ""                     # Falls back to llm.coordinator.api_key if empty — NEVER commit real tokens
     cookie: ""                      # Optional Cookie header (falls back to llm.coordinator.cookie)
-    verify_ssl: true
+    verify_ssl: false               # Inherits llm.coordinator.verify_ssl when overridden via env; set true for public CA
     timeout_sec: 120.0
     whole_pdf_ocr: true             # Upload multi-page scanned PDF once to centralized-ocr/v1/ocr/file
 

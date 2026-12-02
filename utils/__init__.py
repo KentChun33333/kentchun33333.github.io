@@ -167,6 +167,8 @@ def load_config(
         ocr_coord.cookie = llm_coord.cookie
     if v := os.environ.get("COORDINATOR_OCR_VERIFY_SSL"):
         ocr_coord.verify_ssl = _parse_bool_env(v)
+    elif os.environ.get("COORDINATOR_VERIFY_SSL"):
+        ocr_coord.verify_ssl = llm_coord.verify_ssl
 
     if not (1 <= int(cfg.llm.pages_per_call) <= 5):
         raise ValueError(f"llm.pages_per_call must be in 1..5, got {cfg.llm.pages_per_call}")
