@@ -3,273 +3,651 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1" />
-  <title>your-financial-plan · Prompt Strategy, Glossary &amp; YAML Key Schema</title>
+  <title>your-financial-plan &middot; Prompt Strategy, Glossary &amp; Dual YAML Key Schemas</title>
   <style>
-    @import url('https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap');
-
     :root {
-      --red: #d71920;
-      --red-soft: #fff5f5;
-      --red-line: #f1c4c6;
-      --ink: #202124;
-      --muted: #6d7278;
-      --line: #dedfdf;
-      --paper: #ffffff;
-      --bg: #f4f4f1;
-      --green: #087f5b;
-      --green-soft: #edf9f4;
-      --amber: #b76b00;
-      --amber-soft: #fff8eb;
-      --blue: #3569c8;
-      --blue-soft: #eef4ff;
-      --navy: #202b3a;
-      --shadow: 0 12px 34px rgba(25, 25, 25, .07);
+      --bg: #f5efe6;
+      --grid: #e8dfd1;
+      --surface: #ffffff;
+      --surface-soft: #faf6ef;
+      --track: #ebe3d5;
+      --ink: #1c1917;
+      --muted: #78716c;
+      --border: #ddd5c7;
+      --border-soft: #ece5d8;
+      --border-strong: #b2a694;
+      --accent: #c95d3c;
+      --accent-hover: #ad492b;
+      --accent-soft: #fcece4;
+      --accent-border: #e6b39d;
+      --green: #1d8a68;
+      --green-soft: #e6f5f0;
+      --green-border: #a7dac9;
+      --blue: #3b6fd8;
+      --blue-soft: #ecf3fe;
+      --blue-border: #bdd3f8;
+      --amber: #b8860b;
+      --amber-soft: #fdf6e3;
+      --amber-border: #e8cfa0;
+      --violet: #6d4aff;
+      --violet-soft: #f3effe;
+      --violet-border: #cfc1fa;
+      --red: #b84238;
+      --red-soft: #fceeee;
+      --red-border: #ebc1bd;
     }
 
-    * { box-sizing: border-box; margin: 0; padding: 0; }
+    * { box-sizing: border-box; }
     body {
-      background: var(--bg); color: var(--ink);
-      font-family: 'DM Sans', -apple-system, BlinkMacSystemFont, Arial, sans-serif;
-      line-height: 1.55;
+      margin: 0;
+      color: var(--ink);
+      background-color: var(--bg);
+      background-image:
+        linear-gradient(var(--grid) 1px, transparent 1px),
+        linear-gradient(90deg, var(--grid) 1px, transparent 1px);
+      background-size: 28px 28px;
+      font: 400 14.5px/1.6 -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Helvetica, Arial, sans-serif;
+      -webkit-font-smoothing: antialiased;
     }
-    .topbar {
-      height: 66px; background: var(--paper); border-bottom: 4px solid var(--red);
-      padding: 0 28px; display: flex; align-items: center; justify-content: space-between;
-      position: sticky; top: 0; z-index: 30;
-    }
-    .brand { display: flex; align-items: center; gap: 14px; }
-    .logo {
-      display: flex; align-items: center; gap: 9px;
-      color: var(--red); font-size: 22px; font-weight: 700; letter-spacing: -.03em;
-    }
-    .logo i {
-      font-style: normal; width: 32px; height: 32px;
-      border: 4px double var(--red); border-radius: 50%;
-      display: grid; place-items: center; font-size: 13px; font-weight: 700;
-    }
-    .subbrand { border-left: 1px solid var(--line); padding-left: 14px; color: var(--muted); font-size: 13px; }
-    .nav-links { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-    .nav-links a {
-      text-decoration: none; color: var(--muted); font-size: 13px; font-weight: 600;
-      padding: 7px 13px; border-radius: 5px; border: 1px solid transparent; transition: all .15s;
-    }
-    .nav-links a:hover { color: var(--ink); background: var(--bg); }
-    .nav-links a.active { color: var(--red); background: var(--red-soft); border-color: var(--red-line); }
-    .mode-pill { font: 500 11px 'IBM Plex Mono', monospace; padding: 5px 9px; border-radius: 4px; background: #f0f0ed; color: var(--muted); }
 
-    .app { max-width: 1200px; margin: 0 auto; padding: 28px 24px 64px; }
-    .eyebrow { color: var(--red); font-size: 11px; font-weight: 700; letter-spacing: .13em; text-transform: uppercase; }
-    h1 { font-size: 32px; letter-spacing: -.035em; margin: 4px 0 8px; }
-    p.lead { color: var(--muted); font-size: 14px; margin-bottom: 22px; max-width: 860px; }
+    header {
+      padding: 13px 22px;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 14px;
+      flex-wrap: wrap;
+      position: sticky;
+      top: 0;
+      z-index: 30;
+    }
+    header .left { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+    header b { font-size: 16.5px; letter-spacing: -0.025em; font-weight: 800; }
+    header span { font-size: 12.5px; color: var(--muted); }
+    nav { display: flex; gap: 6px; flex-wrap: wrap; }
+    nav a {
+      text-decoration: none;
+      color: var(--ink);
+      font-size: 12.5px;
+      font-weight: 600;
+      padding: 6px 12px;
+      border-radius: 8px;
+      border: 1px solid var(--border-strong);
+      background: var(--surface);
+      transition: all .15s;
+    }
+    nav a:hover { background: var(--surface-soft); border-color: var(--ink); }
+    nav a.active {
+      color: #ffffff;
+      background: var(--accent);
+      border-color: var(--accent);
+      font-weight: 700;
+    }
+
+    main {
+      max-width: 1320px;
+      margin: 0 auto;
+      padding: 22px 18px 48px;
+    }
 
     .card {
-      background: var(--paper); border: 1px solid var(--line);
-      border-radius: 9px; box-shadow: var(--shadow); padding: 20px 22px; margin-bottom: 20px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 20px 22px;
+      margin-bottom: 16px;
     }
-    .card h2 { font-size: 18px; letter-spacing: -.02em; margin-bottom: 8px; }
-    .caption { color: var(--muted); font-size: 12.5px; margin-bottom: 14px; }
+    .card h2 {
+      margin: 0 0 6px;
+      font-size: 19px;
+      letter-spacing: -0.025em;
+    }
+    .caption { color: var(--muted); font-size: 13px; margin: 0 0 14px; }
 
-    .sol-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 14px; }
+    .eyebrow {
+      display: inline-flex;
+      align-items: center;
+      font: 700 11px ui-monospace, SFMono-Regular, Menlo, monospace;
+      letter-spacing: .09em;
+      text-transform: uppercase;
+      color: var(--accent);
+      background: var(--accent-soft);
+      border: 1px solid var(--accent-border);
+      padding: 3px 9px;
+      border-radius: 6px;
+      margin-bottom: 8px;
+    }
+    .hero h1 {
+      margin: 4px 0 8px;
+      font-size: 26px;
+      line-height: 1.2;
+      letter-spacing: -0.03em;
+    }
+    .hero p.lead {
+      margin: 0 0 16px;
+      color: var(--muted);
+      font-size: 14px;
+      max-width: 960px;
+    }
+
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 10px;
+    }
+    .kpi {
+      background: var(--surface-soft);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 11px 14px;
+    }
+    .kpi small {
+      display: block;
+      font: 700 10.5px ui-monospace, SFMono-Regular, Menlo, monospace;
+      text-transform: uppercase;
+      letter-spacing: .06em;
+      color: var(--muted);
+    }
+    .kpi strong {
+      display: block;
+      font-size: 18px;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+      margin: 2px 0;
+      font-variant-numeric: tabular-nums;
+    }
+    .kpi span { font-size: 12px; color: var(--muted); }
+
+    /* 4 Modality Lane Cards */
+    .sol-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(275px, 1fr));
+      gap: 12px;
+    }
     .sol-card {
-      background: #fafaf8; border: 1px solid var(--line); border-radius: 8px;
-      padding: 15px 16px; border-top: 3px solid var(--navy);
+      background: var(--surface-soft);
+      border: 1px solid var(--border);
+      border-top: 3px solid var(--ink);
+      border-radius: 11px;
+      padding: 15px 16px;
     }
     .sol-card.excel { border-top-color: var(--green); }
     .sol-card.smallpdf { border-top-color: var(--blue); }
-    .sol-card.largepdf { border-top-color: var(--red); }
+    .sol-card.largepdf { border-top-color: var(--accent); }
     .sol-card.image { border-top-color: var(--amber); }
-    .sol-card h3 { font-size: 14px; margin-bottom: 6px; }
-    .sol-card p { font-size: 12px; color: var(--muted); margin-bottom: 8px; }
-    .sol-card .tag {
-      display: inline-block; font: 600 10.5px 'IBM Plex Mono', monospace;
-      padding: 3px 7px; border-radius: 4px; background: var(--paper); border: 1px solid var(--line);
-      color: var(--ink); margin-right: 4px; margin-top: 4px;
+    .sol-card h3 { margin: 0 0 6px; font-size: 14.5px; letter-spacing: -0.015em; }
+    .sol-card p { margin: 0 0 10px; font-size: 12.5px; color: var(--muted); line-height: 1.55; }
+    .tag {
+      display: inline-block;
+      font: 600 10.5px ui-monospace, SFMono-Regular, Menlo, monospace;
+      padding: 2px 7px;
+      border-radius: 5px;
+      background: var(--surface);
+      border: 1px solid var(--border-strong);
+      color: var(--ink);
+      margin: 0 4px 4px 0;
     }
+
+    /* High-contrast Pill Switchers */
+    .pill-track {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      padding: 5px;
+      background: var(--track);
+      border: 1px solid var(--border-strong);
+      border-radius: 10px;
+      margin-bottom: 12px;
+    }
+    .pill-btn {
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--ink);
+      font: 700 12.5px/1.2 inherit;
+      padding: 7px 13px;
+      border-radius: 7px;
+      cursor: pointer;
+      transition: all .15s;
+    }
+    .pill-btn:hover { background: var(--surface); border-color: var(--border-strong); }
+    .pill-btn.active {
+      background: var(--ink);
+      color: #ffffff;
+      border-color: var(--ink);
+    }
+    .pill-btn.active-accent {
+      background: var(--accent);
+      color: #ffffff;
+      border-color: var(--accent);
+    }
+
+    .prompt-pane { display: none; }
+    .prompt-pane.active { display: block; }
+    .prompt-meta {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 8px;
+      font-size: 12.5px;
+      color: var(--muted);
+    }
+    .prompt-meta strong { color: var(--ink); }
 
     pre {
-      background: #202b3a; color: #e8eef7; border-radius: 7px; padding: 15px 16px;
-      overflow-x: auto; font: 12px/1.55 'IBM Plex Mono', monospace; margin-top: 8px;
+      background: #1c1917;
+      color: #f5efe6;
+      border: 1px solid #38332e;
+      border-radius: 10px;
+      padding: 15px 17px;
+      overflow-x: auto;
+      font: 12px/1.6 ui-monospace, SFMono-Regular, Menlo, monospace;
+      margin: 0;
       white-space: pre-wrap;
+      word-break: break-word;
     }
     code {
-      font-family: 'IBM Plex Mono', monospace; font-size: 11.5px;
-      background: #f0f0ed; color: var(--navy); padding: 2px 6px; border-radius: 4px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 11.5px;
+      background: var(--surface-soft);
+      border: 1px solid var(--border-soft);
+      color: var(--ink);
+      padding: 1px 5px;
+      border-radius: 4px;
     }
 
-    .tabs { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 14px; }
-    .ver-tabs { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
-    .ver-btn {
-      border: 1px solid var(--line); background: var(--bg); color: var(--ink);
-      font: 600 12px 'IBM Plex Mono', monospace; padding: 6px 12px; border-radius: 6px;
-      cursor: pointer; transition: all .15s;
+    /* Schema Explorer Controls */
+    .schema-toolbar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+      margin-bottom: 12px;
     }
-    .ver-btn.active { background: var(--navy); color: #fff; border-color: var(--navy); }
-    .ver-btn:hover:not(.active) { border-color: var(--ink); }
+    .search-input {
+      flex: 1 1 260px;
+      max-width: 380px;
+      padding: 8px 12px;
+      border-radius: 8px;
+      border: 1px solid var(--border-strong);
+      background: var(--surface);
+      color: var(--ink);
+      font: 500 13px inherit;
+      outline: none;
+    }
+    .search-input:focus {
+      border-color: var(--accent);
+      box-shadow: 0 0 0 2px var(--accent-soft);
+    }
+
+    .tabs {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+      margin-bottom: 12px;
+    }
     .tab-btn {
-      border: 1px solid var(--line); background: #fafaf8; color: var(--ink);
-      font-size: 12px; font-weight: 600; padding: 6px 12px; border-radius: 99px;
-      cursor: pointer; transition: all .15s;
+      border: 1px solid var(--border-strong);
+      background: var(--surface);
+      color: var(--ink);
+      font: 700 12px ui-monospace, SFMono-Regular, Menlo, monospace;
+      padding: 6px 11px;
+      border-radius: 7px;
+      cursor: pointer;
+      transition: all .15s;
     }
-    .tab-btn.active { background: var(--red); color: #fff; border-color: var(--red); }
-    .tab-btn:hover:not(.active) { border-color: var(--ink); }
-
-    table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
-    th { text-align: left; color: var(--muted); background: var(--bg); padding: 9px 10px; border-bottom: 1px solid var(--line); }
-    td { padding: 9px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
-    tr:hover td { background: #fafaf8; }
+    .tab-btn:hover { background: var(--surface-soft); border-color: var(--ink); }
+    .tab-btn.active {
+      background: var(--accent);
+      color: #ffffff;
+      border-color: var(--accent);
+    }
 
     .rule-box {
-      background: var(--red-soft); border: 1px solid var(--red-line); border-radius: 7px;
-      padding: 11px 14px; font-size: 12.5px; margin-bottom: 12px;
+      background: var(--accent-soft);
+      border: 1px solid var(--accent-border);
+      border-left: 4px solid var(--accent);
+      border-radius: 8px;
+      padding: 11px 14px;
+      font-size: 13px;
+      margin-bottom: 12px;
     }
+    .triage-strip {
+      margin-top: 12px;
+      padding: 10px 13px;
+      border-radius: 8px;
+      background: var(--surface-soft);
+      border: 1px solid var(--border);
+      font-size: 12px;
+      color: var(--muted);
+    }
+    .triage-strip strong { color: var(--ink); }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 12.5px;
+      font-variant-numeric: tabular-nums;
+    }
+    th {
+      text-align: left;
+      font: 800 11px ui-monospace, SFMono-Regular, Menlo, monospace;
+      letter-spacing: .05em;
+      text-transform: uppercase;
+      color: var(--muted);
+      background: var(--surface-soft);
+      padding: 9px 10px;
+      border-bottom: 1px solid var(--border);
+    }
+    td {
+      padding: 9px 10px;
+      border-bottom: 1px solid var(--border-soft);
+      vertical-align: top;
+    }
+    tr:last-child td { border-bottom: none; }
+    tr:hover td { background: #fcf9f3; }
+
     .pill-type {
-      display: inline-block; font: 600 10.5px 'IBM Plex Mono', monospace;
-      padding: 2px 7px; border-radius: 4px; background: var(--blue-soft); color: var(--blue);
-      border: 1px solid #cdddfb;
+      display: inline-block;
+      font: 700 10.5px ui-monospace, SFMono-Regular, Menlo, monospace;
+      padding: 2px 7px;
+      border-radius: 5px;
+      background: var(--blue-soft);
+      color: var(--blue);
+      border: 1px solid var(--blue-border);
     }
+    .pill-type.funding { background: var(--violet-soft); color: var(--violet); border-color: var(--violet-border); }
+    .pill-type.insurance { background: var(--accent-soft); color: var(--accent); border-color: var(--accent-border); }
+    .pill-type.bank_statement { background: var(--green-soft); color: var(--green); border-color: var(--green-border); }
+
     footer {
-      margin-top: 32px; text-align: center; color: var(--muted); font-size: 12px;
-      border-top: 1px solid var(--line); padding-top: 18px;
+      text-align: center;
+      color: var(--muted);
+      font-size: 12px;
+      margin-top: 22px;
+      padding-top: 14px;
+      border-top: 1px solid var(--border);
     }
   </style>
 </head>
 <body>
-  <header class="topbar">
-    <div class="brand">
-      <div class="logo"><i>FP</i> your-financial-plan</div>
-      <div class="subbrand">Dynamic Prompt Compiler, On-Demand Glossary &amp; YAML Key Schema</div>
+  <header>
+    <div class="left">
+      <b>your-financial-plan</b>
+      <span>Prompt Compiler, On-Demand Glossary &amp; Dual YAML Key Schemas</span>
     </div>
-    <nav class="nav-links">
+    <nav>
       <a href="index.html">Architecture Walkthrough</a>
       <a href="prompts_and_schema.html" class="active">Prompts &amp; Key Schema</a>
       <a href="api_and_ops.html">API, UI &amp; Benchmarks</a>
       <a href="enhancements.html">Advanced Enhancements</a>
-      <span class="mode-pill">v1_standard &middot; v2_ylp_target</span>
     </nav>
   </header>
 
-  <main class="app">
-    <div class="eyebrow">Prompt Engineering &middot; Declarative Multi-Version YAML Governance</div>
-    <h1>All Solution Prompts, On-Demand Glossary &amp; Dual Key Schemas</h1>
-    <p class="lead">
-      All key definitions, extraction rules, PaddleOCR triage keyword weights, on-demand domain glossary entries
-      (<strong>10 APAC/SG/HK/US wealth terms</strong>), and per-solution prompt preambles are declared in versioned YAML
-      files selected via <code>config.yaml</code> (<code>extraction.schema_version</code>), <code>FIN_PLAN_SCHEMA_VERSION</code>,
-      <code>--schema-version</code>, or <code>?schema_version=</code>:
-      <strong><code>v1_standard</code></strong> (<code>extraction_schema.yaml</code> &mdash; 8 types, 65 keys) and
-      <strong><code>v2_ylp_target</code></strong> (<code>extraction_schema_ylp_v2.yaml</code> &mdash; 10 YLP Assets/Liabilities/Income/Expenses types, 67 keys).
-      Inspect live compiled prompts anytime via <code>GET /prompts?schema_version=v2_ylp_target</code> and <code>GET /schema</code>.
-    </p>
-
-    <!-- PART 1: HOW EACH SOLUTION CONSTRUCTS ITS PROMPT -->
-    <section class="card">
-      <h2>1. How Each Solution Path Handles Prompt Construction</h2>
-      <p class="caption">All 4 lanes share the same YAML-compiled System Prompt, on-demand glossary matcher, density-aware chunking (sparse text-only docs merge up to 12p / 22k chars into 1 call; dense tables guard <code>pages_per_call: 4</code>, <code>max_chars_per_call: 12000</code>, and <code>max_numeric_tokens_per_call: 300</code>), and compact JSON protocol.</p>
-
-      <div class="sol-grid">
-        <div class="sol-card excel">
-          <h3>Lane A &middot; Excel Cell-Only Parser</h3>
-          <p><code>openpyxl(read_only=True, data_only=True)</code> runs 2D 4-connected region segmentation (<code>_find_table_regions()</code>) to split stacked or side-by-side tables on the same sheet into coordinate-labeled blocks (<code>[Sheet: ... | Table 1/3 (A1:F10)]</code>), repeating each block's header on &gt;12,000-char splits. Zero OCR.</p>
-          <span class="tag">solution_mode: excel</span>
-          <span class="tag">excel_table / excel_multi_table</span>
-          <span class="tag">0 OCR</span>
+  <main>
+    <!-- HERO -->
+    <section class="card hero">
+      <div class="eyebrow">Declarative YAML Governance &middot; 4 Runtime Prompts</div>
+      <h1>Prompt Architecture, On-Demand Glossary &amp; Dual Key Schemas</h1>
+      <p class="lead">
+        All key definitions, extraction rules, triage keyword weights, on-demand APAC/SG/HK/US wealth glossary terms, and per-lane prompt preambles
+        are compiled dynamically from versioned YAML files selected via <code>config.yaml</code> (<code>extraction.schema_version</code>),
+        <code>FIN_PLAN_SCHEMA_VERSION</code>, <code>--schema-version</code>, or <code>?schema_version=</code>.
+        Inspect live compiled prompts anytime via <code>GET /prompts?schema_version=v2_ylp_target</code> and <code>GET /schema</code>.
+      </p>
+      <div class="kpi-grid">
+        <div class="kpi">
+          <small>Dual Schema Versions</small>
+          <strong><code>v1_standard</code> &middot; <code>v2_ylp_target</code></strong>
+          <span>65 keys (8 types) / 67 keys (10 YLP types)</span>
         </div>
-        <div class="sol-card smallpdf">
-          <h3>Lane B &middot; Small PDF (&le; 9 pages)</h3>
-          <p>Digital pages use <code>PyMuPDF find_tables()</code> to emit column-locked Markdown tables (<code>markdown_table</code>) or fall back to visual <code>sort=True</code> text (<code>sorted_text</code>) when unruled. Scanned pages (&lt;60 chars) route to local PaddleOCR (<code>paddle_ocr</code>). Explicit <code>### [Page N | page=N]</code> boundaries preserve mixed-doc classification.</p>
-          <span class="tag">solution_mode: small_pdf</span>
-          <span class="tag">find_tables() &rarr; MD</span>
-          <span class="tag">&le;4p &amp; &le;12k chars</span>
+        <div class="kpi">
+          <small>Specialized LLM Prompts</small>
+          <strong>3 Compact Protocols</strong>
+          <span>Extractor (1536t) &middot; Header Map (640t) &middot; Triage Router (160t)</span>
         </div>
-        <div class="sol-card largepdf">
-          <h3>Lane C &middot; Large PDF (&gt; 9p Triage)</h3>
-          <p>Probes embedded text via PyMuPDF first; scanned pages (&lt;60 chars, or all pages if <code>force_paddle_ocr_for_large_pdf=true</code>) run PaddleOCR (:8866, &le;1024px) in front-10/back-8/stride priority order within a 48% soft-budget cap. Document-type-aware YAML + word-boundary glossary scoring damps running headers and glossary prose walls, keeps top-8 (adaptively up to 12 when SLA headroom &ge;30s &amp; score &ge;18.0), and upgrades selected digital pages to Markdown tables.</p>
-          <span class="tag">solution_mode: large_pdf_triage</span>
-          <span class="tag">adaptive: 8&ndash;12p</span>
-          <span class="tag">MD + scan OCR</span>
+        <div class="kpi">
+          <small>On-Demand Glossary</small>
+          <strong>10 Wealth Terms</strong>
+          <span>0 extra tokens unless matched in chunk text</span>
         </div>
-        <div class="sol-card image">
-          <h3>Lane D &middot; Images &amp; WebM Media</h3>
-          <p>Decodes HEIC/HEIF (<code>pillow-heif</code>), WebM sharpest keyframe (OpenCV Laplacian variance), JPG, PNG, WEBP, TIFF, BMP, GIF, and AVIF. Clamps longest edge to &le;1024px JPEG, runs row-aligned PaddleOCR (<code>y/14px</code> buckets joined by <code>" | "</code>), and sends <strong>both</strong> OCR text and the JPEG image to Qwen3.8 Vision (<code>vision_for_images: true</code>).</p>
-          <span class="tag">solution_mode: image_media</span>
-          <span class="tag">OCR + Vision</span>
-          <span class="tag">&le;1024px JPEG</span>
+        <div class="kpi">
+          <small>Output Token Savings</small>
+          <strong>~75% Smaller JSON</strong>
+          <span>Compact array <code>{"r":[[...]]}</code> + <code>enable_thinking: false</code></span>
         </div>
       </div>
     </section>
 
-    <!-- PART 2: PROMPT TEMPLATES SUMMARY -->
+    <!-- PART 1: HOW EACH SOLUTION CONSTRUCTS ITS PROMPT -->
     <section class="card">
-      <h2>2. Prompt Architecture Summary (System + User + On-Demand Glossary + Output Protocol)</h2>
-      <p class="caption">Compiled dynamically at runtime by <code>build_system_prompt()</code>, <code>match_glossary_terms()</code>, and <code>build_user_prompt()</code> in <code>solutions/qwen_client.py</code>.</p>
+      <h2>1. How Each Modality Lane Feeds the Prompt Compiler</h2>
+      <p class="caption">
+        All 4 lanes share the YAML-compiled System Prompt, on-demand glossary matcher, and density-aware chunking
+        (sparse text-only docs &le;30 numbers merge up to <code>12p / 22k chars</code> into 1 call; dense tables guard <code>4p / 12k chars / 300 nums</code>).
+      </p>
 
-      <h3 style="font-size:13.5px; margin-top:8px;">A. Compiled System Prompt Structure</h3>
-      <pre>[role_instruction from extraction_schema.yaml]
-Allowed `document_type` categories: investment | funding | bank_statement | insurance | liability | income_tax | real_estate | other
+      <div class="sol-grid">
+        <div class="sol-card excel">
+          <h3>Lane A &middot; Excel + Table Header Fastpath</h3>
+          <p>
+            <code>openpyxl(read_only, data_only)</code> runs 2D connected-region splitting (<code>_find_table_regions()</code>) into coordinate-labeled blocks.
+            Homogeneous tables (&ge;8 rows, <code>apply_to: ["excel"]</code>) route through <strong>Lever #1</strong> (1-shot 640-token column map &rarr; Python row emitter + strict schema key check + atomic parent-block rollback).
+          </p>
+          <span class="tag">solution_mode: excel</span>
+          <span class="tag">table_fastpath (&ge;8r)</span>
+          <span class="tag">0 OCR</span>
+        </div>
+
+        <div class="sol-card smallpdf">
+          <h3>Lane B &middot; Small PDF (&le;9p) + Cross-Page Carry</h3>
+          <p>
+            Digital pages run <code>PyMuPDF find_tables()</code> &rarr; column-locked Markdown (fallback: compacted <code>sort=True</code>); scanned pages (&lt;60 chars) run PaddleOCR.
+            <code>&lt;1ms</code> <strong>Cross-Page Header Carry-Forward</strong> rescues headless continuation tables and injects 1-line <code>carry_context</code> across adjacent PDF chunks.
+          </p>
+          <span class="tag">solution_mode: small_pdf</span>
+          <span class="tag">find_tables() &rarr; MD</span>
+          <span class="tag">cross-page carry</span>
+        </div>
+
+        <div class="sol-card largepdf">
+          <h3>Lane C &middot; Large PDF (&gt;9p) Dual Triage</h3>
+          <p>
+            Default <code>triage_mode: "hybrid_llm"</code> extracts language-agnostic structural geometry + PDF TOC and runs 1 tiny <code>160-token</code> LLM router (12s cap, up to 40 candidates) with seamless <code>rule</code> fallback, selecting 8&ndash;12 high-signal pages before Markdown upgrade + cross-page header carry-forward.
+          </p>
+          <span class="tag">solution_mode: large_pdf_triage</span>
+          <span class="tag">hybrid_llm | rule</span>
+          <span class="tag">adaptive 8&ndash;12p</span>
+        </div>
+
+        <div class="sol-card image">
+          <h3>Lane D &middot; Multi-Frame Images + Vision Gate</h3>
+          <p>
+            Unpacks up to <code>8</code> frames from HEIC/HEIF/TIFF/GIF (plus WebM, JPG, PNG, WEBP), clamps &le;1024px JPEG, runs concurrent PaddleOCR (returning per-box <code>avg_score</code>) + <code>&lt;5ms</code> <strong>HSV color-chart detector</strong>.
+            Crisp frames take text-only fastpath; blurry photos &amp; charts trigger VLM; Gate 3 retries numeric errors only.
+          </p>
+          <span class="tag">solution_mode: image_media</span>
+          <span class="tag">confidence_gated</span>
+          <span class="tag">&le;8 frames &middot; HSV chart</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- PART 2: INTERACTIVE 4-PROMPT INSPECTOR -->
+    <section class="card">
+      <h2>2. All Runtime Prompt Protocols (Interactive Inspector)</h2>
+      <p class="caption">Switch tabs below to inspect every active prompt compiled by <code>solutions/qwen_client.py</code>, <code>solutions/table_fastpath.py</code>, and <code>utils/paddle_ocr_server.py</code>.</p>
+
+      <div class="pill-track" id="promptTabs" role="tablist">
+        <button class="pill-btn active" data-pane="p_main">1. Main Extractor (1536 tok)</button>
+        <button class="pill-btn" data-pane="p_table">2. Table Header Mapper (640 tok)</button>
+        <button class="pill-btn" data-pane="p_triage">3. Large-PDF Router (160 tok)</button>
+        <button class="pill-btn" data-pane="p_ocr">4. PaddleOCR Engines</button>
+      </div>
+
+      <!-- Prompt Pane 1 -->
+      <div class="prompt-pane active" id="p_main">
+        <div class="prompt-meta">
+          <strong><code>build_system_prompt()</code> + <code>build_user_prompt()</code> (<code>solutions/qwen_client.py</code>)</strong>
+          <span><code>temperature: 0.0</code> &middot; <code>max_tokens: 1536</code> &middot; <code>enable_thinking: false</code></span>
+        </div>
+        <pre># === SYSTEM PROMPT (compiled from active YAML schema) ===
+[prompt_settings.role_instruction]
+Allowed `document_type` categories: &lt;all categories in active v1_standard or v2_ylp_target YAML&gt;
 
 Key Definitions by `document_type`:
-- &lt;primary hinted doc_type first (full key: definition list + extraction_rule)&gt;
-- &lt;all other doc_types (full definitions when auto-detect, or compact key list when hinted &amp; &gt;6 keys, so mixed pages still classify accurately)&gt;
+- &lt;primary hinted doc_type first: full key: definition list + extraction_rule&gt;
+- &lt;all other doc_types: full definitions on auto-detect, or compact key list when hinted &amp; &gt;6 keys&gt;
 
 Rules:
-1. Assign best-fitting `document_type` PER ROW (supports mixed PDF/Excel).
-2. Extract concrete numbers from ALL sections shown; never invent numbers.
+1. Assign best-fitting `document_type` PER ROW (supports mixed PDF/Excel/multi-frame HEIC).
+2. Extract concrete numbers from ALL provided sections; never invent numbers.
 3. Prefer standardized `metric_key` names from YAML definitions.
 4. Preserve exact `value_raw` + ISO `currency` + `unit` + `as_of_date`.
-5. Put concise context (round, broker, term, share price) in `notes`.
+5. Put concise context (funding round, broker, payment term, share price) in `notes`.
 
-Output ONLY compact minified JSON (cuts output tokens ~75% for &lt;50s SLA):
+Output ONLY compact minified JSON (no code fences, no commentary):
 {"r":[["doc_type","section_or_sheet",page_int,"entity_or_ticker","metric_key","value_raw","currency","unit","as_of_date","notes"],...]}
-Example:
-[few_shot_example from extraction_schema.yaml]</pre>
+Example: [prompt_settings.few_shot_example]
 
-      <h3 style="font-size:13.5px; margin-top:16px;">B. Per-Solution User Prompt Payload Template</h3>
-      <pre>Client: {client_name} | File: {source_file} | Pipeline: {excel | small_pdf | large_pdf_triage | image_media}
+# === USER PROMPT (per density-aware chunk) ===
+Client: {client_name} | File: {source_file} | Pipeline: {excel | small_pdf | large_pdf_triage | image_media}
 Optional hint: document_type='{doc_type_hint}' (or Auto-detect per row)
 Context: {prompt_settings.solution_contexts[solution_mode]}
-[ONLY when chunk text matches aliases in domain_glossary — 0 extra tokens otherwise:]
+[PDF-only when consecutive pages split across chunks — ~25 tokens:]
+[Continued context from Page {k}: Last table header: ... | Currency cue: USD | Prev section: ...]
+[ONLY when chunk text matches domain_glossary aliases — 0 tokens otherwise:]
 Matched Domain Term Definitions (follow these classifications strictly):
 - {term}: {definition}
 Extract key financial numbers from ALL sections below into compact JSON {"r":[[...]]}:
 
 ### [{section_or_sheet} | page={page_number}]
-{2D-segmented Excel blocks OR PyMuPDF Markdown tables / sorted text OR row-bucketed PaddleOCR text}
-[+ base64 1024px JPEG image_url when use_vision is active (image_media, or prefer_vision_for_pdf)]</pre>
+{Excel blocks OR PyMuPDF Markdown tables (with cross-page carried headers) OR row-bucketed PaddleOCR text}
+[+ base64 1024px JPEG image_url ONLY when Vision Gate / use_vision is True]</pre>
+      </div>
 
-      <h3 style="font-size:13.5px; margin-top:16px;">C. Local PaddleOCR Prompt (Optional Ollama PaddleOCR-VL Engine)</h3>
-      <pre>Default engine (`rapidocr`): Deterministic PP-OCR ONNX det + rec + row-bucketing (y_bucket = round(y / 14px), joined by " | ") — zero LLM tokens.
-Native engine (`paddleocr`): PaddlePaddle `PaddleOCR(use_angle_cls=True, lang="ch")`.
-Optional Ollama engine (`ollama_paddleocr` / MedAIBase/PaddleOCR-VL:0.9b): prompt = "OCR:", temperature = 0, image &lt;= 1024px.</pre>
+      <!-- Prompt Pane 2 -->
+      <div class="prompt-pane" id="p_table">
+        <div class="prompt-meta">
+          <strong><code>build_header_mapping_prompts()</code> + <code>QwenClient.map_table_headers()</code> (Lever #1)</strong>
+          <span><code>max_tokens: 640</code> &middot; <code>timeout: 16s</code> &middot; <code>apply_to: ["excel"]</code></span>
+        </div>
+        <pre># === SYSTEM PROMPT (1-shot column mapper — never transcribes rows) ===
+You are a precision financial table-header schema mapper.
+You DO NOT extract rows. You ONLY map column indices (0-based) of each homogeneous table
+to the target schema so deterministic Python code can emit all rows with 0 errors.
+
+Target schema categories &amp; allowed `metric_key` names:
+- &lt;compiled compact key list for every document_type in active YAML schema&gt;
+
+Strict rules:
+1. Set `"use_fastpath": true` ONLY when ALL rows in that table share ONE `document_type` and consistent column semantics.
+2. Set `"use_fastpath": false` if rows mix different `document_type`s/wrappers (e.g. SRS + CPF + T-Bill + FCN),
+   or if it is a retail bank transaction log, or a key-value summary card.
+3. Every `metric_key` MUST come from the active schema keys list (validated strictly in Python).
+4. Output ONLY compact minified JSON:
+{"tables":[{"table_id":"t0","use_fastpath":true,"document_type":"investment","entity_cols":[0,1],"currency_col":null,"default_currency":"USD","date_col":8,"default_date":"","notes_cols":[2],"metrics":[{"col":3,"metric_key":"shares","unit":"shares"},{"col":6,"metric_key":"market_value","unit":""}]}]}
+
+# === USER PROMPT (headers + ONLY 4 sample rows: Row 1..3 + LastRow) ===
+### table_id=t0 | sheet=Global_Equities | rows=35
+Headers: [0] Ticker | [1] Security Name | [2] Custodian | [3] Shares | [4] Avg Cost (USD) | ...
+Row1: NVDA | NVIDIA Corp | Interactive Brokers | 50 | 80 | ...
+Row2: MSFT | Microsoft Corp | Charles Schwab | 60 | 87.5 | ...
+Row3: AAPL | Apple Inc | Interactive Brokers | 70 | 95 | ...
+LastRow: VOO | Vanguard S&amp;P 500 ETF | Interactive Brokers | 390 | 335 | ...</pre>
+      </div>
+
+      <!-- Prompt Pane 3 -->
+      <div class="prompt-pane" id="p_triage">
+        <div class="prompt-meta">
+          <strong><code>QwenClient.select_triage_pages()</code> (Large PDF &gt;9p &middot; <code>pdf.triage_mode: "hybrid_llm"</code>)</strong>
+          <span><code>max_tokens: 160</code> &middot; <code>timeout: 12s</code> &middot; Up to 40 fingerprinted candidates</span>
+        </div>
+        <pre># === SYSTEM PROMPT (language-agnostic semantic page router) ===
+You are a fast, language-agnostic financial document page router.
+Select ONLY pages that contain actual client financial records, holdings, account balances,
+policy schedules, cash/surrender value tables, loans, income, or expenses (in ANY language).
+Target schema categories: &lt;active YAML document_types + descriptions&gt;
+
+Rules:
+1. Include multi-page table continuations even if column headers are not repeated.
+2. Exclude blank pages, table of contents, legal clauses/T&amp;C, privacy notices, definitions/glossaries, and marketing pages.
+3. Prefer real client figures over generic hypothetical/legal examples.
+4. Output ONLY compact minified JSON with 1-based page integers in ascending order: {"p":[1,2,5]}
+
+# === USER PROMPT (1-line fingerprints in natural page order) ===
+File: equitable_sample_insurance_policy.pdf | Total pages: 57 | Select up to 12 highest-value financial data pages.
+PDF Bookmarks/TOC: P1: Policy Schedule | P42: Table of Guaranteed Values | ...
+Candidate page fingerprints:
+P1 [nums=18, tbl=0.62, ch=1140] TOC="Policy Schedule" | Policy Number: EQ-99210 ...
+P42 [nums=64, tbl=0.88, ch=1820] TOC="Table of Values" | Year | Age | Guaranteed Cash Value ...
+Return ONLY JSON {"p":[...]} with at most 12 page numbers.</pre>
+      </div>
+
+      <!-- Prompt Pane 4 -->
+      <div class="prompt-pane" id="p_ocr">
+        <div class="prompt-meta">
+          <strong>Local PaddleOCR Microservice (<code>utils/paddle_ocr_server.py</code>, port <code>:8866</code>) &amp; Coordinator OCR</strong>
+          <span>Returns <code>text</code>, <code>lines</code>, <code>avg_score</code>, <code>p10_score</code>, <code>low_conf_ratio</code>, <code>text_area_ratio</code></span>
+        </div>
+        <pre># 1. Default local engine (`paddle_ocr.engine: "rapidocr"`):
+   Official PaddleOCR PP-OCRv4/v5 ONNX models on CPU (~0.15-0.35s/page).
+   Row-bucketing groups horizontal boxes (`round(y / 14px)`) joined by " | " to preserve table columns.
+   Computes per-box confidence stats (`avg_score`, `p10_score`, `low_conf_ratio`) and polygon `text_area_ratio`
+   used directly by Confidence-Gated Vision (Lever #2).
+
+# 2. Native local engine (`paddle_ocr.engine: "paddleocr"`):
+   PaddlePaddle `PaddleOCR(use_angle_cls=True, lang="ch")` with same quality-metric output.
+
+# 3. Optional local Ollama VLM-OCR (`paddle_ocr.engine: "ollama_paddleocr"`):
+   Model: MedAIBase/PaddleOCR-VL:0.9b | prompt = "OCR:" | temperature = 0 | image &lt;= 1024px.
+
+# 4. Remote Coordinator OCR (`paddle_ocr.provider: "coordinator"`):
+   Single multipart upload to `centralized-ocr/v1/ocr/file` (`whole_pdf_ocr: true`, timeout 120s, JSON or SSE).</pre>
+      </div>
     </section>
 
-    <!-- PART 3: INTERACTIVE KEY DEFINITIONS BY DOCUMENT TYPE -->
+    <!-- PART 3: INTERACTIVE DUAL KEY DEFINITIONS BY DOCUMENT TYPE -->
     <section class="card">
       <h2>3. Configurable Key Definitions by <code>document_type</code> (<span id="schemaHeadingMeta">v1_standard &middot; 65 Keys</span>)</h2>
-      <p class="caption">Switch between <code>v1_standard</code> (<code>extraction_schema.yaml</code>) and <code>v2_ylp_target</code> (<code>extraction_schema_ylp_v2.yaml</code>), then pick a category to inspect all standardized keys, business rules, and YAML triage weights.</p>
+      <p class="caption">Switch between <code>v1_standard</code> and <code>v2_ylp_target</code>, filter by category, or search across all keys and definitions instantly.</p>
 
-      <div class="ver-tabs" id="verTabs">
-        <button class="ver-btn active" data-ver="v1_standard" onclick="selectVersion('v1_standard')">v1_standard · extraction_schema.yaml (8 types, 65 keys)</button>
-        <button class="ver-btn" data-ver="v2_ylp_target" onclick="selectVersion('v2_ylp_target')">v2_ylp_target · extraction_schema_ylp_v2.yaml (10 types, 67 keys)</button>
+      <div class="schema-toolbar">
+        <div class="pill-track" id="verTabs" style="margin-bottom:0;">
+          <button class="pill-btn active" data-ver="v1_standard" onclick="selectVersion('v1_standard')">v1_standard &middot; 8 types, 65 keys</button>
+          <button class="pill-btn" data-ver="v2_ylp_target" onclick="selectVersion('v2_ylp_target')">v2_ylp_target &middot; 10 types, 67 keys</button>
+        </div>
+        <input id="keySearch" class="search-input" type="search" placeholder="Search any metric_key or definition across all categories..." />
       </div>
+
       <div class="tabs" id="docTabs"></div>
       <div id="schemaRule" class="rule-box"></div>
-      <table>
-        <thead>
-          <tr>
-            <th style="width:24%">Standardized <code>metric_key</code></th>
-            <th>Definition (injected into Qwen3.8 prompt)</th>
-          </tr>
-        </thead>
-        <tbody id="schemaRows"></tbody>
-      </table>
-      <p class="caption" id="triageKws" style="margin-top:12px; margin-bottom:0;"></p>
+      <div style="overflow-x:auto;">
+        <table>
+          <thead>
+            <tr>
+              <th style="width:18%" id="colCatHead" style="display:none">Category</th>
+              <th style="width:26%">Standardized <code>metric_key</code></th>
+              <th>Definition (injected into Qwen3.8 prompt &amp; enforced by Lever #1 validator)</th>
+            </tr>
+          </thead>
+          <tbody id="schemaRows"></tbody>
+        </table>
+      </div>
+      <div class="triage-strip" id="triageKws"></div>
     </section>
 
     <!-- PART 4: ON-DEMAND DOMAIN GLOSSARY -->
     <section class="card" style="overflow-x:auto;">
-      <h2>4. On-Demand Domain Glossary (10 Entries in <code>extraction_schema.yaml</code>)</h2>
+      <h2>4. On-Demand Domain Glossary (10 APAC / SG / HK / US Wealth Terms)</h2>
       <p class="caption">
-        Matched dynamically per chunk by <code>match_glossary_terms()</code> in <code>solutions/qwen_client.py</code> — short alphanumeric acronyms (&le;4 chars) use strict word-boundary regex (<code>\b...\b</code>) to prevent false positives, while longer aliases use case-insensitive substring matching. Zero tokens are added when a term does not appear in the chunk. Aliases of length &ge;3 are also auto-loaded into large-PDF triage scoring (weight <code>2.5</code>).
+        Matched dynamically per chunk by <code>match_glossary_terms()</code> in <code>solutions/qwen_client.py</code> &mdash;
+        short alphanumeric acronyms (&le;4 chars) use strict word-boundary regex (<code>\b...\b</code>) to prevent false hits, while longer aliases use case-insensitive substring matching.
+        <strong>0 prompt tokens</strong> are added when absent. Aliases of length &ge;3 are also auto-loaded into large-PDF triage scoring (weight <code>2.5</code>).
       </p>
       <table>
         <thead>
@@ -285,11 +663,21 @@ Optional Ollama engine (`ollama_paddleocr` / MedAIBase/PaddleOCR-VL:0.9b): promp
     </section>
 
     <footer>
-      your-financial-plan &middot; Edit <code>extraction_schema.yaml</code> or <code>extraction_schema_ylp_v2.yaml</code> &middot; Inspect live via <code>GET /prompts?schema_version=v2_ylp_target</code> &amp; <code>GET /schema</code>
+      your-financial-plan &middot; Warm Editorial Blueprint Documentation &middot; Live inspection via <code>GET /prompts?schema_version=v2_ylp_target</code> &amp; <code>GET /schema</code>
     </footer>
   </main>
 
   <script>
+    // Prompt protocol tab switcher
+    document.querySelectorAll('#promptTabs .pill-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('#promptTabs .pill-btn').forEach(b => b.classList.remove('active'));
+        document.querySelectorAll('.prompt-pane').forEach(p => p.classList.remove('active'));
+        btn.classList.add('active');
+        document.getElementById(btn.dataset.pane).classList.add('active');
+      });
+    });
+
     const SCHEMA = {
       investment: {
         desc: "Public equities, ETFs, mutual funds, bonds, and brokerage portfolio statements.",
@@ -415,408 +803,157 @@ Optional Ollama engine (`ollama_paddleocr` / MedAIBase/PaddleOCR-VL:0.9b): promp
     };
 
     const GLOSSARY = [
-      {
-        term: "SRS",
-        type: "investment",
-        aliases: "srs, supplementary retirement scheme",
-        def: "Singapore Supplementary Retirement Scheme tax-advantaged account (NOT a stock ticker). Tag SRS holdings/T-Bills/funds as investment (or bank_statement if idle SRS cash) and preserve 'SRS' in entity_or_ticker or notes."
-      },
-      {
-        term: "T-Bill",
-        type: "investment",
-        aliases: "t-bill, tbill, t bill, treasury bill, mas bill, bs2",
-        def: "Short-term government Treasury Bill (e.g., 6-Month / 1-Year MAS or US T-Bill). Tag as investment; extract principal_amount (face value), cost_basis (purchase/allotted price), yield_pct (cut-off/discount yield %), and maturity_value with maturity date in notes/as_of_date."
-      },
-      {
-        term: "SSB / SGS",
-        type: "investment",
-        aliases: "ssb, singapore savings bond, sgs bond, sgs",
-        def: "Singapore Savings Bond or Singapore Government Securities. Tag as investment; extract principal_amount / market_value and yield_pct."
-      },
-      {
-        term: "Private Fund / PE / VC / Feeder / SPV",
-        type: "funding",
-        aliases: "private fund, feeder fund, private equity, hedge fund, spv, tvpi, dpi, irr, capital call, uncalled, gp, lp commitment",
-        def: "Private investment fund, PE/VC/hedge/feeder fund, or SPV. Tag as funding (or investment if listed inside a brokerage portfolio); extract commitment, called_capital, uncalled_capital, current_nav, distribution, tvpi, and irr_pct."
-      },
-      {
-        term: "CPF / CPFIS",
-        type: "investment",
-        aliases: "cpf, cpf-oa, cpf-sa, cpf-ma, cpfis, cpf oa, cpf sa, cpf ma",
-        def: "Singapore Central Provident Fund (Ordinary/Special/MediSave Accounts) or CPF Investment Scheme. Tag invested CPFIS assets as investment and CPF cash balances as bank_statement."
-      },
-      {
-        term: "Structured Note (ELN / FCN / DCI)",
-        type: "investment",
-        aliases: "eln, fcn, dci, structured note, equity-linked, fixed coupon note, dual currency",
-        def: "Bank-issued structured investment note (Equity-Linked Note, Fixed Coupon Note, Dual Currency Investment). Tag as investment; extract principal_amount, market_value, yield_pct (coupon p.a.), and put underlying/maturity in notes."
-      },
-      {
-        term: "ILP",
-        type: "insurance",
-        aliases: "ilp, investment-linked, investment linked policy",
-        def: "Investment-Linked Insurance Policy combining life protection and sub-fund value. Tag as insurance; extract sum_assured, annual_premium, cash_value / account_value, and surrender_value."
-      },
-      {
-        term: "UT / MMF / REIT",
-        type: "investment",
-        aliases: "unit trust, mmf, money market fund, reit",
-        def: "Unit Trust, Money Market Fund, or Real Estate Investment Trust. Tag as investment; extract shares/units, market_value, cost_basis, dividend, and yield_pct."
-      },
-      {
-        term: "FD / TD",
-        type: "bank_statement",
-        aliases: "fixed deposit, time deposit, fd , td ",
-        def: "Bank Fixed Deposit or Time Deposit placement. Tag as bank_statement; extract fixed_deposit_principal and apy_pct."
-      },
-      {
-        term: "MPF",
-        type: "investment",
-        aliases: "mpf, mandatory provident fund",
-        def: "Hong Kong Mandatory Provident Fund retirement investment account. Tag as investment and extract market_value / total_portfolio_value."
-      }
+      { term: "SRS", type: "investment", aliases: "srs, supplementary retirement scheme", def: "Singapore Supplementary Retirement Scheme tax-advantaged account (NOT a stock ticker). Tag SRS holdings/T-Bills/funds as investment (or bank_statement if idle SRS cash) and preserve 'SRS' in entity_or_ticker or notes." },
+      { term: "T-Bill", type: "investment", aliases: "t-bill, tbill, t bill, treasury bill, mas bill, bs2", def: "Short-term government Treasury Bill (e.g., 6-Month / 1-Year MAS or US T-Bill). Tag as investment; extract principal_amount (face value), cost_basis (purchase/allotted price), yield_pct (cut-off/discount yield %), and maturity_value with maturity date in notes/as_of_date." },
+      { term: "SSB / SGS", type: "investment", aliases: "ssb, singapore savings bond, sgs bond, sgs", def: "Singapore Savings Bond or Singapore Government Securities. Tag as investment; extract principal_amount / market_value and yield_pct." },
+      { term: "Private Fund / PE / VC / Feeder / SPV", type: "funding", aliases: "private fund, feeder fund, private equity, hedge fund, spv, tvpi, dpi, irr, capital call, uncalled, gp, lp commitment", def: "Private investment fund, PE/VC/hedge/feeder fund, or SPV. Tag as funding (or investment if listed inside a brokerage portfolio); extract commitment, called_capital, uncalled_capital, current_nav, distribution, tvpi, and irr_pct." },
+      { term: "CPF / CPFIS", type: "investment", aliases: "cpf, cpf-oa, cpf-sa, cpf-ma, cpfis, cpf oa, cpf sa, cpf ma", def: "Singapore Central Provident Fund (Ordinary/Special/MediSave Accounts) or CPF Investment Scheme. Tag invested CPFIS assets as investment and CPF cash balances as bank_statement." },
+      { term: "Structured Note (ELN / FCN / DCI)", type: "investment", aliases: "eln, fcn, dci, structured note, equity-linked, fixed coupon note, dual currency", def: "Bank-issued structured investment note (Equity-Linked Note, Fixed Coupon Note, Dual Currency Investment). Tag as investment; extract principal_amount, market_value, yield_pct (coupon p.a.), and put underlying/maturity in notes." },
+      { term: "ILP", type: "insurance", aliases: "ilp, investment-linked, investment linked policy", def: "Investment-Linked Insurance Policy combining life protection and sub-fund value. Tag as insurance; extract sum_assured, annual_premium, cash_value / account_value, and surrender_value." },
+      { term: "UT / MMF / REIT", type: "investment", aliases: "unit trust, mmf, money market fund, reit", def: "Unit Trust, Money Market Fund, or Real Estate Investment Trust. Tag as investment; extract shares/units, market_value, cost_basis, dividend, and yield_pct." },
+      { term: "FD / TD", type: "bank_statement", aliases: "fixed deposit, time deposit, fd , td ", def: "Bank Fixed Deposit or Time Deposit placement. Tag as bank_statement; extract fixed_deposit_principal and apy_pct." },
+      { term: "MPF", type: "investment", aliases: "mpf, mandatory provident fund", def: "Hong Kong Mandatory Provident Fund retirement investment account. Tag as investment and extract market_value / total_portfolio_value." }
     ];
 
     const SCHEMA_V2 = {
-    "cash_on_hand": {
-        "desc": "Assets — Cash on hand: checking, savings, multi-currency bank accounts, and fixed deposits.",
-        "rule": "Use the account name as entity; preserve foreign currency in `currency` (fallback SGD). For Fixed Deposits, capture interest rate as `projected_growth_rate`.",
-        "triage": "cash on hand (4.0), cash balance (3.5), ending balance (3.5), closing balance (3.5), account summary (3.5), everyday global (3.0), fixed deposit (3.5), time deposit (3.0), savings account (2.5), checking account (2.5), interest rate (2.5), ownership type (2.0)",
-        "keys": [
-            [
-                "account_name",
-                "Name of the bank or cash account (e.g., Everyday Global Account)"
-            ],
-            [
-                "bank_or_organisation",
-                "Bank or financial institution name (optional, e.g., HSBC, DBS, UOB)"
-            ],
-            [
-                "cash_balance",
-                "Cash balance amount (preserve original currency; downstream handles FX conversion to SGD)"
-            ],
-            [
-                "currency",
-                "ISO currency code (e.g., SGD, USD; fallback to SGD if omitted)"
-            ],
-            [
-                "ownership_type",
-                "Account ownership type: Single or Joint"
-            ],
-            [
-                "projected_growth_rate",
-                "Projected growth rate (%) — if Fixed Deposit, input the deposit interest rate (e.g., 2.00%)"
-            ]
+      cash_on_hand: {
+        desc: "Assets — Cash on hand: checking, savings, multi-currency bank accounts, and fixed deposits.",
+        rule: "Use the account name as entity; preserve foreign currency in `currency` (fallback SGD). For Fixed Deposits, capture interest rate as `projected_growth_rate`.",
+        triage: "cash on hand (4.0), cash balance (3.5), ending balance (3.5), closing balance (3.5), account summary (3.5), everyday global (3.0), fixed deposit (3.5), time deposit (3.0), savings account (2.5), checking account (2.5), interest rate (2.5), ownership type (2.0)",
+        keys: [
+          ["account_name", "Name of the bank or cash account (e.g., Everyday Global Account)"],
+          ["bank_or_organisation", "Bank or financial institution name (optional, e.g., HSBC, DBS, UOB)"],
+          ["cash_balance", "Cash balance amount (preserve original currency; downstream handles FX conversion to SGD)"],
+          ["currency", "ISO currency code (e.g., SGD, USD; fallback to SGD if omitted)"],
+          ["ownership_type", "Account ownership type: Single or Joint"],
+          ["projected_growth_rate", "Projected growth rate (%) — if Fixed Deposit, input the deposit interest rate (e.g., 2.00%)"]
         ]
-    },
-    "cpf": {
-        "desc": "Assets — Singapore Central Provident Fund accounts (OA, SA, RA, MA).",
-        "rule": "Use the specific CPF sub-account (CPF Ordinary Account (OA), CPF Special Account (SA), CPF Retirement Account (RA), or MediSave) as entity; default currency SGD.",
-        "triage": "cpf (4.0), ordinary account (4.0), special account (4.0), retirement account (4.0), medisave (3.5), cpf-oa (4.0), cpf-sa (4.0), cpf-ra (4.0), cpf balance (4.0)",
-        "keys": [
-            [
-                "account_name",
-                "CPF account name: CPF Ordinary Account (OA), CPF Special Account (SA), CPF Retirement Account (RA), or MediSave (MA)"
-            ],
-            [
-                "account_balance",
-                "CPF account balance (e.g., $45,689.00)"
-            ],
-            [
-                "currency",
-                "ISO currency code (e.g., SGD; fallback to SGD)"
-            ]
+      },
+      cpf: {
+        desc: "Assets — Singapore Central Provident Fund accounts (OA, SA, RA, MA).",
+        rule: "Use the specific CPF sub-account (CPF Ordinary Account (OA), CPF Special Account (SA), CPF Retirement Account (RA), or MediSave) as entity; default currency SGD.",
+        triage: "cpf (4.0), ordinary account (4.0), special account (4.0), retirement account (4.0), medisave (3.5), cpf-oa (4.0), cpf-sa (4.0), cpf-ra (4.0), cpf balance (4.0)",
+        keys: [
+          ["account_name", "CPF account name: CPF Ordinary Account (OA), CPF Special Account (SA), CPF Retirement Account (RA), or MediSave (MA)"],
+          ["account_balance", "CPF account balance (e.g., $45,689.00)"],
+          ["currency", "ISO currency code (e.g., SGD; fallback to SGD)"]
         ]
-    },
-    "srs": {
-        "desc": "Assets — Singapore Supplementary Retirement Scheme (SRS) cash accounts.",
-        "rule": "Use SRS Account (or bank SRS account) as entity; capture operator bank (DBS/OCBC/UOB) and idle SRS cash balance; default currency SGD.",
-        "triage": "srs (4.5), supplementary retirement scheme (4.5), srs account (4.5), srs balance (4.0)",
-        "keys": [
-            [
-                "account_name",
-                "SRS account name (e.g., SRS Account)"
-            ],
-            [
-                "bank_or_organisation",
-                "SRS operator bank/organisation (optional, e.g., UOB, DBS, OCBC)"
-            ],
-            [
-                "cash_balance",
-                "SRS cash balance (e.g., $2,345.00)"
-            ],
-            [
-                "currency",
-                "ISO currency code (e.g., SGD, USD; fallback to SGD)"
-            ]
+      },
+      srs: {
+        desc: "Assets — Singapore Supplementary Retirement Scheme (SRS) cash accounts.",
+        rule: "Use SRS Account (or bank SRS account) as entity; capture operator bank (DBS/OCBC/UOB) and idle SRS cash balance; default currency SGD.",
+        triage: "srs (4.5), supplementary retirement scheme (4.5), srs account (4.5), srs balance (4.0)",
+        keys: [
+          ["account_name", "SRS account name (e.g., SRS Account)"],
+          ["bank_or_organisation", "SRS operator bank/organisation (optional, e.g., UOB, DBS, OCBC)"],
+          ["cash_balance", "SRS cash balance (e.g., $2,345.00)"],
+          ["currency", "ISO currency code (e.g., SGD, USD; fallback to SGD)"]
         ]
-    },
-    "investments": {
-        "desc": "Assets — Public & private investments: Unit Trusts, Equities, Fixed Income, Robo-Advisors, Structured Deposits, Precious Metals, Cryptocurrency, T-Bills, SSBs, Private Funds.",
-        "rule": "Use the investment/security/fund name (or ticker) as entity; extract product category, institution, indicative market value + currency (fallback SGD), RSP/recurring frequency, and source of funds (Cash, CPF-OA, CPF-SA, SRS).",
-        "triage": "indicative market value (4.0), market value (3.5), portfolio summary (3.5), account value (3.5), total value (3.0), unit trusts (3.0), equities (2.5), fixed income (2.5), structured deposits (3.0), robo-advisors (2.5), precious metals (2.5), cryptocurrency (2.5), holdings (2.5), cost basis (2.5), shares (2.0), dividend (2.0), rsp (2.5), source of funds (2.5)",
-        "keys": [
-            [
-                "investment_product",
-                "Product type: Robo-Advisors, Unit Trusts, Equities, Fixed Income, Structured Deposits, Precious Metals, Cryptocurrency, etc."
-            ],
-            [
-                "bank_or_organisation",
-                "Custodian bank, broker, or platform (optional, e.g., DBS, Schwab, IBKR)"
-            ],
-            [
-                "investment_name",
-                "Name or ticker of the investment/fund/security (e.g., FSSA Dividend Income Fund)"
-            ],
-            [
-                "ownership_type",
-                "Ownership type: Single or Joint"
-            ],
-            [
-                "indicative_market_value",
-                "Current indicative market value (preserve original currency; downstream handles FX conversion to SGD)"
-            ],
-            [
-                "currency",
-                "ISO currency code (e.g., SGD, USD; fallback to SGD)"
-            ],
-            [
-                "is_recurring_investment",
-                "Whether this is a recurring / RSP investment (Yes or No)"
-            ],
-            [
-                "frequency",
-                "Recurring investment frequency if applicable: monthly, quarterly, or semi-annual"
-            ],
-            [
-                "source_of_funds",
-                "Funding source: Cash, CPF-OA, CPF-SA, or SRS"
-            ]
+      },
+      investments: {
+        desc: "Assets — Public & private investments: Unit Trusts, Equities, Fixed Income, Robo-Advisors, Structured Deposits, Precious Metals, Cryptocurrency, T-Bills, SSBs, Private Funds.",
+        rule: "Use the investment/security/fund name (or ticker) as entity; extract product category, institution, indicative market value + currency (fallback SGD), RSP/recurring frequency, and source of funds (Cash, CPF-OA, CPF-SA, SRS).",
+        triage: "indicative market value (4.0), market value (3.5), portfolio summary (3.5), account value (3.5), total value (3.0), unit trusts (3.0), equities (2.5), fixed income (2.5), structured deposits (3.0), robo-advisors (2.5), precious metals (2.5), cryptocurrency (2.5), holdings (2.5), cost basis (2.5), shares (2.0), dividend (2.0), rsp (2.5), source of funds (2.5)",
+        keys: [
+          ["investment_product", "Product type: Robo-Advisors, Unit Trusts, Equities, Fixed Income, Structured Deposits, Precious Metals, Cryptocurrency, etc."],
+          ["bank_or_organisation", "Custodian bank, broker, or platform (optional, e.g., DBS, Schwab, IBKR)"],
+          ["investment_name", "Name or ticker of the investment/fund/security (e.g., FSSA Dividend Income Fund)"],
+          ["ownership_type", "Ownership type: Single or Joint"],
+          ["indicative_market_value", "Current indicative market value (preserve original currency; downstream handles FX conversion to SGD)"],
+          ["currency", "ISO currency code (e.g., SGD, USD; fallback to SGD)"],
+          ["is_recurring_investment", "Whether this is a recurring / RSP investment (Yes or No)"],
+          ["frequency", "Recurring investment frequency if applicable: monthly, quarterly, or semi-annual"],
+          ["source_of_funds", "Funding source: Cash, CPF-OA, CPF-SA, or SRS"]
         ]
-    },
-    "insurance": {
-        "desc": "Assets — Life, savings, endowment, ILP, critical illness, disability, hospitalisation, and personal accident insurance policies.",
-        "rule": "Use plan name (or policy number) as entity; capture insurer, indicative surrender value, coverage types, sum assured, currency (fallback SGD), start date, and maturity date.",
-        "triage": "policy schedule (4.5), schedule of benefits (4.5), benefit summary (4.0), policy summary (4.0), plan name (3.5), sum assured (4.5), face amount (4.0), death benefit (3.5), indicative surrender value (4.5), surrender value (4.0), cash value (4.0), annual premium (4.0), table of values (4.5), maturity date (3.0), critical illness (3.0), total permanent disability (3.0), hospitalisation (2.5), disability income (2.5), rider (2.0)",
-        "keys": [
-            [
-                "plan_name",
-                "Insurance plan or policy name (e.g., AIA Smart Wealth Builder)"
-            ],
-            [
-                "bank_or_insurer_name",
-                "Bank or insurer name (e.g., AIA, Great Eastern, Prudential)"
-            ],
-            [
-                "indicative_surrender_value",
-                "Current indicative cash / surrender value (preserve currency; fallback SGD)"
-            ],
-            [
-                "coverage",
-                "Coverage scope: Death, Total Permanent Disability, Critical Illness, Disability Income, Hospitalisation, Personal Accident"
-            ],
-            [
-                "sum_assured",
-                "Base sum assured or insured face amount (e.g., $100,000.00)"
-            ],
-            [
-                "currency",
-                "ISO currency code (e.g., SGD, USD; fallback to SGD)"
-            ],
-            [
-                "start_date",
-                "Policy inception / start date"
-            ],
-            [
-                "maturity_date",
-                "Policy maturity / expiry date (e.g., 31-Dec-36)"
-            ]
+      },
+      insurance: {
+        desc: "Assets — Life, savings, endowment, ILP, critical illness, disability, hospitalisation, and personal accident insurance policies.",
+        rule: "Use plan name (or policy number) as entity; capture insurer, indicative surrender value, coverage types, sum assured, currency (fallback SGD), start date, and maturity date.",
+        triage: "policy schedule (4.5), schedule of benefits (4.5), benefit summary (4.0), policy summary (4.0), plan name (3.5), sum assured (4.5), face amount (4.0), death benefit (3.5), indicative surrender value (4.5), surrender value (4.0), cash value (4.0), annual premium (4.0), table of values (4.5), maturity date (3.0), critical illness (3.0), total permanent disability (3.0), hospitalisation (2.5), disability income (2.5), rider (2.0)",
+        keys: [
+          ["plan_name", "Insurance plan or policy name (e.g., AIA Smart Wealth Builder)"],
+          ["bank_or_insurer_name", "Bank or insurer name (e.g., AIA, Great Eastern, Prudential)"],
+          ["indicative_surrender_value", "Current indicative cash / surrender value (preserve currency; fallback SGD)"],
+          ["coverage", "Coverage scope: Death, Total Permanent Disability, Critical Illness, Disability Income, Hospitalisation, Personal Accident"],
+          ["sum_assured", "Base sum assured or insured face amount (e.g., $100,000.00)"],
+          ["currency", "ISO currency code (e.g., SGD, USD; fallback to SGD)"],
+          ["start_date", "Policy inception / start date"],
+          ["maturity_date", "Policy maturity / expiry date (e.g., 31-Dec-36)"]
         ]
-    },
-    "properties": {
-        "desc": "Assets — Residential or investment real estate properties (HDB, Condo, EC, Landed).",
-        "rule": "Use property name or street address as entity; extract property type, address details, floor/land area, unit of measurement (assume sqft if not stated), and ownership type (Single or Joint).",
-        "triage": "property type (3.5), hdb (3.0), condo (3.0), landed (2.5), postal code (3.0), floor area (3.5), land area (3.0), sqft (2.5), sqm (2.5), property value (3.0), appraised value (3.0)",
-        "keys": [
-            [
-                "property_type",
-                "Property type: HDB, Condo, EC, or Landed"
-            ],
-            [
-                "property_name",
-                "Condominium / development / property name (or NA)"
-            ],
-            [
-                "postal_code",
-                "Property postal code (e.g., 521771)"
-            ],
-            [
-                "block_house_no",
-                "Block or house number (e.g., 771)"
-            ],
-            [
-                "street_name",
-                "Street name (e.g., Bedok Reservoir View)"
-            ],
-            [
-                "building_name",
-                "Building name if applicable (optional, or NA)"
-            ],
-            [
-                "floor_no",
-                "Floor number (e.g., 12)"
-            ],
-            [
-                "unit_no",
-                "Unit number (e.g., 6)"
-            ],
-            [
-                "floor_area",
-                "Floor area value (e.g., 112)"
-            ],
-            [
-                "floor_area_unit",
-                "Floor area unit of measurement: sqft or sqm (if not available, assume sqft)"
-            ],
-            [
-                "land_area",
-                "Land area value if applicable (or NA)"
-            ],
-            [
-                "land_area_unit",
-                "Land area unit of measurement: sqft or sqm (if not available, assume sqft)"
-            ],
-            [
-                "ownership_type",
-                "Ownership type: Single or Joint"
-            ]
+      },
+      properties: {
+        desc: "Assets — Residential or investment real estate properties (HDB, Condo, EC, Landed).",
+        rule: "Use property name or street address as entity; extract property type, address details, floor/land area, unit of measurement (assume sqft if not stated), and ownership type (Single or Joint).",
+        triage: "property type (3.5), hdb (3.0), condo (3.0), landed (2.5), postal code (3.0), floor area (3.5), land area (3.0), sqft (2.5), sqm (2.5), property value (3.0), appraised value (3.0)",
+        keys: [
+          ["property_type", "Property type: HDB, Condo, EC, or Landed"],
+          ["property_name", "Condominium / development / property name (or NA)"],
+          ["postal_code", "Property postal code (e.g., 521771)"],
+          ["block_house_no", "Block or house number (e.g., 771)"],
+          ["street_name", "Street name (e.g., Bedok Reservoir View)"],
+          ["building_name", "Building name if applicable (optional, or NA)"],
+          ["floor_no", "Floor number (e.g., 12)"],
+          ["unit_no", "Unit number (e.g., 6)"],
+          ["floor_area", "Floor area value (e.g., 112)"],
+          ["floor_area_unit", "Floor area unit of measurement: sqft or sqm (if not available, assume sqft)"],
+          ["land_area", "Land area value if applicable (or NA)"],
+          ["land_area_unit", "Land area unit of measurement: sqft or sqm (if not available, assume sqft)"],
+          ["ownership_type", "Ownership type: Single or Joint"]
         ]
-    },
-    "liabilities": {
-        "desc": "Liabilities — Property/housing loans, Auto loans, Education/student loans, and Other/business loans.",
-        "rule": "Use the loan name as entity and tag `loan_category` (Property, Auto loan, Education loan, or Others). Extract bank, vehicle number (for auto loans), outstanding loan, monthly cash & CPF instalments, currency (fallback SGD), maturity date, and interest rate (%).",
-        "triage": "liabilities (3.5), outstanding loan (4.0), housing loan (4.0), mortgage (3.5), auto loan (3.5), car loan (3.0), education loan (3.5), student loan (3.5), business loan (3.0), monthly instalment (4.0), monthly installment (4.0), vehicle number (3.0), loan balance (3.5), interest rate (2.5), apr (2.5)",
-        "keys": [
-            [
-                "loan_category",
-                "Liability sub-category: Property, Auto loan, Education loan, or Others"
-            ],
-            [
-                "bank_or_organisation",
-                "Lending bank or organisation (optional, e.g., DBS, UOB)"
-            ],
-            [
-                "loan_name",
-                "Loan name (e.g., Housing loan, Auto loan, Student Loan, Business Loan)"
-            ],
-            [
-                "vehicle_number",
-                "Vehicle registration number for Auto loans (e.g., SLZ9776F)"
-            ],
-            [
-                "outstanding_loan",
-                "Remaining unpaid principal / outstanding loan amount (e.g., $3,456,789.00)"
-            ],
-            [
-                "monthly_instalment_cash",
-                "Monthly loan repayment paid in Cash (e.g., $3,458.00)"
-            ],
-            [
-                "monthly_instalment_cpf",
-                "Monthly housing loan repayment paid via CPF (e.g., $4,560.00)"
-            ],
-            [
-                "currency",
-                "ISO currency code (e.g., SGD, USD; fallback to SGD)"
-            ],
-            [
-                "maturity_date",
-                "Loan maturity date (e.g., 15 Jan 2040)"
-            ],
-            [
-                "interest_rate",
-                "Loan interest rate (%) (e.g., 2.50%)"
-            ]
+      },
+      liabilities: {
+        desc: "Liabilities — Property/housing loans, Auto loans, Education/student loans, and Other/business loans.",
+        rule: "Use the loan name as entity and tag `loan_category` (Property, Auto loan, Education loan, or Others). Extract bank, vehicle number (for auto loans), outstanding loan, monthly cash & CPF instalments, currency (fallback SGD), maturity date, and interest rate (%).",
+        triage: "liabilities (3.5), outstanding loan (4.0), housing loan (4.0), mortgage (3.5), auto loan (3.5), car loan (3.0), education loan (3.5), student loan (3.5), business loan (3.0), monthly instalment (4.0), monthly installment (4.0), vehicle number (3.0), loan balance (3.5), interest rate (2.5), apr (2.5)",
+        keys: [
+          ["loan_category", "Liability sub-category: Property, Auto loan, Education loan, or Others"],
+          ["bank_or_organisation", "Lending bank or organisation (optional, e.g., DBS, UOB)"],
+          ["loan_name", "Loan name (e.g., Housing loan, Auto loan, Student Loan, Business Loan)"],
+          ["vehicle_number", "Vehicle registration number for Auto loans (e.g., SLZ9776F)"],
+          ["outstanding_loan", "Remaining unpaid principal / outstanding loan amount (e.g., $3,456,789.00)"],
+          ["monthly_instalment_cash", "Monthly loan repayment paid in Cash (e.g., $3,458.00)"],
+          ["monthly_instalment_cpf", "Monthly housing loan repayment paid via CPF (e.g., $4,560.00)"],
+          ["currency", "ISO currency code (e.g., SGD, USD; fallback to SGD)"],
+          ["maturity_date", "Loan maturity date (e.g., 15 Jan 2040)"],
+          ["interest_rate", "Loan interest rate (%) (e.g., 2.50%)"]
         ]
-    },
-    "income": {
-        "desc": "Income — Monthly employment income, non-employment income, allowances, investment income, insurance payouts, rental income, and other income.",
-        "rule": "Report all amounts as Amount/month with currency (fallback SGD). If annual employment income is given, divide by 12 and document the annual figure in notes. For investment income and insurance payouts, also capture the fund/plan name.",
-        "triage": "employment income (4.0), non-employment income (3.5), allowances (3.0), investment income (3.5), insurance payout (3.5), rental income (3.5), gross income (3.0), taxable income (3.0), monthly salary (3.5), annual income (3.0), dividend payout (3.0), ir8a (3.5), payslip (3.5)",
-        "keys": [
-            [
-                "employment_income_monthly",
-                "Monthly employment income (Amount/month; divide by 12 if customer provided annual income)"
-            ],
-            [
-                "non_employment_income_monthly",
-                "Monthly non-employment income (Amount/month)"
-            ],
-            [
-                "allowances_monthly",
-                "Monthly allowances (Amount/month, e.g., $2,000.00)"
-            ],
-            [
-                "investment_income_name",
-                "Name of income-generating investment/fund (e.g., PIMCO GIS Balanced Income and Growth Fund)"
-            ],
-            [
-                "investment_income_monthly",
-                "Monthly investment distribution / dividend income (Amount/month, e.g., $541.68)"
-            ],
-            [
-                "insurance_payout_name",
-                "Name of insurance payout / retirement plan (e.g., RetireReady)"
-            ],
-            [
-                "insurance_payout_monthly",
-                "Monthly insurance payout / annuity income (Amount/month, e.g., $541.68)"
-            ],
-            [
-                "rental_income_monthly",
-                "Monthly gross rental income (Amount/month, e.g., $5,410.68)"
-            ],
-            [
-                "other_income_monthly",
-                "Other monthly income (Amount/month)"
-            ],
-            [
-                "currency",
-                "ISO currency code (e.g., SGD, USD; fallback to SGD)"
-            ]
+      },
+      income: {
+        desc: "Income — Monthly employment income, non-employment income, allowances, investment income, insurance payouts, rental income, and other income.",
+        rule: "Report all amounts as Amount/month with currency (fallback SGD). If annual employment income is given, divide by 12 and document the annual figure in notes. For investment income and insurance payouts, also capture the fund/plan name.",
+        triage: "employment income (4.0), non-employment income (3.5), allowances (3.0), investment income (3.5), insurance payout (3.5), rental income (3.5), gross income (3.0), taxable income (3.0), monthly salary (3.5), annual income (3.0), dividend payout (3.0), ir8a (3.5), payslip (3.5)",
+        keys: [
+          ["employment_income_monthly", "Monthly employment income (Amount/month; divide by 12 if customer provided annual income)"],
+          ["non_employment_income_monthly", "Monthly non-employment income (Amount/month)"],
+          ["allowances_monthly", "Monthly allowances (Amount/month, e.g., $2,000.00)"],
+          ["investment_income_name", "Name of income-generating investment/fund (e.g., PIMCO GIS Balanced Income and Growth Fund)"],
+          ["investment_income_monthly", "Monthly investment distribution / dividend income (Amount/month, e.g., $541.68)"],
+          ["insurance_payout_name", "Name of insurance payout / retirement plan (e.g., RetireReady)"],
+          ["insurance_payout_monthly", "Monthly insurance payout / annuity income (Amount/month, e.g., $541.68)"],
+          ["rental_income_monthly", "Monthly gross rental income (Amount/month, e.g., $5,410.68)"],
+          ["other_income_monthly", "Other monthly income (Amount/month)"],
+          ["currency", "ISO currency code (e.g., SGD, USD; fallback to SGD)"]
         ]
-    },
-    "expenses": {
-        "desc": "Expenses — Recurring monthly household/living expenses and other monthly expenses.",
-        "rule": "Report all expense amounts on a monthly basis (Amount/month) with currency (fallback SGD).",
-        "triage": "monthly expenses (4.0), expenses (3.0), living expenses (3.5), household expenses (3.5), monthly outflow (3.0)",
-        "keys": [
-            [
-                "monthly_expenses",
-                "Core recurring monthly expenses (Amount/month, e.g., $10,000.00)"
-            ],
-            [
-                "other_expenses_monthly",
-                "Other recurring monthly expenses (Amount/month, e.g., $2,000.00)"
-            ],
-            [
-                "currency",
-                "ISO currency code (e.g., SGD, USD; fallback to SGD)"
-            ]
+      },
+      expenses: {
+        desc: "Expenses — Recurring monthly household/living expenses and other monthly expenses.",
+        rule: "Report all expense amounts on a monthly basis (Amount/month) with currency (fallback SGD).",
+        triage: "monthly expenses (4.0), expenses (3.0), living expenses (3.5), household expenses (3.5), monthly outflow (3.0)",
+        keys: [
+          ["monthly_expenses", "Core recurring monthly expenses (Amount/month, e.g., $10,000.00)"],
+          ["other_expenses_monthly", "Other recurring monthly expenses (Amount/month, e.g., $2,000.00)"],
+          ["currency", "ISO currency code (e.g., SGD, USD; fallback to SGD)"]
         ]
-    },
-    "other": {
-        "desc": "Any other material financial metric not covered by the YLP categories above.",
-        "rule": "Use concise snake_case metric_key for any material financial metric.",
-        "triage": "(Fallback category — no extra keyword weight)",
-        "keys": [
-            [
-                "financial_metric",
-                "Material monetary figure, rate, or count not covered by other YLP categories"
-            ]
+      },
+      other: {
+        desc: "Any other material financial metric not covered by the YLP categories above.",
+        rule: "Use concise snake_case metric_key for any material financial metric.",
+        triage: "(Fallback category — no extra keyword weight)",
+        keys: [
+          ["financial_metric", "Material monetary figure, rate, or count not covered by other YLP categories"]
         ]
-    }
-};
+      }
+    };
 
     const SCHEMAS = {
       v1_standard: { label: 'v1_standard · 8 types, 65 Keys (extraction_schema.yaml)', data: SCHEMA },
@@ -824,41 +961,76 @@ Optional Ollama engine (`ollama_paddleocr` / MedAIBase/PaddleOCR-VL:0.9b): promp
     };
 
     let currentVer = 'v1_standard';
+    let currentType = 'investment';
     const tabsEl = document.getElementById('docTabs');
+    const searchEl = document.getElementById('keySearch');
+
+    function renderSchemaTable() {
+      const q = (searchEl.value || '').trim().toLowerCase();
+      const data = SCHEMAS[currentVer].data;
+      const rowsEl = document.getElementById('schemaRows');
+      const ruleEl = document.getElementById('schemaRule');
+      const triageEl = document.getElementById('triageKws');
+
+      if (q) {
+        const matches = [];
+        for (const [cat, spec] of Object.entries(data)) {
+          for (const [k, def] of spec.keys) {
+            if (cat.toLowerCase().includes(q) || k.toLowerCase().includes(q) || def.toLowerCase().includes(q)) {
+              matches.push([cat, k, def]);
+            }
+          }
+        }
+        ruleEl.innerHTML = `<strong>Search results in ${currentVer}</strong> — Found <b>${matches.length}</b> matching key(s) for <code>${q}</code> across all categories.`;
+        rowsEl.innerHTML = matches.length
+          ? matches.map(([cat, k, def]) => `<tr><td><span class="pill-type">${cat}</span></td><td><code>${k}</code></td><td>${def}</td></tr>`).join('')
+          : `<tr><td colspan="3" style="color:var(--muted)">No keys matched "${q}".</td></tr>`;
+        triageEl.style.display = 'none';
+        return;
+      }
+
+      triageEl.style.display = 'block';
+      const s = data[currentType];
+      ruleEl.innerHTML = `<strong>${currentType}</strong> — ${s.desc}<br><span style="color:var(--muted)">Extraction rule: ${s.rule}</span>`;
+      rowsEl.innerHTML = s.keys
+        .map(([k, def]) => `<tr><td><span class="pill-type">${currentType}</span></td><td><code>${k}</code></td><td>${def}</td></tr>`)
+        .join('');
+      triageEl.innerHTML = `<strong>YAML Triage Keywords (weight):</strong> ${s.triage}`;
+    }
 
     function selectVersion(ver) {
       currentVer = ver;
-      document.querySelectorAll('.ver-btn').forEach(b => b.classList.toggle('active', b.dataset.ver === ver));
+      document.querySelectorAll('#verTabs .pill-btn').forEach(b => b.classList.toggle('active', b.dataset.ver === ver));
       document.getElementById('schemaHeadingMeta').textContent = SCHEMAS[ver].label;
       const data = SCHEMAS[ver].data;
       tabsEl.innerHTML = '';
       const keys = Object.keys(data);
+      currentType = keys[0];
       keys.forEach((k, idx) => {
         const btn = document.createElement('button');
         btn.className = 'tab-btn' + (idx === 0 ? ' active' : '');
         btn.textContent = `${k} (${data[k].keys.length})`;
-        btn.onclick = () => selectType(k, btn);
+        btn.onclick = () => {
+          searchEl.value = '';
+          selectType(k, btn);
+        };
         tabsEl.appendChild(btn);
       });
-      selectType(keys[0], tabsEl.firstChild);
+      renderSchemaTable();
     }
 
     function selectType(key, btn) {
-      document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+      currentType = key;
+      document.querySelectorAll('#docTabs .tab-btn').forEach(b => b.classList.remove('active'));
       if (btn) btn.classList.add('active');
-      const s = SCHEMAS[currentVer].data[key];
-      document.getElementById('schemaRule').innerHTML =
-        `<strong>${key}</strong> — ${s.desc}<br><span style="color:var(--muted)">Extraction rule: ${s.rule}</span>`;
-      document.getElementById('schemaRows').innerHTML = s.keys
-        .map(([k, def]) => `<tr><td><code>${k}</code></td><td>${def}</td></tr>`)
-        .join('');
-      document.getElementById('triageKws').innerHTML =
-        `<strong>YAML Triage Keywords (weight):</strong> ${s.triage}`;
+      renderSchemaTable();
     }
+
+    searchEl.addEventListener('input', renderSchemaTable);
     selectVersion('v1_standard');
 
     document.getElementById('glossaryRows').innerHTML = GLOSSARY
-      .map(g => `<tr><td><strong>${g.term}</strong></td><td><span class="pill-type">${g.type}</span></td><td><code>${g.aliases}</code></td><td>${g.def}</td></tr>`)
+      .map(g => `<tr><td><strong>${g.term}</strong></td><td><span class="pill-type ${g.type}">${g.type}</span></td><td><code>${g.aliases}</code></td><td>${g.def}</td></tr>`)
       .join('');
   </script>
 </body>
