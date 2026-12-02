@@ -1,6 +1,8 @@
 """Register or restart a CML Application via the workspace's Hydra wrapper.
 
-Use as a manual CML Job script. Keep the Application entry point in proxy.sh.
+Use as a manual CML Job script. Defaults the Application entry point to `proxy.py`
+(which launches `proxy.sh` -> `server.py` in a supervised child subprocess to avoid
+Jupyter kernel asyncio loop / shell-entry issues). Override with `CML_APP_SCRIPT` if needed.
 """
 
 import os
@@ -43,7 +45,7 @@ def project_script():
         source = globals().get("__file__")
         if not source or not Path(source).is_file():
             raise RuntimeError("Set CML_APP_SCRIPT when the kernel omits the source path")
-        launcher = Path(source).resolve().with_name("proxy.sh")
+        launcher = Path(source).resolve().with_name("proxy.py")
     script = launcher.resolve(strict=True)
     if not script.is_file():
         raise RuntimeError(f"Application launcher is not a file: {script}")

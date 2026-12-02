@@ -1659,11 +1659,19 @@ class TestVerifierAndUI(unittest.TestCase):
             _, port, _ = api_app.resolve_server_bind()
             self.assertEqual(port, 8765)
 
-        # 5. cml_deploy.project_script() resolves proxy.sh cleanly relative to CML_PROJECT_ROOT
+        # 5. cml_deploy.project_script() defaults to proxy.py (supervised wrapper -> proxy.sh -> server.py)
         proj_root = str(Path(__file__).resolve().parent.parent)
         with patch.dict(os.environ, {"CML_PROJECT_ROOT": proj_root}, clear=False):
             os.environ.pop("CML_APP_SCRIPT", None)
-            self.assertEqual(cml_deploy.project_script(), "proxy.sh")
+            self.assertEqual(cml_deploy.project_script(), "proxy.py")
+
+        # 6. proxy.py resolves proxy.sh cleanly and fails visibly when CDSW_APP_PORT is missing
+        import proxy as cml_proxy
+        self.assertEqual(cml_proxy.resolve_proxy_sh().name, "proxy.sh")
+        with patch.dict(os.environ, {"CML_HOSTED": "1"}, clear=False):
+            os.environ.pop("CDSW_APP_PORT", None)
+            with self.assertRaises(SystemExit):
+                cml_proxy.main()
 
 
 if __name__ == "__main__":
