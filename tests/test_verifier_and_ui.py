@@ -1630,6 +1630,41 @@ class TestVerifierAndUI(unittest.TestCase):
             self.assertEqual(stems[f_a], "client_a__2026__statement")
             self.assertEqual(stems[f_b], "client_b__2026__statement")
 
+    def test_cml_server_bind_and_deploy_script(self) -> None:
+        import app as api_app
+        import cml_deploy
+
+        # 1. CML_HOSTED=1 without CDSW_APP_PORT must fail visibly
+        with patch.dict(os.environ, {"CML_HOSTED": "1"}, clear=False):
+            os.environ.pop("CDSW_APP_PORT", None)
+            with self.assertRaises(SystemExit):
+                api_app.resolve_server_bind()
+
+        # 2. CML_HOSTED=1 with valid CDSW_APP_PORT binds 127.0.0.1:<CDSW_APP_PORT>
+        with patch.dict(os.environ, {"CML_HOSTED": "1", "CDSW_APP_PORT": "8105"}, clear=False):
+            os.environ.pop("API_HOST", None)
+            host, port, _ = api_app.resolve_server_bind()
+            self.assertEqual(host, "127.0.0.1")
+            self.assertEqual(port, 8105)
+
+        # 3. Invalid port fails visibly
+        with patch.dict(os.environ, {"CML_HOSTED": "1", "CDSW_APP_PORT": "99999"}, clear=False):
+            with self.assertRaises(SystemExit):
+                api_app.resolve_server_bind()
+
+        # 4. Local mode honors PORT fallback
+        with patch.dict(os.environ, {"CML_HOSTED": "0", "PORT": "8765"}, clear=False):
+            os.environ.pop("CDSW_APP_PORT", None)
+            os.environ.pop("API_PORT", None)
+            _, port, _ = api_app.resolve_server_bind()
+            self.assertEqual(port, 8765)
+
+        # 5. cml_deploy.project_script() resolves proxy.sh cleanly relative to CML_PROJECT_ROOT
+        proj_root = str(Path(__file__).resolve().parent.parent)
+        with patch.dict(os.environ, {"CML_PROJECT_ROOT": proj_root}, clear=False):
+            os.environ.pop("CML_APP_SCRIPT", None)
+            self.assertEqual(cml_deploy.project_script(), "proxy.sh")
+
 
 if __name__ == "__main__":
     unittest.main()

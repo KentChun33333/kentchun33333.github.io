@@ -825,10 +825,40 @@ async def api_list_feedback(
     return {"items": items}
 
 
-def main() -> None:
-    host = os.environ.get("API_HOST", cfg.server.host)
-    port = int(os.environ.get("API_PORT", cfg.server.port))
+def resolve_server_bind() -> tuple[str, int, str]:
+    """
+    Resolve `(host, port, root_path)` for both local dev and Cloudera Machine Learning (CML).
+    When `CML_HOSTED=1`, strictly requires a valid `CDSW_APP_PORT` and defaults host to `127.0.0.1`.
+    """
+    hosted = os.environ.get("CML_HOSTED") == "1"
+    assigned_port = (os.environ.get("CDSW_APP_PORT") or "").strip()
+    if hosted and not assigned_port:
+        raise SystemExit("CML_HOSTED=1 requires CDSW_APP_PORT")
+
+    raw_port = (
+        assigned_port
+        or os.environ.get("API_PORT")
+        or os.environ.get("PORT")
+        or str(cfg.server.port)
+    )
+    try:
+        port = int(str(raw_port).strip())
+        if not 1 <= port <= 65535:
+            raise ValueError
+    except ValueError:
+        raise SystemExit(f"Expected a TCP port between 1 and 65535, got {raw_port!r}") from None
+
+    host = (
+        os.environ.get("API_HOST")
+        or ("127.0.0.1" if hosted else str(cfg.server.host))
+        or "127.0.0.1"
+    ).strip()
     root_path = os.environ.get("ROOT_PATH", "").strip()
+    return host, port, root_path
+
+
+def main() -> None:
+    host, port, root_path = resolve_server_bind()
     uvicorn.run(
         app,
         host=host,
