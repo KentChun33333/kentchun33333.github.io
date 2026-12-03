@@ -428,27 +428,47 @@ def _match_labels_and_predictions(
                         ),
                     )
 
-            # 1B-ii: Entity name column projection (deduped per distinct entity)
-            elif canon_key in _ENTITY_NAME_KEYS and pred_entity_col:
+            # 1B-ii: Entity name column projection (pred.entity_or_ticker, plus pred.section_or_sheet for account_name)
+            elif canon_key in _ENTITY_NAME_KEYS and (pred_entity_col or has_section_col):
                 cands = []
-                for pi in file_preds:
-                    pm = pred_meta[pi]
-                    if not pm["entity"]:
-                        continue
-                    ent_slot = (pm["file"], normalize_text(pm["section"]), pm["entity_norm"])
-                    if ent_slot in used_entity_slots:
-                        continue
-                    if values_match(
-                        pm["entity"],
-                        gt_val,
-                        metric_key=canon_key,
-                        numeric_abs_tol=numeric_abs_tol,
-                        numeric_rel_tol=numeric_rel_tol,
-                        fuzzy_threshold=fuzzy_threshold,
-                    ):
-                        cands.append((pi, ent_slot))
+                if pred_entity_col:
+                    for pi in file_preds:
+                        pm = pred_meta[pi]
+                        if not pm["entity"]:
+                            continue
+                        ent_slot = (pm["file"], normalize_text(pm["section"]), pm["entity_norm"])
+                        if ent_slot in used_entity_slots:
+                            continue
+                        if values_match(
+                            pm["entity"],
+                            gt_val,
+                            metric_key=canon_key,
+                            numeric_abs_tol=numeric_abs_tol,
+                            numeric_rel_tol=numeric_rel_tol,
+                            fuzzy_threshold=fuzzy_threshold,
+                        ):
+                            cands.append((pi, ent_slot, "entity_or_ticker", pm["entity"]))
+                # Fallback for account_name (e.g. label "Checking" / "Savings" matching pred.section_or_sheet "Checking Account Statement")
+                if not cands and canon_key == "account_name" and has_section_col:
+                    for pi in file_preds:
+                        pm = pred_meta[pi]
+                        if not pm["section"]:
+                            continue
+                        sec_norm = normalize_text(pm["section"])
+                        ent_slot = (pm["file"], sec_norm, "__section__")
+                        if ent_slot in used_entity_slots:
+                            continue
+                        if values_match(
+                            pm["section"],
+                            gt_val,
+                            metric_key=canon_key,
+                            numeric_abs_tol=numeric_abs_tol,
+                            numeric_rel_tol=numeric_rel_tol,
+                            fuzzy_threshold=fuzzy_threshold,
+                        ):
+                            cands.append((pi, ent_slot, "section_or_sheet", pm["section"]))
                 if cands:
-                    chosen, chosen_slot = max(
+                    chosen, chosen_slot, matched_field, matched_text = max(
                         cands,
                         key=lambda item: (
                             1 if (lm["doc_type"] and pred_meta[item[0]]["doc_type"] == lm["doc_type"]) else 0,
@@ -462,10 +482,10 @@ def _match_labels_and_predictions(
                         is_match=True,
                         status="correct",
                         match_source="rule_field_projection",
-                        predicted_value_override=pm["entity"],
+                        predicted_value_override=matched_text,
                         mapping_note=(
                             f"label({lm['raw_doc_type'] or lm['doc_type']}/{lm['raw_key']}) "
-                            f"-> pred.entity_or_ticker ({pm['doc_type']}/{pm['key']})"
+                            f"-> pred.{matched_field} ({pm['doc_type']}/{pm['key']})"
                         ),
                     )
 
@@ -547,6 +567,47 @@ def _match_labels_and_predictions(
                     match_source="rule_key_alias" if lm["alias_reason"] else "rule_exact",
                     mapping_note=lm["alias_reason"],
                 )
+            elif lm["key"] == "currency" and has_currency_col:
+                # If prediction rows in the same file carry a different `currency` column value,
+                # classify as `wrong_value` (showing the predicted currency) instead of blank `missed`.
+                file_preds = (
+                    list(pred_meta.keys())
+                    if join_on == "metric_only"
+                    else preds_by_file.get(lm["file"], [])
+                )
+                cur_cands = [
+                    pi
+                    for pi in file_preds
+                    if pi not in used_currency_slots and pred_meta[pi]["currency"]
+                ]
+                if cur_cands:
+                    chosen = max(
+                        cur_cands,
+                        key=lambda pi: (
+                            1 if (lm["doc_type"] and pred_meta[pi]["doc_type"] == lm["doc_type"]) else 0,
+                            1 if (lm["sheet_hint"] and _sheet_matches(lm["sheet_hint"], pred_meta[pi]["section"])) else 0,
+                        ),
+                    )
+                    used_currency_slots.add(chosen)
+                    pm = pred_meta[chosen]
+                    assignments[li] = _MatchRecord(
+                        pred_idx=chosen,
+                        is_match=False,
+                        status="wrong_value",
+                        match_source="rule_field_projection",
+                        predicted_value_override=pm["currency"],
+                        mapping_note=(
+                            f"label({lm['raw_doc_type'] or lm['doc_type']}/{lm['raw_key']}='{lm['val']}') "
+                            f"vs pred.currency='{pm['currency']}' mismatch"
+                        ),
+                    )
+                else:
+                    assignments[li] = _MatchRecord(
+                        pred_idx=None,
+                        is_match=False,
+                        status="missed",
+                        match_source="unmatched",
+                    )
             else:
                 assignments[li] = _MatchRecord(
                     pred_idx=None,

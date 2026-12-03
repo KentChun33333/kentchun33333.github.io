@@ -390,7 +390,111 @@ def _split_coverage_values(val: str) -> List[str]:
     return out or [raw]
 
 
-def normalize_extracted_records(records: List[ExtractedRecord]) -> List[ExtractedRecord]:
+_GENERIC_SUMMARY_ENTITIES = {
+    "total",
+    "subtotal",
+    "summary",
+    "account summary",
+    "portfolio summary",
+    "portfolio",
+    "total portfolio",
+    "total portfolio value",
+    "total assets",
+    "total liabilities",
+    "total withdrawals and debits",
+    "total deposits and credits",
+    "net worth",
+    "grand total",
+}
+_ENTITY_KEY_FOR_DOC_TYPE = {
+    "cash_on_hand": "account_name",
+    "cpf": "account_name",
+    "srs": "account_name",
+    "investments": "investment_name",
+    "insurance": "plan_name",
+    "liabilities": "loan_name",
+}
+_SCHEMA_KEY_CANONICAL_REMAP = {
+    ("insurance", "total_surrender_value"): "indicative_surrender_value",
+    ("insurance", "guaranteed_cash_value"): "indicative_surrender_value",
+    ("insurance", "cash_value"): "indicative_surrender_value",
+    ("insurance", "surrender_value"): "indicative_surrender_value",
+    ("insurance", "coverage_limit"): "sum_assured",
+    ("insurance", "death_benefit"): "sum_assured",
+    ("insurance", "face_amount"): "sum_assured",
+    ("investments", "account_name"): "investment_name",
+    ("liabilities", "plan_name"): "loan_name",
+}
+_BANK_KEY_FOR_DOC_TYPE = {
+    "cash_on_hand": "bank_or_organisation",
+    "srs": "bank_or_organisation",
+    "investments": "bank_or_organisation",
+    "liabilities": "bank_or_organisation",
+    "insurance": "bank_or_insurer_name",
+}
+_KNOWN_INSTITUTIONS: list[tuple[re.Pattern[str], str]] = [
+    (re.compile(r"\bPOSB\b", re.IGNORECASE), "POSB"),
+    (re.compile(r"\bDBS\b", re.IGNORECASE), "DBS"),
+    (re.compile(r"\bOCBC\b", re.IGNORECASE), "OCBC"),
+    (re.compile(r"\b(?:UOB|United\s+Overseas\s+Bank)\b", re.IGNORECASE), "UOB"),
+    (re.compile(r"\b(?:Citibank|Citi)\b", re.IGNORECASE), "Citibank"),
+    (re.compile(r"\bHSBC\b", re.IGNORECASE), "HSBC"),
+    (re.compile(r"\bMaybank\b", re.IGNORECASE), "Maybank"),
+    (re.compile(r"\bMariBank\b", re.IGNORECASE), "MariBank"),
+    (re.compile(r"\bGXS\b", re.IGNORECASE), "GXS"),
+    (re.compile(r"\bStandard\s+Chartered\b", re.IGNORECASE), "Standard Chartered"),
+    (re.compile(r"\bTrust\s+Bank\b", re.IGNORECASE), "Trust Bank"),
+    (re.compile(r"\bChocolate\s+Finance\b", re.IGNORECASE), "Chocolate Finance"),
+    (re.compile(r"\b(?:Great\s+Eastern|Great\s+\d+Yr)\b", re.IGNORECASE), "Great Eastern"),
+    (re.compile(r"\bAIA\b", re.IGNORECASE), "AIA"),
+    (re.compile(r"\b(?:Prudential|PRU[A-Z][a-z]+)\b"), "Prudential"),
+    (re.compile(r"\bSinglife\b", re.IGNORECASE), "Singlife"),
+    (re.compile(r"\b(?:NTUC\s+Income|Income\s+Insurance)\b", re.IGNORECASE), "Income"),
+    (re.compile(r"\bManulife\b", re.IGNORECASE), "Manulife"),
+    (re.compile(r"\bFWD\b", re.IGNORECASE), "FWD"),
+    (re.compile(r"\bEtiqa\b", re.IGNORECASE), "Etiqa"),
+    (re.compile(r"\bTokio\s+Marine\b", re.IGNORECASE), "Tokio Marine"),
+    (re.compile(r"\bAviva\b", re.IGNORECASE), "Aviva"),
+    (re.compile(r"\bChubb\b", re.IGNORECASE), "Chubb"),
+    (re.compile(r"\bMooMoo\b", re.IGNORECASE), "MooMoo"),
+    (re.compile(r"\b(?:IBKR|Interactive\s+Brokers)\b", re.IGNORECASE), "IBKR"),
+    (re.compile(r"\bWebull\b", re.IGNORECASE), "Webull"),
+    (re.compile(r"\b(?:Charles\s+Schwab|Schwab)\b", re.IGNORECASE), "Charles Schwab"),
+    (re.compile(r"\bEndowus\b", re.IGNORECASE), "Endowus"),
+    (re.compile(r"\bSyfe\b", re.IGNORECASE), "Syfe"),
+    (re.compile(r"\bStashAway\b", re.IGNORECASE), "StashAway"),
+    (re.compile(r"\bFSMOne\b", re.IGNORECASE), "FSMOne"),
+    (re.compile(r"\bSaxo\b", re.IGNORECASE), "Saxo"),
+    (re.compile(r"\bUBS\b", re.IGNORECASE), "UBS"),
+]
+_ADDRESS_PART_KEYS = {"block_house_no", "floor_no", "unit_no"}
+
+
+def _infer_known_institution(*texts: str) -> str:
+    for txt in texts:
+        if not txt:
+            continue
+        for pat, canon in _KNOWN_INSTITUTIONS:
+            if pat.search(txt):
+                return canon
+    return ""
+
+
+def _clean_address_part(key_norm: str, raw: str) -> str:
+    s = raw.strip()
+    if key_norm == "block_house_no":
+        s = re.sub(r"^(?:blk|block|house|no)\.?\s*", "", s, flags=re.IGNORECASE).strip()
+    elif key_norm in {"floor_no", "unit_no"}:
+        s = re.sub(r"^(?:#|level|lvl|floor|flr|unit|-)\s*", "", s, flags=re.IGNORECASE).strip()
+        if s.isdigit():
+            s = str(int(s))
+    return s or raw.strip()
+
+
+def normalize_extracted_records(
+    records: List[ExtractedRecord],
+    schema: Optional[dict[str, Any]] = None,
+) -> List[ExtractedRecord]:
     """Deterministically normalize extracted records to eliminate misleading format noise:
       1. Strip redundant `$` / `$$` / currency prefixes and Excel float noise from monetary
          `value_raw` (inferring missing ISO `currency` first so currency info is never lost).
@@ -398,23 +502,66 @@ def normalize_extracted_records(records: List[ExtractedRecord]) -> List[Extracte
          (converting Excel decimals `0 < |v| <= 0.25` without `%` via `× 100`).
       3. Split combined insurance `coverage` strings into one row per benefit type.
       4. Canonicalize `investment_product` enums and ISO `YYYY-MM-DD` date strings.
+      5. Schema-driven YLP v2 row materialization (zero LLM cost, active ONLY when the
+         loaded schema explicitly defines those keys):
+           - Remap stray non-schema surrender-value aliases to `indicative_surrender_value`.
+           - Materialize missing `account_name`/`investment_name`/`plan_name`/`loan_name`
+             rows from `entity_or_ticker` once per entity.
+           - Materialize missing `currency` rows from the `currency` column once per entity.
     """
+    doc_types_spec: dict[str, Any] = (schema or {}).get("document_types") or {}
+    schema_keys_by_dt: dict[str, set[str]] = {
+        dt: set((spec.get("keys") or {}).keys())
+        for dt, spec in doc_types_spec.items()
+        if isinstance(spec, dict)
+    }
+    # Keys that uniquely belong to a single document_type in the active schema (for safe auto-reassignment)
+    unique_key_owner: dict[str, str] = {}
+    if schema_keys_by_dt:
+        key_owners: dict[str, list[str]] = {}
+        for dt, keys in schema_keys_by_dt.items():
+            for k in keys:
+                key_owners.setdefault(k, []).append(dt)
+        unique_key_owner = {k: owners[0] for k, owners in key_owners.items() if len(owners) == 1}
+
     normalized: List[ExtractedRecord] = []
     for rec in records:
         key_norm = rec.metric_key.strip().lower().replace(" ", "_").replace("-", "_")
+        dt_norm = rec.document_type.strip().lower()
         raw = rec.value_raw.strip()
+
+        # Schema-driven stray key remap (only when stray key is NOT in active schema but target key IS)
+        allowed_dt_keys = schema_keys_by_dt.get(dt_norm, set())
+        remap_target = _SCHEMA_KEY_CANONICAL_REMAP.get((dt_norm, key_norm))
+        if remap_target and allowed_dt_keys and key_norm not in allowed_dt_keys and remap_target in allowed_dt_keys:
+            key_norm = remap_target
+
+        # Auto-correct misplaced category when key uniquely belongs to another category in active schema
+        if allowed_dt_keys and key_norm not in allowed_dt_keys and key_norm in unique_key_owner:
+            dt_norm = unique_key_owner[key_norm]
 
         # 1. Split combined insurance coverages into individual rows
         if key_norm == "coverage" and raw:
             parts = _split_coverage_values(raw)
             for part in parts:
                 clone = rec.model_copy(deep=True)
+                clone.document_type = dt_norm
+                clone.metric_key = key_norm
                 clone.value_raw = part
                 clone.value_numeric = None
                 normalized.append(clone)
             continue
 
         out = rec.model_copy(deep=True)
+        out.document_type = dt_norm
+        out.metric_key = key_norm
+
+        # 1b. Clean property address part prefixes ("Blk 2" -> "2", "#06" -> "6")
+        if key_norm in _ADDRESS_PART_KEYS and raw:
+            out.value_raw = _clean_address_part(key_norm, raw)
+            out.value_numeric = parse_numeric_value(out.value_raw) if out.value_raw.isdigit() else None
+            normalized.append(out)
+            continue
 
         # 2. Canonicalize investment_product enum
         if key_norm == "investment_product" and raw:
@@ -463,6 +610,117 @@ def normalize_extracted_records(records: List[ExtractedRecord]) -> List[Extracte
                 out.value_raw = f"{formatted}%" if has_pct else formatted
 
         normalized.append(out)
+
+    # 6. Schema-driven entity-attribute row materialization (e.g. v2_ylp_target)
+    if schema_keys_by_dt and normalized:
+        entity_groups: dict[tuple[str, str, str, Optional[int], str], List[ExtractedRecord]] = {}
+        group_order: List[tuple[str, str, str, Optional[int], str]] = []
+        for rec in normalized:
+            ent_clean = rec.entity_or_ticker.strip()
+            gkey = (
+                rec.source_file.strip(),
+                rec.document_type.strip().lower(),
+                rec.section_or_sheet.strip(),
+                rec.page_number,
+                ent_clean.casefold(),
+            )
+            if gkey not in entity_groups:
+                entity_groups[gkey] = []
+                group_order.append(gkey)
+            entity_groups[gkey].append(rec)
+
+        materialized: List[ExtractedRecord] = []
+        for gkey in group_order:
+            grp = entity_groups[gkey]
+            dt_norm = gkey[1]
+            allowed_dt_keys = schema_keys_by_dt.get(dt_norm, set())
+            existing_keys = {r.metric_key.strip().lower() for r in grp}
+            anchor = grp[0]
+            ent_text = anchor.entity_or_ticker.strip()
+
+            # 6a. Materialize canonical entity-name row if schema defines it and entity isn't a generic summary
+            name_key = _ENTITY_KEY_FOR_DOC_TYPE.get(dt_norm)
+            if (
+                name_key
+                and name_key in allowed_dt_keys
+                and name_key not in existing_keys
+                and ent_text
+                and ent_text.casefold() not in _GENERIC_SUMMARY_ENTITIES
+            ):
+                materialized.append(
+                    ExtractedRecord(
+                        client_name=anchor.client_name,
+                        source_file=anchor.source_file,
+                        document_type=anchor.document_type,
+                        section_or_sheet=anchor.section_or_sheet,
+                        page_number=anchor.page_number,
+                        entity_or_ticker=ent_text,
+                        metric_key=name_key,
+                        value_raw=ent_text,
+                        value_numeric=None,
+                        currency="",
+                        unit="",
+                        as_of_date=anchor.as_of_date,
+                        confidence=anchor.confidence,
+                        notes="",
+                    )
+                )
+
+            materialized.extend(grp)
+
+            # 6b. Materialize canonical bank/insurer row if clearly identifiable from entity/notes/filename
+            bank_key = _BANK_KEY_FOR_DOC_TYPE.get(dt_norm)
+            if bank_key and bank_key in allowed_dt_keys and bank_key not in existing_keys:
+                all_notes = " | ".join(r.notes.strip() for r in grp if r.notes.strip())
+                inferred_inst = _infer_known_institution(ent_text, all_notes, anchor.source_file)
+                if inferred_inst:
+                    materialized.append(
+                        ExtractedRecord(
+                            client_name=anchor.client_name,
+                            source_file=anchor.source_file,
+                            document_type=anchor.document_type,
+                            section_or_sheet=anchor.section_or_sheet,
+                            page_number=anchor.page_number,
+                            entity_or_ticker=ent_text,
+                            metric_key=bank_key,
+                            value_raw=inferred_inst,
+                            value_numeric=None,
+                            currency="",
+                            unit="",
+                            as_of_date=anchor.as_of_date,
+                            confidence=anchor.confidence,
+                            notes="",
+                        )
+                    )
+
+            # 6c. Materialize canonical `currency` row if schema defines it and entity carries a currency
+            if "currency" in allowed_dt_keys and "currency" not in existing_keys:
+                cur_vals = [r.currency.strip().upper() for r in grp if r.currency.strip()]
+                if cur_vals:
+                    seen_curs: set[str] = set()
+                    for cv in cur_vals:
+                        if cv in seen_curs:
+                            continue
+                        seen_curs.add(cv)
+                        materialized.append(
+                            ExtractedRecord(
+                                client_name=anchor.client_name,
+                                source_file=anchor.source_file,
+                                document_type=anchor.document_type,
+                                section_or_sheet=anchor.section_or_sheet,
+                                page_number=anchor.page_number,
+                                entity_or_ticker=ent_text,
+                                metric_key="currency",
+                                value_raw=cv,
+                                value_numeric=None,
+                                currency=cv,
+                                unit="",
+                                as_of_date=anchor.as_of_date,
+                                confidence=anchor.confidence,
+                                notes="",
+                            )
+                        )
+        return materialized
 
     return normalized
 

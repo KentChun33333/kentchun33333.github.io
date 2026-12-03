@@ -283,10 +283,14 @@ class TestValidator(unittest.TestCase):
             self.assertAlmostEqual(float(overall["recall"]), 0.5, places=4)
 
     def test_label_sample_key_aliases_sheet_split_and_field_projection(self) -> None:
-        # Sheet-suffix split & composite key canonicalization
+        # Sheet-suffix split (underscore OR space) & space/underscore unification
         self.assertEqual(
             split_file_and_sheet("Panny_Tan_Financial_Portfolio Copy.xlsx_assets"),
-            ("panny_tan_financial_portfolio copy.xlsx", "assets"),
+            ("panny tan financial portfolio copy.xlsx", "assets"),
+        )
+        self.assertEqual(
+            split_file_and_sheet("Daniel Tan Financial Portfolio.xlsx assets"),
+            split_file_and_sheet("Daniel_Tan_Financial_Portfolio.xlsx_assets"),
         )
         dt, mk, reason = canonicalize_doc_type_and_key("Property", "Monthly instalment amount (Cash)")
         self.assertEqual((dt, mk), ("liabilities", "monthly_instalment_cash"))
@@ -502,19 +506,81 @@ class TestValidator(unittest.TestCase):
         self.assertTrue(values_match("Total Permanent Disability", "TPD"))
         self.assertTrue(values_match("Citibank", "Citi"))
         self.assertTrue(values_match("CPF Ordinary Account (OA)", "OA"))
+        # Entity-name variant, account-type suffix, & middle-ellipsis matching
+        self.assertTrue(values_match("GE Vernova", "GE Vernova LLC", metric_key="investment_name"))
+        self.assertTrue(values_match("Reddit", "Reddit - A", metric_key="investment_name"))
+        self.assertTrue(values_match("Chagee Holdings", "Chagee Holdings - ADR", metric_key="investment_name"))
+        self.assertTrue(values_match("BRK.B", "BRK B", metric_key="investment_name"))
+        self.assertTrue(values_match("Lion-Phillip S-REIT ETF", "LION-PHILLIP... CLR (SGD)", metric_key="investment_name"))
+        self.assertTrue(values_match("CLR", "LION-PHILLIP... CLR (SGD)", metric_key="investment_name"))
+        self.assertTrue(values_match("Checking Account Statement", "Checking", metric_key="account_name"))
+        self.assertTrue(values_match("Savings Account", "Savings", metric_key="account_name"))
+        # Mined edge cases: K/M shorthand, OCR-dropped S$, Blk/# address prefixes, composite overrides
+        self.assertTrue(values_match("163200", "163.2K"))
+        self.assertTrue(values_match("6500", "S 6,500.00"))
+        self.assertTrue(values_match("Blk 2", "2", metric_key="block_house_no"))
+        self.assertTrue(values_match("#06", "6", metric_key="unit_no"))
+        self.assertEqual(canonicalize_doc_type_and_key("Insurance payout", "Investment name")[:2], ("insurance", "coverage"))
+        self.assertEqual(canonicalize_doc_type_and_key("Investments", "Account name")[:2], ("investments", "investment_name"))
+        self.assertEqual(canonicalize_doc_type_and_key("Property", "Plan name")[:2], ("liabilities", "loan_name"))
 
-        # Unscoreable remarks skipped by default
+        # Schema-driven YLP v2 materialization (zero LLM cost: materializes name, bank/insurer, currency + remaps keys + cleans Blk/#)
+        from utils import load_config, load_extraction_schema
+
+        cfg = load_config()
+        v2_schema = load_extraction_schema(cfg, schema_version="v2_ylp_target")
+        v1_schema = load_extraction_schema(cfg, schema_version="v1_standard")
+        raw_v2 = [
+            ExtractedRecord(source_file="f.pdf", document_type="investments", section_or_sheet="Holdings", page_number=1, entity_or_ticker="AAPL", metric_key="indicative_market_value", value_raw="$139,500.00", value_numeric=139500.0, currency="USD", notes="Charles Schwab"),
+            ExtractedRecord(source_file="f.pdf", document_type="investments", section_or_sheet="Holdings", page_number=1, entity_or_ticker="Dividend", metric_key="investment_income_monthly", value_raw="$500", value_numeric=500.0, currency="USD"),
+            ExtractedRecord(source_file="f.pdf", document_type="cpf", section_or_sheet="CPF", page_number=1, entity_or_ticker="CPF Ordinary Account (OA)", metric_key="account_balance", value_raw="S$142,500.00", value_numeric=142500.0, currency=""),
+            ExtractedRecord(source_file="f.pdf", document_type="insurance", section_or_sheet="Policy", page_number=1, entity_or_ticker="Great 5Yr Term", metric_key="total_surrender_value", value_raw="SGD 41,598.16", value_numeric=41598.16, currency=""),
+            ExtractedRecord(source_file="f.pdf", document_type="insurance", section_or_sheet="Policy", page_number=1, entity_or_ticker="Great 5Yr Term", metric_key="coverage_limit", value_raw="SGD 500,000", value_numeric=500000.0, currency=""),
+            ExtractedRecord(source_file="f.pdf", document_type="properties", section_or_sheet="Prop", page_number=1, entity_or_ticker="The Sail", metric_key="block_house_no", value_raw="Blk 2"),
+            ExtractedRecord(source_file="f.pdf", document_type="properties", section_or_sheet="Prop", page_number=1, entity_or_ticker="The Sail", metric_key="unit_no", value_raw="#06"),
+        ]
+        mat_v2 = normalize_extracted_records(raw_v2, schema=v2_schema)
+        v2_pairs = {(r.document_type, r.metric_key, r.value_raw) for r in mat_v2}
+        self.assertIn(("investments", "investment_name", "AAPL"), v2_pairs)
+        self.assertIn(("investments", "bank_or_organisation", "Charles Schwab"), v2_pairs)
+        self.assertIn(("investments", "currency", "USD"), v2_pairs)
+        # Misplaced investment_income_monthly auto-reassigned to `income`!
+        self.assertIn(("income", "investment_income_monthly", "500"), v2_pairs)
+        self.assertIn(("cpf", "account_name", "CPF Ordinary Account (OA)"), v2_pairs)
+        self.assertIn(("cpf", "currency", "SGD"), v2_pairs)
+        self.assertIn(("insurance", "plan_name", "Great 5Yr Term"), v2_pairs)
+        self.assertIn(("insurance", "bank_or_insurer_name", "Great Eastern"), v2_pairs)
+        self.assertIn(("insurance", "indicative_surrender_value", "41598.16"), v2_pairs)
+        self.assertIn(("insurance", "sum_assured", "500000"), v2_pairs)
+        self.assertIn(("insurance", "currency", "SGD"), v2_pairs)
+        self.assertIn(("properties", "block_house_no", "2"), v2_pairs)
+        self.assertIn(("properties", "unit_no", "6"), v2_pairs)
+        # v1_standard does NOT materialize extra name/currency rows
+        mat_v1 = normalize_extracted_records(
+            [ExtractedRecord(source_file="f.pdf", document_type="investment", page_number=1, entity_or_ticker="AAPL", metric_key="market_value", value_raw="$100", value_numeric=100.0, currency="USD")],
+            schema=v1_schema,
+        )
+        self.assertEqual(len(mat_v1), 1)
+        self.assertEqual(mat_v1[0].value_raw, "100")
+
+        # Unscoreable remarks skipped + currency mismatch reports wrong_value + account_name falls back to section_or_sheet
         with tempfile.TemporaryDirectory() as td:
             root = Path(td)
             run_dir = root / "run_rem"
             run_dir.mkdir()
             pd.DataFrame(
-                [{"source_file": "a.png", "document_type": "cash_on_hand", "metric_key": "cash_balance", "value_raw": "500", "currency": "SGD", "notes": ""}]
+                [
+                    {"source_file": "a.png", "document_type": "cash_on_hand", "section_or_sheet": "Checking Account Statement", "entity_or_ticker": "Main Acct", "metric_key": "cash_balance", "value_raw": "500", "currency": "USD", "notes": "US Account"},
+                    {"source_file": "a.png", "document_type": "cash_on_hand", "section_or_sheet": "Savings Account", "entity_or_ticker": "Reserve", "metric_key": "cash_balance", "value_raw": "3500.45", "currency": "USD", "notes": ""},
+                ]
             ).to_csv(run_dir / "combined_financial_plan.csv", index=False)
             label_path = root / "lbl.csv"
             pd.DataFrame(
                 [
+                    {"source_file": "a.png", "document_type": "Cash on hand", "metric_key": "Account name", "metric_value": "Checking", "Remarks in label file": ""},
+                    {"source_file": "a.png", "document_type": "Cash on hand", "metric_key": "Account name", "metric_value": "Savings", "Remarks in label file": ""},
                     {"source_file": "a.png", "document_type": "Cash on hand", "metric_key": "Cash balance", "metric_value": "500", "Remarks in label file": ""},
+                    {"source_file": "a.png", "document_type": "Cash on hand", "metric_key": "Currency", "metric_value": "SGD", "Remarks in label file": ""},
                     {"source_file": "blur.png", "document_type": "Cash on hand", "metric_key": "Cash balance", "metric_value": "100", "Remarks in label file": "image too blur, correct should be NA"},
                     {"source_file": "tab.xlsx", "document_type": "Investments", "metric_key": "Indicative market value", "metric_value": "200", "Remarks in label file": "wrong category, already updated in other tab"},
                 ]
@@ -522,8 +588,18 @@ class TestValidator(unittest.TestCase):
             res = evaluate_run(run_dir, label_path)
             self.assertEqual(res.skipped_unscoreable_labels, 2)
             overall = res.performance.loc[res.performance["metric_key"] == "OVERALL"].iloc[0]
-            self.assertEqual(int(overall["total_labels"]), 1)
-            self.assertEqual(int(overall["correct"]), 1)
+            self.assertEqual(int(overall["total_labels"]), 4)
+            self.assertEqual(int(overall["correct"]), 3)
+            self.assertEqual(int(overall["wrong_value"]), 1)
+            self.assertEqual(int(overall["missed"]), 0)
+            acct_rows = res.merge_pred.loc[res.merge_pred["metric_key"] == "account_name"]
+            self.assertTrue(all(acct_rows["is_match"]))
+            self.assertTrue(all("pred.section_or_sheet" in n for n in acct_rows["notes"]))
+            cur_row = res.merge_pred.loc[res.merge_pred["metric_key"] == "currency"].iloc[0]
+            self.assertEqual(cur_row["predicted_value"], "USD")
+            self.assertEqual(cur_row["match_status"], "wrong_value")
+            self.assertIn("US Account", cur_row["notes"])
+            self.assertIn("mismatch", cur_row["notes"])
 
 
 if __name__ == "__main__":

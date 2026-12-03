@@ -448,7 +448,7 @@ async def process_document_with_units(
     step_latencies["llm_sec"] = round(time.perf_counter() - t_llm_start, 3)
 
     t_verify_start = time.perf_counter()
-    deduped = deduplicate_and_number(normalize_extracted_records(all_records))
+    deduped = deduplicate_and_number(normalize_extracted_records(all_records, schema=schema))
     deduped, verification = verify_extraction(deduped, units)
 
     # Lever #2 Gate 3 Safety Net: targeted VLM vision retry ONLY for flagged OCR-fastpath image frames
@@ -489,7 +489,7 @@ async def process_document_with_units(
                 all_records = kept + retry_records
                 for fu in flagged_units:
                     fu.parse_tier = "vision_fallback_retry"
-                deduped = deduplicate_and_number(normalize_extracted_records(all_records))
+                deduped = deduplicate_and_number(normalize_extracted_records(all_records, schema=schema))
                 deduped, verification = verify_extraction(deduped, units)
                 if vision_gate_summary is not None:
                     vision_gate_summary["fallback_retries"] = len(flagged_units)

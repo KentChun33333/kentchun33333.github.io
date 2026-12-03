@@ -17,7 +17,7 @@ from pathlib import Path
 from typing import Dict, Optional, Tuple
 
 _CURRENCY_PREFIX_RE = re.compile(
-    r"^(?:US\$|SG\$|S\$|HK\$|CA\$|AU\$|NT\$|RM|RMB|CNY|SGD|USD|HKD|CAD|EUR|GBP|JPY|AUD|CHF|MYR|[\$€£¥]+)\s*",
+    r"^(?:US\$|SG\$|S\$|HK\$|CA\$|AU\$|NT\$|RM|RMB|CNY|SGD|USD|HKD|CAD|EUR|GBP|JPY|AUD|CHF|MYR|[\$€£¥]+|S(?=\s+\d))\s*",
     re.IGNORECASE,
 )
 _CURRENCY_SUFFIX_RE = re.compile(
@@ -27,7 +27,9 @@ _CURRENCY_SUFFIX_RE = re.compile(
 _FOOTNOTE_SUFFIX_RE = re.compile(r"[*†‡]+$")
 _WHITESPACE_RE = re.compile(r"\s+")
 _NUMERIC_BODY_RE = re.compile(r"^[+-]?\d+(?:\.\d+)?$")
-_SHEET_SUFFIX_RE = re.compile(r"^(.*?\.(?:xlsx|xls|xlsm|csv))_(.+)$", re.IGNORECASE)
+_SHORTHAND_SUFFIX_RE = re.compile(r"^([+-]?\d+(?:\.\d+)?)\s*(k|m|mn|million|b|bn|billion)$", re.IGNORECASE)
+_SHEET_SUFFIX_RE = re.compile(r"^(.*?\.(?:xlsx|xls|xlsm|csv))[\s_]+(.+)$", re.IGNORECASE)
+_ADDRESS_PART_KEYS = {"block_house_no", "floor_no", "unit_no"}
 
 _RATE_METRIC_KEYS = {
     "interest_rate",
@@ -112,6 +114,50 @@ _UNSCOREABLE_REMARK_PATTERNS = (
     re.compile(r"correct\s+should\s+be\s+na\b", re.IGNORECASE),
     re.compile(r"already\s+updated\s+in\s+other\s+tab", re.IGNORECASE),
 )
+
+_ENTITY_NAME_METRIC_KEYS = {
+    "account_name",
+    "investment_name",
+    "plan_name",
+    "loan_name",
+    "investment_income_name",
+    "insurance_payout_name",
+}
+_PAREN_CURRENCY_RE = re.compile(r"\s*\((?:sgd|usd|hkd|myr|eur|gbp|aud|cad|jpy|cny|rmb)\)\s*", re.IGNORECASE)
+_ENTITY_SUFFIX_RE = re.compile(
+    r"(?:\s*[-–]\s*(?:[abc]|adr)|\s+(?:pte\.?\s+ltd\.?|ltd\.?|limited|llc|inc\.?|corp\.?|corporation|plc|adr|account\s+statement|statement|account|acct))+$",
+    re.IGNORECASE,
+)
+
+
+def _normalize_entity_name(text: str) -> str:
+    """Normalize investment/account/plan names by stripping legal/share-class suffixes and ticker punctuation."""
+    s = _PAREN_CURRENCY_RE.sub(" ", text).strip()
+    s = s.replace(".", " ")
+    s = _WHITESPACE_RE.sub(" ", s).strip()
+    prev = None
+    while prev != s:
+        prev = s
+        s = _ENTITY_SUFFIX_RE.sub("", s).strip(" ,;-")
+    return _WHITESPACE_RE.sub(" ", s).strip()
+
+
+def _matches_ellipsis_pattern(candidate: str, pattern: str) -> bool:
+    """Match a full string `candidate` against a string `pattern` containing `...` (end or middle)."""
+    if "..." not in pattern:
+        return False
+    cleaned_pat = _PAREN_CURRENCY_RE.sub(" ", pattern).strip()
+    cand_clean = _PAREN_CURRENCY_RE.sub(" ", candidate).strip()
+    prefix, _, tail = cleaned_pat.partition("...")
+    prefix = prefix.strip(" ,;-")
+    tail = tail.strip(" ,;-")
+    if len(prefix) >= 5 and cand_clean.startswith(prefix):
+        return True
+    if tail and len(tail) >= 2:
+        # Match trailing ticker token (e.g., "LION-PHILLIP... CLR (SGD)" vs "CLR" or "Lion-Phillip (CLR)")
+        if re.search(rf"(?<![a-z0-9]){re.escape(tail)}(?![a-z0-9])", cand_clean):
+            return True
+    return False
 
 _DATE_FORMATS = (
     "%Y-%m-%d",
@@ -208,18 +254,20 @@ _METRIC_KEY_ALIASES: Dict[str, str] = {
     "unit_of_measurement": "floor_area_unit",
 }
 
-# Composite (raw_label_doc_type_norm, raw_metric_key_norm) -> canonical YLP v2 metric_key
-_COMPOSITE_KEY_MAP: Dict[Tuple[str, str], str] = {
-    ("investment_income", "amount/month"): "investment_income_monthly",
-    ("insurance_payout", "amount/month"): "insurance_payout_monthly",
-    ("rental_income", "amount/month"): "rental_income_monthly",
-    ("employment_income", "amount/month"): "employment_income_monthly",
-    ("cpf_life", "amount/month"): "insurance_payout_monthly",
-    ("monthly_expenses", "amount/month"): "monthly_expenses",
-    ("expenses", "amount/month"): "monthly_expenses",
-    ("investment_income", "investment_name"): "investment_income_name",
-    ("insurance_payout", "investment_name"): "coverage",
-    ("insurance_payout", "plan_name"): "insurance_payout_name",
+# Composite (raw_label_doc_type_norm, raw_metric_key_norm) -> (optional_override_doc_type, canonical_metric_key)
+_COMPOSITE_KEY_MAP: Dict[Tuple[str, str], Tuple[Optional[str], str]] = {
+    ("investment_income", "amount/month"): (None, "investment_income_monthly"),
+    ("insurance_payout", "amount/month"): (None, "insurance_payout_monthly"),
+    ("rental_income", "amount/month"): (None, "rental_income_monthly"),
+    ("employment_income", "amount/month"): (None, "employment_income_monthly"),
+    ("cpf_life", "amount/month"): (None, "insurance_payout_monthly"),
+    ("monthly_expenses", "amount/month"): (None, "monthly_expenses"),
+    ("expenses", "amount/month"): (None, "monthly_expenses"),
+    ("investment_income", "investment_name"): (None, "investment_income_name"),
+    ("insurance_payout", "investment_name"): ("insurance", "coverage"),
+    ("insurance_payout", "plan_name"): (None, "insurance_payout_name"),
+    ("investments", "account_name"): ("investments", "investment_name"),
+    ("property", "plan_name"): ("liabilities", "loan_name"),
 }
 
 
@@ -252,10 +300,8 @@ def normalize_text(value: object) -> str:
 
 
 def split_file_and_sheet(value: object) -> Tuple[str, str]:
-    """Split a label filename like `Portfolio.xlsx_assets` into `(base_file, sheet_hint)`.
-
-    Both returned strings are normalized lowercase; `sheet_hint` is `""` when no
-    sheet suffix is attached.
+    """Split a label filename like `Portfolio.xlsx_assets` or `Portfolio.xlsx sheet1`
+    into `(base_file, sheet_hint)`, unifying spaces and underscores in `base_file`.
     """
     if is_empty_value(value):
         return "", ""
@@ -263,8 +309,10 @@ def split_file_and_sheet(value: object) -> Tuple[str, str]:
     base = Path(raw).name.strip()
     m = _SHEET_SUFFIX_RE.match(base)
     if m:
-        return m.group(1).strip().casefold(), normalize_text(m.group(2))
-    return base.casefold(), ""
+        fname = _WHITESPACE_RE.sub(" ", m.group(1).strip().replace("_", " ")).casefold()
+        return fname, normalize_text(m.group(2))
+    fname = _WHITESPACE_RE.sub(" ", base.replace("_", " ")).casefold()
+    return fname, ""
 
 
 def normalize_file_name(value: object) -> str:
@@ -296,16 +344,20 @@ def canonicalize_doc_type_and_key(
     reasons = []
 
     # 1. Resolve metric_key (composite first, then direct alias table)
-    canon_key = _COMPOSITE_KEY_MAP.get((raw_dt, raw_key))
-    if canon_key:
-        reasons.append(f"composite({doc_type}/{metric_key}->{canon_key})")
+    dt_override: Optional[str] = None
+    comp = _COMPOSITE_KEY_MAP.get((raw_dt, raw_key))
+    if comp:
+        dt_override, canon_key = comp
+        reasons.append(f"composite({doc_type}/{metric_key}->{dt_override or raw_dt}/{canon_key})")
     else:
         canon_key = _METRIC_KEY_ALIASES.get(raw_key, raw_key)
         if canon_key != raw_key:
             reasons.append(f"key_alias({metric_key}->{canon_key})")
 
-    # 2. Resolve document_type (disambiguate singular "Property" loans vs property assets)
-    if raw_dt == "property" and canon_key in _PROPERTY_ASSET_KEYS:
+    # 2. Resolve document_type (composite override -> singular Property disambiguation -> alias table)
+    if dt_override:
+        canon_dt = dt_override
+    elif raw_dt == "property" and canon_key in _PROPERTY_ASSET_KEYS:
         canon_dt = "properties"
     else:
         canon_dt = _DOC_TYPE_ALIASES.get(raw_dt, raw_dt)
@@ -361,11 +413,23 @@ def parse_numeric(value: object) -> Tuple[Optional[float], bool]:
         s = s[1:].strip()
 
     s = s.replace(",", "").replace(" ", "")
+    multiplier = 1.0
+    m_short = _SHORTHAND_SUFFIX_RE.match(s)
+    if m_short:
+        s = m_short.group(1)
+        suf = m_short.group(2).lower()
+        if suf == "k":
+            multiplier = 1e3
+        elif suf in {"m", "mn", "million"}:
+            multiplier = 1e6
+        elif suf in {"b", "bn", "billion"}:
+            multiplier = 1e9
+
     if not _NUMERIC_BODY_RE.match(s):
         return None, False
 
     try:
-        num = float(s)
+        num = float(s) * multiplier
     except ValueError:
         return None, False
     if negative:
@@ -481,15 +545,25 @@ def values_match(
     if pred_canon == gt_canon:
         return True
 
-    # Handle ellipsis-truncated label or prediction strings (e.g., "DBS Autosave Acc...")
-    if gt_norm.endswith("...") and len(gt_norm) >= 8:
-        prefix = gt_norm[:-3].strip()
-        if prefix and pred_norm.startswith(prefix):
+    # Entity-name variant normalization (e.g., "GE Vernova LLC" == "GE Vernova", "BRK B" == "BRK.B", "Reddit - A" == "Reddit")
+    key_norm = normalize_metric_key(metric_key)
+    if key_norm in _ADDRESS_PART_KEYS:
+        clean_p = re.sub(r"^(?:blk|block|house|no|#|level|lvl|floor|flr|unit|-)\.?\s*", "", pred_norm).strip()
+        clean_g = re.sub(r"^(?:blk|block|house|no|#|level|lvl|floor|flr|unit|-)\.?\s*", "", gt_norm).strip()
+        if clean_p.isdigit() and clean_g.isdigit() and int(clean_p) == int(clean_g):
             return True
-    if pred_norm.endswith("...") and len(pred_norm) >= 8:
-        prefix = pred_norm[:-3].strip()
-        if prefix and gt_norm.startswith(prefix):
+        if clean_p and clean_p == clean_g:
             return True
+
+    if key_norm in _ENTITY_NAME_METRIC_KEYS:
+        pred_ent = _normalize_entity_name(pred_canon)
+        gt_ent = _normalize_entity_name(gt_canon)
+        if pred_ent and gt_ent and pred_ent == gt_ent:
+            return True
+
+    # Handle end- or middle-ellipsis truncation (e.g., "DBS Autosave Acc...", "LION-PHILLIP... CLR (SGD)")
+    if _matches_ellipsis_pattern(pred_norm, gt_norm) or _matches_ellipsis_pattern(gt_norm, pred_norm):
+        return True
 
     if fuzzy_threshold is not None and pred_norm and gt_norm:
         ratio = SequenceMatcher(None, pred_canon, gt_canon).ratio()
