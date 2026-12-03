@@ -536,6 +536,7 @@ class TestValidator(unittest.TestCase):
             ExtractedRecord(source_file="f.pdf", document_type="cpf", section_or_sheet="CPF", page_number=1, entity_or_ticker="CPF Ordinary Account (OA)", metric_key="account_balance", value_raw="S$142,500.00", value_numeric=142500.0, currency=""),
             ExtractedRecord(source_file="f.pdf", document_type="insurance", section_or_sheet="Policy", page_number=1, entity_or_ticker="Great 5Yr Term", metric_key="total_surrender_value", value_raw="SGD 41,598.16", value_numeric=41598.16, currency=""),
             ExtractedRecord(source_file="f.pdf", document_type="insurance", section_or_sheet="Policy", page_number=1, entity_or_ticker="Great 5Yr Term", metric_key="coverage_limit", value_raw="SGD 500,000", value_numeric=500000.0, currency=""),
+            ExtractedRecord(source_file="f.pdf", document_type="insurance", section_or_sheet="Policy", page_number=1, entity_or_ticker="Great 5Yr Term", metric_key="annual_premium", value_raw="$2,400.00", value_numeric=2400.0, currency="SGD", notes="Annual billing"),
             ExtractedRecord(source_file="f.pdf", document_type="properties", section_or_sheet="Prop", page_number=1, entity_or_ticker="The Sail", metric_key="block_house_no", value_raw="Blk 2"),
             ExtractedRecord(source_file="f.pdf", document_type="properties", section_or_sheet="Prop", page_number=1, entity_or_ticker="The Sail", metric_key="unit_no", value_raw="#06"),
         ]
@@ -555,6 +556,17 @@ class TestValidator(unittest.TestCase):
         self.assertIn(("insurance", "currency", "SGD"), v2_pairs)
         self.assertIn(("properties", "block_house_no", "2"), v2_pairs)
         self.assertIn(("properties", "unit_no", "6"), v2_pairs)
+        # Option B: non-schema key (`annual_premium`) routed to other/financial_metric with orig_key in notes -> 100% key compliance!
+        other_rows = [r for r in mat_v2 if r.document_type == "other"]
+        self.assertEqual(len(other_rows), 1)
+        self.assertEqual(other_rows[0].metric_key, "financial_metric")
+        self.assertEqual(other_rows[0].value_raw, "2400")
+        self.assertIn("Annual billing", other_rows[0].notes)
+        self.assertIn("orig_key=annual_premium (orig_type=insurance)", other_rows[0].notes)
+        # Every single row must be 100% inside v2_schema[dt]["keys"]
+        v2_allowed = {dt: set(spec["keys"].keys()) for dt, spec in v2_schema["document_types"].items()}
+        for r in mat_v2:
+            self.assertIn(r.metric_key, v2_allowed[r.document_type])
         # v1_standard does NOT materialize extra name/currency rows
         mat_v1 = normalize_extracted_records(
             [ExtractedRecord(source_file="f.pdf", document_type="investment", page_number=1, entity_or_ticker="AAPL", metric_key="market_value", value_raw="$100", value_numeric=100.0, currency="USD")],

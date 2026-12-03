@@ -502,12 +502,15 @@ def normalize_extracted_records(
          (converting Excel decimals `0 < |v| <= 0.25` without `%` via `× 100`).
       3. Split combined insurance `coverage` strings into one row per benefit type.
       4. Canonicalize `investment_product` enums and ISO `YYYY-MM-DD` date strings.
-      5. Schema-driven YLP v2 row materialization (zero LLM cost, active ONLY when the
-         loaded schema explicitly defines those keys):
-           - Remap stray non-schema surrender-value aliases to `indicative_surrender_value`.
-           - Materialize missing `account_name`/`investment_name`/`plan_name`/`loan_name`
-             rows from `entity_or_ticker` once per entity.
-           - Materialize missing `currency` rows from the `currency` column once per entity.
+      5. Schema-driven YLP v2 row materialization & 100% key compliance (zero LLM cost):
+           - Remap stray non-schema aliases (`coverage_limit` -> `sum_assured`, etc.).
+           - Auto-correct misplaced keys that uniquely belong to another category.
+           - Route any remaining non-schema key to `document_type="other"`,
+             `metric_key="financial_metric"` while preserving the original key in `notes`
+             (e.g., `orig_key=annual_premium (orig_type=insurance)`), guaranteeing 100%
+             active-schema key compliance without dropping extracted data.
+           - Materialize missing `account_name`/`investment_name`/`plan_name`/`loan_name`,
+             institution name, and `currency` rows once per entity when declared in schema.
     """
     doc_types_spec: dict[str, Any] = (schema or {}).get("document_types") or {}
     schema_keys_by_dt: dict[str, set[str]] = {
@@ -517,12 +520,32 @@ def normalize_extracted_records(
     }
     # Keys that uniquely belong to a single document_type in the active schema (for safe auto-reassignment)
     unique_key_owner: dict[str, str] = {}
+    can_route_to_other = "financial_metric" in schema_keys_by_dt.get("other", set())
     if schema_keys_by_dt:
         key_owners: dict[str, list[str]] = {}
         for dt, keys in schema_keys_by_dt.items():
             for k in keys:
                 key_owners.setdefault(k, []).append(dt)
         unique_key_owner = {k: owners[0] for k, owners in key_owners.items() if len(owners) == 1}
+
+    def _enforce_schema_key(rec_item: ExtractedRecord) -> ExtractedRecord:
+        """Guarantee 100% active-schema key compliance by routing unknown keys to other/financial_metric."""
+        if not can_route_to_other:
+            return rec_item
+        dt_cur = rec_item.document_type.strip().lower()
+        k_cur = rec_item.metric_key.strip().lower()
+        allowed_cur = schema_keys_by_dt.get(dt_cur, set())
+        if k_cur in allowed_cur:
+            return rec_item
+        tag = f"orig_key={k_cur}" if dt_cur == "other" else f"orig_key={k_cur} (orig_type={dt_cur})"
+        orig_notes = rec_item.notes.strip()
+        if not orig_notes:
+            rec_item.notes = tag
+        elif tag not in orig_notes:
+            rec_item.notes = f"{orig_notes} | {tag}"
+        rec_item.document_type = "other"
+        rec_item.metric_key = "financial_metric"
+        return rec_item
 
     normalized: List[ExtractedRecord] = []
     for rec in records:
@@ -549,7 +572,7 @@ def normalize_extracted_records(
                 clone.metric_key = key_norm
                 clone.value_raw = part
                 clone.value_numeric = None
-                normalized.append(clone)
+                normalized.append(_enforce_schema_key(clone))
             continue
 
         out = rec.model_copy(deep=True)
@@ -560,14 +583,14 @@ def normalize_extracted_records(
         if key_norm in _ADDRESS_PART_KEYS and raw:
             out.value_raw = _clean_address_part(key_norm, raw)
             out.value_numeric = parse_numeric_value(out.value_raw) if out.value_raw.isdigit() else None
-            normalized.append(out)
+            normalized.append(_enforce_schema_key(out))
             continue
 
         # 2. Canonicalize investment_product enum
         if key_norm == "investment_product" and raw:
             out.value_raw = _INVESTMENT_PRODUCT_MAP.get(raw.lower(), raw)
             out.value_numeric = None
-            normalized.append(out)
+            normalized.append(_enforce_schema_key(out))
             continue
 
         # 3. Normalize date keys & as_of_date
@@ -580,7 +603,7 @@ def normalize_extracted_records(
             if iso_val:
                 out.value_raw = iso_val
                 out.value_numeric = None
-            normalized.append(out)
+            normalized.append(_enforce_schema_key(out))
             continue
 
         # 4. Normalize rate keys consistently to `%`
@@ -592,7 +615,7 @@ def normalize_extracted_records(
                     num = round(num * 100.0, 4)
                 out.value_numeric = round(num, 4)
                 out.value_raw = f"{_format_clean_number(num)}%"
-            normalized.append(out)
+            normalized.append(_enforce_schema_key(out))
             continue
 
         # 5. Clean monetary / pure numeric `value_raw`: strip `$`/`$$`/currency symbols & float tails
@@ -609,7 +632,7 @@ def normalize_extracted_records(
                 formatted = _format_clean_number(num)
                 out.value_raw = f"{formatted}%" if has_pct else formatted
 
-        normalized.append(out)
+        normalized.append(_enforce_schema_key(out))
 
     # 6. Schema-driven entity-attribute row materialization (e.g. v2_ylp_target)
     if schema_keys_by_dt and normalized:
