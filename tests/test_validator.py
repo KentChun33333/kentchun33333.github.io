@@ -1,0 +1,460 @@
+"""Unit tests for the model performance validation package (`validator/`)."""
+
+from __future__ import annotations
+
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+import pandas as pd
+
+from validator import (
+    LLMJudgeDecision,
+    canonicalize_doc_type_and_key,
+    evaluate_run,
+    format_summary,
+    normalize_date,
+    normalize_file_name,
+    normalize_metric_key,
+    normalize_value,
+    parse_llm_judge_response,
+    parse_numeric,
+    split_file_and_sheet,
+    value_in_notes,
+    values_match,
+)
+
+
+class TestValidator(unittest.TestCase):
+    def test_normalization_and_value_matching(self) -> None:
+        # Numeric & currency normalization
+        self.assertEqual(parse_numeric("$7,174.67"), (7174.67, False))
+        self.assertEqual(parse_numeric("SGD 45,689.00"), (45689.0, False))
+        self.assertEqual(parse_numeric("($1,250.50)"), (-1250.5, False))
+        self.assertEqual(parse_numeric("2.50%"), (2.5, True))
+        self.assertEqual(normalize_value("$7,174.00"), "7174")
+        self.assertEqual(normalize_value("2.50%"), "2.5%")
+
+        self.assertTrue(values_match("$7,174.67", "7174.67"))
+        self.assertTrue(values_match("SGD 45,689.00", "45689"))
+        self.assertTrue(values_match("2.5%", "2.50%"))
+        self.assertTrue(values_match("2.5%", "0.025"))
+        self.assertTrue(values_match("($500.00)", "-500"))
+        self.assertFalse(values_match("$7,174.67", "$5,247.83"))
+        self.assertFalse(values_match("", "$7,174.67"))
+
+        # Text whitespace, case-folding (small/capital letters), and fullwidth Unicode NFKC
+        self.assertTrue(values_match("  Builder’s   Bank ", "builder's bank"))
+        self.assertTrue(values_match("EVERYDAY GLOBAL ACCOUNT", "everyday global account"))
+        self.assertTrue(values_match("ＡＩＡ", "aia"))
+        self.assertEqual(normalize_value("DBS Bank"), "dbs bank")
+        self.assertFalse(values_match("HSBC Bank", "HSBC"))
+        self.assertTrue(values_match("HSBC Bank", "HSBC Bank Ltd", fuzzy_threshold=0.75))
+
+        # Date alignment
+        self.assertEqual(normalize_date("31-Dec-36"), "2036-12-31")
+        self.assertEqual(normalize_date("15 Jan 2040"), "2040-01-15")
+        self.assertTrue(values_match("2036-12-31", "31-Dec-36"))
+
+        # File & key normalization
+        self.assertEqual(normalize_file_name("dataset/sub/Bank.PDF"), "bank.pdf")
+        self.assertEqual(normalize_metric_key("Cash-Balance "), "cash_balance")
+
+    def test_evaluate_run_metrics_outputs_and_extra_preds(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            run_dir = root / "outputs" / "run_test"
+            run_dir.mkdir(parents=True)
+
+            preds = pd.DataFrame(
+                [
+                    {
+                        "record_id": "1",
+                        "client_name": "Client",
+                        "source_file": "bank.pdf",
+                        "document_type": "cash_on_hand",
+                        "section_or_sheet": "Summary",
+                        "page_number": "1",
+                        "entity_or_ticker": "Everyday Account",
+                        "metric_key": "cash_balance",
+                        "value_raw": "$7,174.67",
+                        "value_numeric": "7174.67",
+                        "currency": "SGD",
+                        "unit": "",
+                        "as_of_date": "2026-10-31",
+                        "confidence": "0.96",
+                        "notes": "Ending Balance",
+                    },
+                    {
+                        "record_id": "2",
+                        "client_name": "Client",
+                        "source_file": "bank.pdf",
+                        "document_type": "cash_on_hand",
+                        "section_or_sheet": "Summary",
+                        "page_number": "1",
+                        "entity_or_ticker": "Everyday Account",
+                        "metric_key": "cash_balance",
+                        "value_raw": "$5,247.83",
+                        "value_numeric": "5247.83",
+                        "currency": "SGD",
+                        "unit": "",
+                        "as_of_date": "2026-10-01",
+                        "confidence": "0.95",
+                        "notes": "Beginning Balance",
+                    },
+                    {
+                        "record_id": "3",
+                        "client_name": "Client",
+                        "source_file": "bank.pdf",
+                        "document_type": "cash_on_hand",
+                        "section_or_sheet": "Summary",
+                        "page_number": "1",
+                        "entity_or_ticker": "Everyday Account",
+                        "metric_key": "bank_or_organisation",
+                        "value_raw": "DBS Bank",
+                        "value_numeric": "",
+                        "currency": "",
+                        "unit": "",
+                        "as_of_date": "",
+                        "confidence": "0.92",
+                        "notes": "",
+                    },
+                    {
+                        "record_id": "4",
+                        "client_name": "Client",
+                        "source_file": "policy.pdf",
+                        "document_type": "insurance",
+                        "section_or_sheet": "Schedule",
+                        "page_number": "2",
+                        "entity_or_ticker": "Smart Wealth",
+                        "metric_key": "sum_assured",
+                        "value_raw": "$90,000.00",
+                        "value_numeric": "90000.0",
+                        "currency": "SGD",
+                        "unit": "",
+                        "as_of_date": "",
+                        "confidence": "0.90",
+                        "notes": "Wrong figure extracted",
+                    },
+                    {
+                        "record_id": "5",
+                        "client_name": "Client",
+                        "source_file": "policy.pdf",
+                        "document_type": "insurance",
+                        "section_or_sheet": "Schedule",
+                        "page_number": "2",
+                        "entity_or_ticker": "Smart Wealth",
+                        "metric_key": "maturity_date",
+                        "value_raw": "2036-12-31",
+                        "value_numeric": "",
+                        "currency": "",
+                        "unit": "",
+                        "as_of_date": "",
+                        "confidence": "0.91",
+                        "notes": "Unlabeled extra pred",
+                    },
+                ]
+            )
+            preds.to_csv(run_dir / "combined_financial_plan.csv", index=False)
+
+            labels = pd.DataFrame(
+                [
+                    # 1. Exact numeric match on one of two cash_balance rows (other becomes extra_pred)
+                    {"file_name": "bank.pdf", "metric_key": "cash_balance", "ground_truth_value": "7174.67"},
+                    # 2. Exact case-folded text match
+                    {"file_name": "bank.pdf", "metric_key": "bank_or_organisation", "ground_truth_value": "dbs bank"},
+                    # 3. Matched key, wrong value
+                    {"file_name": "policy.pdf", "metric_key": "sum_assured", "ground_truth_value": "$100,000.00"},
+                    # 4. Missed key (no prediction for indicative_surrender_value)
+                    {"file_name": "policy.pdf", "metric_key": "indicative_surrender_value", "ground_truth_value": "$25,000.00"},
+                ]
+            )
+            label_path = root / "outputs" / "demo-label.csv"
+            labels.to_csv(label_path, index=False)
+
+            res = evaluate_run(run_folder=run_dir, label_file=label_path)
+
+            # All 3 required files exist under <run-folder>/performance/
+            self.assertEqual(res.output_dir, run_dir / "performance")
+            self.assertTrue(res.merge_pred_path.is_file())
+            self.assertTrue(res.performance_path.is_file())
+            self.assertTrue(res.extra_pred_path.is_file())
+
+            # 1. merge_pred.csv: exact 1:1 with label rows, spec lead columns present
+            mp = pd.read_csv(res.merge_pred_path, keep_default_na=False)
+            self.assertEqual(len(mp), 4)
+            self.assertEqual(
+                list(mp.columns[:7]),
+                [
+                    "file_name",
+                    "metric_key",
+                    "predicted_value",
+                    "ground_truth_value",
+                    "is_match",
+                    "document_type",
+                    "notes",
+                ],
+            )
+            # Check row outcomes & normalized lowercase columns
+            self.assertTrue(mp.loc[mp["metric_key"] == "cash_balance", "is_match"].iloc[0])
+            self.assertTrue(mp.loc[mp["metric_key"] == "bank_or_organisation", "is_match"].iloc[0])
+            self.assertEqual(mp.loc[mp["metric_key"] == "bank_or_organisation", "predicted_value_normalized"].iloc[0], "dbs bank")
+            self.assertEqual(mp.loc[mp["metric_key"] == "bank_or_organisation", "ground_truth_value_normalized"].iloc[0], "dbs bank")
+            self.assertFalse(mp.loc[mp["metric_key"] == "sum_assured", "is_match"].iloc[0])
+            self.assertEqual(mp.loc[mp["metric_key"] == "sum_assured", "predicted_value"].iloc[0], "$90,000.00")
+            self.assertFalse(mp.loc[mp["metric_key"] == "indicative_surrender_value", "is_match"].iloc[0])
+            self.assertEqual(mp.loc[mp["metric_key"] == "indicative_surrender_value", "predicted_value"].iloc[0], "")
+
+            # 2. performance.csv: exact columns + OVERALL row math
+            perf = pd.read_csv(res.performance_path)
+            self.assertEqual(
+                list(perf.columns),
+                [
+                    "metric_key",
+                    "total_labels",
+                    "matched",
+                    "correct",
+                    "missed",
+                    "wrong_value",
+                    "precision",
+                    "recall",
+                    "accuracy",
+                ],
+            )
+            overall = perf.iloc[-1]
+            self.assertEqual(overall["metric_key"], "OVERALL")
+            self.assertEqual(int(overall["total_labels"]), 4)
+            self.assertEqual(int(overall["matched"]), 3)
+            self.assertEqual(int(overall["correct"]), 2)
+            self.assertEqual(int(overall["wrong_value"]), 1)
+            self.assertEqual(int(overall["missed"]), 1)
+            self.assertAlmostEqual(float(overall["precision"]), round(2 / 3, 4), places=4)
+            self.assertAlmostEqual(float(overall["recall"]), 0.5, places=4)
+            self.assertAlmostEqual(float(overall["accuracy"]), 0.5, places=4)
+
+            # 3. extra_pred.csv: original columns preserved, contains both unpaired predictions
+            extra = pd.read_csv(res.extra_pred_path, dtype=str, keep_default_na=False)
+            self.assertEqual(list(extra.columns), list(preds.columns))
+            self.assertEqual(set(extra["record_id"]), {"2", "5"})
+
+            # 4. Summary prints cleanly
+            summary = format_summary(res)
+            self.assertIn("OVERALL Precision", summary)
+            self.assertIn("Extra predictions : 2", summary)
+
+    def test_cli_direct_script_and_precision_flag(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            run_dir = root / "run_cli"
+            run_dir.mkdir()
+            pd.DataFrame(
+                [
+                    {"source_file": "a.pdf", "metric_key": "cash_balance", "value_raw": "$100", "document_type": "cash_on_hand", "notes": ""},
+                ]
+            ).to_csv(run_dir / "combined_financial_plan.csv", index=False)
+            label_path = root / "labels.csv"
+            pd.DataFrame(
+                [
+                    {"source_file": "a.pdf", "metric_key": "cash_balance", "value_raw": "100.00"},
+                    {"source_file": "a.pdf", "metric_key": "sum_assured", "value_raw": "50000"},
+                ]
+            ).to_csv(label_path, index=False)
+
+            proc = subprocess.run(
+                [
+                    sys.executable,
+                    "validator/evaluate.py",
+                    "--run-folder",
+                    str(run_dir),
+                    "--label-file",
+                    str(label_path),
+                    "--precision-includes-missed",
+                ],
+                capture_output=True,
+                text=True,
+                check=True,
+            )
+            self.assertIn("OVERALL Precision : 0.5000", proc.stdout)
+            perf = pd.read_csv(run_dir / "performance" / "performance.csv")
+            overall = perf.loc[perf["metric_key"] == "OVERALL"].iloc[0]
+            self.assertAlmostEqual(float(overall["precision"]), 0.5, places=4)
+            self.assertAlmostEqual(float(overall["recall"]), 0.5, places=4)
+
+    def test_label_sample_key_aliases_sheet_split_and_field_projection(self) -> None:
+        # Sheet-suffix split & composite key canonicalization
+        self.assertEqual(
+            split_file_and_sheet("Panny_Tan_Financial_Portfolio Copy.xlsx_assets"),
+            ("panny_tan_financial_portfolio copy.xlsx", "assets"),
+        )
+        dt, mk, reason = canonicalize_doc_type_and_key("Property", "Monthly instalment amount (Cash)")
+        self.assertEqual((dt, mk), ("liabilities", "monthly_instalment_cash"))
+        self.assertIn("doc_type", reason)
+
+        dt2, mk2, _ = canonicalize_doc_type_and_key("Properties", "Floor area (sqft)")
+        self.assertEqual((dt2, mk2), ("properties", "floor_area"))
+
+        dt3, mk3, _ = canonicalize_doc_type_and_key("Rental Income", "Amount/month")
+        self.assertEqual((dt3, mk3), ("income", "rental_income_monthly"))
+
+        self.assertTrue(value_in_notes("No", "Single | Recurring: No", canonical_key="is_recurring_investment"))
+        self.assertTrue(value_in_notes("DBS", "DBS | Property | 2.50%", canonical_key="bank_or_organisation"))
+        self.assertTrue(values_match("DBS eMulti-Currency Autosave Account", "DBS eMulti-Currency Autosave Acc..."))
+
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            run_dir = root / "run_ylp"
+            run_dir.mkdir()
+
+            pd.DataFrame(
+                [
+                    {
+                        "record_id": "1",
+                        "source_file": "Portfolio.xlsx",
+                        "document_type": "investments",
+                        "section_or_sheet": "Assets",
+                        "entity_or_ticker": "FSSA Dividend Income Fund",
+                        "metric_key": "indicative_market_value",
+                        "value_raw": "$200,000.00",
+                        "currency": "SGD",
+                        "notes": "DBS | Recurring: No",
+                    },
+                    {
+                        "record_id": "2",
+                        "source_file": "Portfolio.xlsx",
+                        "document_type": "liabilities",
+                        "section_or_sheet": "Liabilities",
+                        "entity_or_ticker": "Housing loan",
+                        "metric_key": "monthly_instalment_cash",
+                        "value_raw": "$3,458.00",
+                        "currency": "SGD",
+                        "notes": "DBS | Property | 2.50%",
+                    },
+                ]
+            ).to_csv(run_dir / "combined_financial_plan.csv", index=False)
+
+            label_path = root / "label-sample.csv"
+            pd.DataFrame(
+                [
+                    # Blank row should be skipped by default
+                    {"source_file": "Portfolio.xlsx_assets", "document_type": "Investments", "metric_key": "Ownership type", "metric_value": ""},
+                    # Projected from pred.currency
+                    {"source_file": "Portfolio.xlsx_assets", "document_type": "Investments", "metric_key": "Currency", "metric_value": "SGD"},
+                    # Projected from pred.entity_or_ticker (with truncation)
+                    {"source_file": "Portfolio.xlsx_assets", "document_type": "Investments", "metric_key": "Investment name", "metric_value": "FSSA Dividend Income..."},
+                    # Projected from pred.notes
+                    {"source_file": "Portfolio.xlsx_assets", "document_type": "Investments", "metric_key": "Is this a recurring investment", "metric_value": "No"},
+                    # Composite key + sheet split + singular Property -> liabilities
+                    {"source_file": "Portfolio.xlsx_liabilities", "document_type": "Property", "metric_key": "Monthly instalment amount (Cash)", "metric_value": "3458"},
+                ]
+            ).to_csv(label_path, index=False)
+
+            res = evaluate_run(run_dir, label_path)
+            self.assertEqual(res.skipped_blank_labels, 1)
+            overall = res.performance.loc[res.performance["metric_key"] == "OVERALL"].iloc[0]
+            self.assertEqual(int(overall["total_labels"]), 4)
+            self.assertEqual(int(overall["correct"]), 4)
+            self.assertAlmostEqual(float(overall["recall"]), 1.0, places=4)
+
+            # Original prediction notes must be preserved with appended [Mapping: ...]
+            cur_note = res.merge_pred.loc[res.merge_pred["metric_key"] == "currency", "notes"].iloc[0]
+            self.assertIn("DBS | Recurring: No", cur_note)
+            self.assertIn("[Mapping:", cur_note)
+            self.assertIn("pred.currency", cur_note)
+
+    def test_unaligned_moomoo_multiset_and_file_by_file_llm_judge(self) -> None:
+        # Validate JSON parser resilience
+        parsed = parse_llm_judge_response(
+            '```json\n{"m":[{"l":1,"p":0,"s":"correct","v":"Unit Trusts","n":"OCR typo Jnit Trusts -> Unit Trusts"},{"l":99,"p":0,"s":"correct","n":"invalid label id"}]}\n```',
+            valid_label_ids={1, 2},
+            valid_pred_ids={0, 1},
+        )
+        self.assertEqual(len(parsed), 1)
+        self.assertEqual(parsed[0].label_index, 1)
+        self.assertEqual(parsed[0].status, "correct")
+
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            run_dir = root / "run_moomoo"
+            run_dir.mkdir()
+
+            pd.DataFrame(
+                [
+                    {"record_id": "1", "source_file": "15. MooMoo.webp", "document_type": "investments", "section_or_sheet": "Page 1", "entity_or_ticker": "Bloom Energy", "metric_key": "indicative_market_value", "value_raw": "$13,523.50", "currency": "USD", "notes": "Equities"},
+                    {"record_id": "2", "source_file": "15. MooMoo.webp", "document_type": "investments", "section_or_sheet": "Page 1", "entity_or_ticker": "Wolfspeed", "metric_key": "indicative_market_value", "value_raw": "$1,816.25", "currency": "USD", "notes": "Equities"},
+                    {"record_id": "3", "source_file": "15. MooMoo.webp", "document_type": "investments", "section_or_sheet": "Page 1", "entity_or_ticker": "Bloom Energy", "metric_key": "investment_product", "value_raw": "Equities", "currency": "USD", "notes": "US Stocks"},
+                    {"record_id": "4", "source_file": "15. MooMoo.webp", "document_type": "investments", "section_or_sheet": "Page 1", "entity_or_ticker": "Wolfspeed", "metric_key": "investment_product", "value_raw": "Equities", "currency": "USD", "notes": "US Stocks"},
+                    {"record_id": "5", "source_file": "cpf.pdf", "document_type": "cpf", "section_or_sheet": "Page 1", "entity_or_ticker": "CPF Ordinary Account (OA)", "metric_key": "account_balance", "value_raw": "$45,689.00", "currency": "SGD", "notes": "CPF Statement"},
+                ]
+            ).to_csv(run_dir / "combined_financial_plan.csv", index=False)
+
+            # Out-of-order / column-melted labels (like moomoo.webp) + OCR typo + abbreviation
+            label_path = root / "moomoo_labels.csv"
+            pd.DataFrame(
+                [
+                    # 2 unaligned Investment product rows (one has OCR typo `:quities`)
+                    {"source_file": "15. MooMoo.webp", "document_type": "Investments", "metric_key": "Investment product", "metric_value": "Equities"},
+                    {"source_file": "15. MooMoo.webp", "document_type": "Investments", "metric_key": "Investment product", "metric_value": ":quities"},
+                    # 2 out-of-order Investment name rows
+                    {"source_file": "15. MooMoo.webp", "document_type": "Investments", "metric_key": "Investment name", "metric_value": "Wolfspeed"},
+                    {"source_file": "15. MooMoo.webp", "document_type": "Investments", "metric_key": "Investment name", "metric_value": "Bloom Energy"},
+                    # 2 unaligned Currency rows
+                    {"source_file": "15. MooMoo.webp", "document_type": "Investments", "metric_key": "Currency", "metric_value": "USD"},
+                    {"source_file": "15. MooMoo.webp", "document_type": "Investments", "metric_key": "Currency", "metric_value": "USD"},
+                    # 2 out-of-order Indicative market value rows
+                    {"source_file": "15. MooMoo.webp", "document_type": "Investments", "metric_key": "Indicative market value", "metric_value": "1,816.25"},
+                    {"source_file": "15. MooMoo.webp", "document_type": "Investments", "metric_key": "Indicative market value", "metric_value": "13,523.50"},
+                    # Abbreviation OA <-> CPF Ordinary Account (OA) resolved by Stage 2 LLM judge
+                    {"source_file": "cpf.pdf", "document_type": "CPF", "metric_key": "Account name", "metric_value": "OA"},
+                ]
+            ).to_csv(label_path, index=False)
+
+            seen_files = []
+
+            async def _mock_judge(fname, unresolved_labels, file_preds):
+                seen_files.append((fname, len(unresolved_labels)))
+                out = []
+                for lb in unresolved_labels:
+                    if lb["value"] == ":quities":
+                        out.append(
+                            LLMJudgeDecision(
+                                label_index=lb["l"],
+                                pred_index=3,
+                                status="correct",
+                                matched_value="Equities",
+                                mapping_note="label(:quities OCR typo) -> pred(investments/investment_product='Equities')",
+                            )
+                        )
+                    elif lb["value"] == "OA":
+                        out.append(
+                            LLMJudgeDecision(
+                                label_index=lb["l"],
+                                pred_index=4,
+                                status="correct",
+                                matched_value="CPF Ordinary Account (OA)",
+                                mapping_note="label(CPF/Account name='OA') -> pred.entity_or_ticker('CPF Ordinary Account (OA)')",
+                            )
+                        )
+                return out
+
+            res = evaluate_run(run_dir, label_path, llm_judge_fn=_mock_judge)
+            # Only the 2 unresolved rows (1 in moomoo, 1 in cpf) were sent to LLM judge!
+            self.assertEqual(dict(seen_files), {"15. moomoo.webp": 1, "cpf.pdf": 1})
+            self.assertTrue(res.llm_used)
+            self.assertEqual(res.llm_files_checked, 2)
+
+            overall = res.performance.loc[res.performance["metric_key"] == "OVERALL"].iloc[0]
+            self.assertEqual(int(overall["total_labels"]), 9)
+            self.assertEqual(int(overall["correct"]), 9)
+            self.assertAlmostEqual(float(overall["recall"]), 1.0, places=4)
+
+            # Verify original notes preserved + high-level LLM mapping appended
+            cpf_row = res.merge_pred.loc[res.merge_pred["file_name"] == "cpf.pdf"].iloc[0]
+            self.assertEqual(cpf_row["match_source"], "llm_semantic")
+            self.assertIn("CPF Statement", cpf_row["notes"])
+            self.assertIn("[Mapping: LLM:", cpf_row["notes"])
+
+
+if __name__ == "__main__":
+    unittest.main()
