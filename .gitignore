@@ -7,3 +7,6 @@ runs/
 config.local.yaml
 .env
 cml-deploy/
+label-sample-ylpv2.csv
+task-validator.md
+images/

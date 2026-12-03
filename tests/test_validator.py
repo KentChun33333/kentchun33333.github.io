@@ -381,23 +381,24 @@ class TestValidator(unittest.TestCase):
 
             pd.DataFrame(
                 [
-                    {"record_id": "1", "source_file": "15. MooMoo.webp", "document_type": "investments", "section_or_sheet": "Page 1", "entity_or_ticker": "Bloom Energy", "metric_key": "indicative_market_value", "value_raw": "$13,523.50", "currency": "USD", "notes": "Equities"},
-                    {"record_id": "2", "source_file": "15. MooMoo.webp", "document_type": "investments", "section_or_sheet": "Page 1", "entity_or_ticker": "Wolfspeed", "metric_key": "indicative_market_value", "value_raw": "$1,816.25", "currency": "USD", "notes": "Equities"},
+                    {"record_id": "1", "source_file": "15. MooMoo.webp", "document_type": "investments", "section_or_sheet": "Page 1", "entity_or_ticker": "Bloom Energy", "metric_key": "indicative_market_value", "value_raw": "13523.50", "currency": "USD", "notes": "Equities"},
+                    {"record_id": "2", "source_file": "15. MooMoo.webp", "document_type": "investments", "section_or_sheet": "Page 1", "entity_or_ticker": "CapitaLand Ascendas REIT", "metric_key": "indicative_market_value", "value_raw": "1816.25", "currency": "USD", "notes": "Equities"},
                     {"record_id": "3", "source_file": "15. MooMoo.webp", "document_type": "investments", "section_or_sheet": "Page 1", "entity_or_ticker": "Bloom Energy", "metric_key": "investment_product", "value_raw": "Equities", "currency": "USD", "notes": "US Stocks"},
-                    {"record_id": "4", "source_file": "15. MooMoo.webp", "document_type": "investments", "section_or_sheet": "Page 1", "entity_or_ticker": "Wolfspeed", "metric_key": "investment_product", "value_raw": "Equities", "currency": "USD", "notes": "US Stocks"},
-                    {"record_id": "5", "source_file": "cpf.pdf", "document_type": "cpf", "section_or_sheet": "Page 1", "entity_or_ticker": "CPF Ordinary Account (OA)", "metric_key": "account_balance", "value_raw": "$45,689.00", "currency": "SGD", "notes": "CPF Statement"},
+                    {"record_id": "4", "source_file": "15. MooMoo.webp", "document_type": "investments", "section_or_sheet": "Page 1", "entity_or_ticker": "CapitaLand Ascendas REIT", "metric_key": "investment_product", "value_raw": "Equities", "currency": "USD", "notes": "SG REIT"},
+                    {"record_id": "5", "source_file": "cpf.pdf", "document_type": "cpf", "section_or_sheet": "Page 1", "entity_or_ticker": "CPF Ordinary Account (OA)", "metric_key": "account_balance", "value_raw": "45689", "currency": "SGD", "notes": "CPF Statement"},
+                    {"record_id": "6", "source_file": "policy.pdf", "document_type": "insurance", "section_or_sheet": "Page 1", "entity_or_ticker": "Smart Shield", "metric_key": "coverage", "value_raw": "Death", "currency": "", "notes": "Policy Benefit"},
                 ]
             ).to_csv(run_dir / "combined_financial_plan.csv", index=False)
 
-            # Out-of-order / column-melted labels (like moomoo.webp) + OCR typo + abbreviation
+            # Out-of-order / column-melted labels (like moomoo.webp) + synonyms (Stage 1) + semantic gaps (Stage 2 LLM)
             label_path = root / "moomoo_labels.csv"
             pd.DataFrame(
                 [
-                    # 2 unaligned Investment product rows (one has OCR typo `:quities`)
+                    # 2 unaligned Investment product rows (including `:quities` solved deterministically by Stage 1!)
                     {"source_file": "15. MooMoo.webp", "document_type": "Investments", "metric_key": "Investment product", "metric_value": "Equities"},
                     {"source_file": "15. MooMoo.webp", "document_type": "Investments", "metric_key": "Investment product", "metric_value": ":quities"},
-                    # 2 out-of-order Investment name rows
-                    {"source_file": "15. MooMoo.webp", "document_type": "Investments", "metric_key": "Investment name", "metric_value": "Wolfspeed"},
+                    # 2 out-of-order Investment name rows (`CapLand Asc` requires Stage 2 LLM semantic judge!)
+                    {"source_file": "15. MooMoo.webp", "document_type": "Investments", "metric_key": "Investment name", "metric_value": "CapLand Asc"},
                     {"source_file": "15. MooMoo.webp", "document_type": "Investments", "metric_key": "Investment name", "metric_value": "Bloom Energy"},
                     # 2 unaligned Currency rows
                     {"source_file": "15. MooMoo.webp", "document_type": "Investments", "metric_key": "Currency", "metric_value": "USD"},
@@ -405,8 +406,10 @@ class TestValidator(unittest.TestCase):
                     # 2 out-of-order Indicative market value rows
                     {"source_file": "15. MooMoo.webp", "document_type": "Investments", "metric_key": "Indicative market value", "metric_value": "1,816.25"},
                     {"source_file": "15. MooMoo.webp", "document_type": "Investments", "metric_key": "Indicative market value", "metric_value": "13,523.50"},
-                    # Abbreviation OA <-> CPF Ordinary Account (OA) resolved by Stage 2 LLM judge
+                    # Abbreviation OA <-> CPF Ordinary Account (OA) solved deterministically by Stage 1!
                     {"source_file": "cpf.pdf", "document_type": "CPF", "metric_key": "Account name", "metric_value": "OA"},
+                    # Non-synonym semantic phrase solved by Stage 2 LLM judge
+                    {"source_file": "policy.pdf", "document_type": "Insurance", "metric_key": "Coverage", "metric_value": "Life Protection"},
                 ]
             ).to_csv(label_path, index=False)
 
@@ -416,44 +419,111 @@ class TestValidator(unittest.TestCase):
                 seen_files.append((fname, len(unresolved_labels)))
                 out = []
                 for lb in unresolved_labels:
-                    if lb["value"] == ":quities":
+                    if lb["value"] == "CapLand Asc":
                         out.append(
                             LLMJudgeDecision(
                                 label_index=lb["l"],
-                                pred_index=3,
+                                pred_index=1,
                                 status="correct",
-                                matched_value="Equities",
-                                mapping_note="label(:quities OCR typo) -> pred(investments/investment_product='Equities')",
+                                matched_value="CapitaLand Ascendas REIT",
+                                mapping_note="label(CapLand Asc) -> pred.entity_or_ticker(CapitaLand Ascendas REIT)",
                             )
                         )
-                    elif lb["value"] == "OA":
+                    elif lb["value"] == "Life Protection":
                         out.append(
                             LLMJudgeDecision(
                                 label_index=lb["l"],
-                                pred_index=4,
+                                pred_index=5,
                                 status="correct",
-                                matched_value="CPF Ordinary Account (OA)",
-                                mapping_note="label(CPF/Account name='OA') -> pred.entity_or_ticker('CPF Ordinary Account (OA)')",
+                                matched_value="Death",
+                                mapping_note="label(Insurance/Coverage='Life Protection') -> pred(insurance/coverage='Death')",
                             )
                         )
                 return out
 
             res = evaluate_run(run_dir, label_path, llm_judge_fn=_mock_judge)
-            # Only the 2 unresolved rows (1 in moomoo, 1 in cpf) were sent to LLM judge!
-            self.assertEqual(dict(seen_files), {"15. moomoo.webp": 1, "cpf.pdf": 1})
+            # Stage 1 deterministically solved `:quities` & `OA`; only 2 semantic rows went to LLM judge!
+            self.assertEqual(dict(seen_files), {"15. moomoo.webp": 1, "policy.pdf": 1})
             self.assertTrue(res.llm_used)
             self.assertEqual(res.llm_files_checked, 2)
 
             overall = res.performance.loc[res.performance["metric_key"] == "OVERALL"].iloc[0]
-            self.assertEqual(int(overall["total_labels"]), 9)
-            self.assertEqual(int(overall["correct"]), 9)
+            self.assertEqual(int(overall["total_labels"]), 10)
+            self.assertEqual(int(overall["correct"]), 10)
             self.assertAlmostEqual(float(overall["recall"]), 1.0, places=4)
 
             # Verify original notes preserved + high-level LLM mapping appended
-            cpf_row = res.merge_pred.loc[res.merge_pred["file_name"] == "cpf.pdf"].iloc[0]
-            self.assertEqual(cpf_row["match_source"], "llm_semantic")
-            self.assertIn("CPF Statement", cpf_row["notes"])
-            self.assertIn("[Mapping: LLM:", cpf_row["notes"])
+            pol_row = res.merge_pred.loc[res.merge_pred["file_name"] == "policy.pdf"].iloc[0]
+            self.assertEqual(pol_row["match_source"], "llm_semantic")
+            self.assertIn("Policy Benefit", pol_row["notes"])
+            self.assertIn("[Mapping: LLM:", pol_row["notes"])
+
+    def test_pipeline_record_normalizer_and_validator_format_traps(self) -> None:
+        from utils.models import ExtractedRecord, normalize_extracted_records
+
+        raw_records = [
+            # Meaningless $$ and currency prefix stripped from value_raw, ISO currency inferred & preserved
+            ExtractedRecord(document_type="cash_on_hand", entity_or_ticker="Savings", metric_key="cash_balance", value_raw="$$10,000.00", value_numeric=10000.0, currency="SGD"),
+            ExtractedRecord(document_type="insurance", entity_or_ticker="Policy A", metric_key="sum_assured", value_raw="SGD 70,000.00", value_numeric=70000.0, currency=""),
+            # Excel float noise cleaned
+            ExtractedRecord(document_type="liabilities", entity_or_ticker="Housing loan", metric_key="monthly_instalment_cash", value_raw="1721.6300000000001", value_numeric=1721.6300000000001, currency="SGD"),
+            # Rate decimal vs percent normalized consistently
+            ExtractedRecord(document_type="liabilities", entity_or_ticker="Housing loan", metric_key="interest_rate", value_raw="0.026", value_numeric=0.026),
+            ExtractedRecord(document_type="cash_on_hand", entity_or_ticker="FD", metric_key="projected_growth_rate", value_raw="0.6", value_numeric=0.6),
+            # Combined coverage split into separate canonical rows
+            ExtractedRecord(document_type="insurance", entity_or_ticker="Policy A", metric_key="coverage", value_raw="Death and Total Permanent Disability, CI"),
+            # Date normalized to ISO (SG DD/MM/YYYY)
+            ExtractedRecord(document_type="insurance", entity_or_ticker="Policy A", metric_key="maturity_date", value_raw="27/12/2088"),
+            # Postal code must keep leading zero untouched
+            ExtractedRecord(document_type="properties", entity_or_ticker="Condo", metric_key="postal_code", value_raw="052177"),
+            # Investment product canonicalized
+            ExtractedRecord(document_type="investments", entity_or_ticker="NVDA", metric_key="investment_product", value_raw="stocks"),
+        ]
+        norm = normalize_extracted_records(raw_records)
+        by_key = {}
+        for r in norm:
+            by_key.setdefault(r.metric_key, []).append(r)
+
+        self.assertEqual(by_key["cash_balance"][0].value_raw, "10000")
+        self.assertEqual(by_key["sum_assured"][0].value_raw, "70000")
+        self.assertEqual(by_key["sum_assured"][0].currency, "SGD")
+        self.assertEqual(by_key["monthly_instalment_cash"][0].value_raw, "1721.63")
+        self.assertEqual(by_key["interest_rate"][0].value_raw, "2.60%")
+        self.assertEqual(by_key["projected_growth_rate"][0].value_raw, "0.60%")
+        self.assertEqual([r.value_raw for r in by_key["coverage"]], ["Death", "Total Permanent Disability", "Critical Illness"])
+        self.assertEqual(by_key["maturity_date"][0].value_raw, "2088-12-27")
+        self.assertEqual(by_key["postal_code"][0].value_raw, "052177")
+        self.assertEqual(by_key["investment_product"][0].value_raw, "Equities")
+
+        # Validator anti-false-miss checks
+        self.assertTrue(values_match("$$10,000.00", "10000"))
+        self.assertTrue(values_match("198", "198*"))
+        self.assertTrue(values_match("0.026", "2.6", metric_key="interest_rate"))
+        self.assertTrue(values_match("Total Permanent Disability", "TPD"))
+        self.assertTrue(values_match("Citibank", "Citi"))
+        self.assertTrue(values_match("CPF Ordinary Account (OA)", "OA"))
+
+        # Unscoreable remarks skipped by default
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            run_dir = root / "run_rem"
+            run_dir.mkdir()
+            pd.DataFrame(
+                [{"source_file": "a.png", "document_type": "cash_on_hand", "metric_key": "cash_balance", "value_raw": "500", "currency": "SGD", "notes": ""}]
+            ).to_csv(run_dir / "combined_financial_plan.csv", index=False)
+            label_path = root / "lbl.csv"
+            pd.DataFrame(
+                [
+                    {"source_file": "a.png", "document_type": "Cash on hand", "metric_key": "Cash balance", "metric_value": "500", "Remarks in label file": ""},
+                    {"source_file": "blur.png", "document_type": "Cash on hand", "metric_key": "Cash balance", "metric_value": "100", "Remarks in label file": "image too blur, correct should be NA"},
+                    {"source_file": "tab.xlsx", "document_type": "Investments", "metric_key": "Indicative market value", "metric_value": "200", "Remarks in label file": "wrong category, already updated in other tab"},
+                ]
+            ).to_csv(label_path, index=False)
+            res = evaluate_run(run_dir, label_path)
+            self.assertEqual(res.skipped_unscoreable_labels, 2)
+            overall = res.performance.loc[res.performance["metric_key"] == "OVERALL"].iloc[0]
+            self.assertEqual(int(overall["total_labels"]), 1)
+            self.assertEqual(int(overall["correct"]), 1)
 
 
 if __name__ == "__main__":

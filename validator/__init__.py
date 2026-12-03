@@ -16,6 +16,7 @@ from validator.llm_judge import (
 )
 from validator.normalize import (
     canonicalize_doc_type_and_key,
+    is_unscoreable_remark,
     normalize_date,
     normalize_file_name,
     normalize_metric_key,

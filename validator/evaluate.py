@@ -78,6 +78,7 @@ from validator.llm_judge import LLMFileJudge, LLMFileJudgeFn, run_llm_judging_by
 from validator.normalize import (
     canonicalize_doc_type_and_key,
     is_empty_value,
+    is_unscoreable_remark,
     normalize_metric_key,
     normalize_text,
     normalize_value,
@@ -104,6 +105,7 @@ GT_VALUE_COL_ALIASES = (
 PRED_VALUE_COL_ALIASES = ("predicted_value", "value_raw", "value", "value_numeric")
 ENTITY_COL_ALIASES = ("entity_or_ticker", "entity", "ticker")
 DOC_TYPE_COL_ALIASES = ("document_type", "doc_type", "category")
+REMARK_COL_ALIASES = ("remarks in label file", "remarks", "remark")
 
 _ENTITY_NAME_KEYS = {
     "account_name",
@@ -135,6 +137,7 @@ class EvaluationOutput:
     performance_path: Path
     extra_pred_path: Path
     skipped_blank_labels: int = 0
+    skipped_unscoreable_labels: int = 0
     llm_used: bool = False
     llm_files_checked: int = 0
 
@@ -331,6 +334,7 @@ def _match_labels_and_predictions(
                 if values_match(
                     pred_meta[pi]["val"],
                     gt_val,
+                    metric_key=lm["key"],
                     numeric_abs_tol=numeric_abs_tol,
                     numeric_rel_tol=numeric_rel_tol,
                     fuzzy_threshold=fuzzy_threshold,
@@ -437,6 +441,7 @@ def _match_labels_and_predictions(
                     if values_match(
                         pm["entity"],
                         gt_val,
+                        metric_key=canon_key,
                         numeric_abs_tol=numeric_abs_tol,
                         numeric_rel_tol=numeric_rel_tol,
                         fuzzy_threshold=fuzzy_threshold,
@@ -779,6 +784,7 @@ def evaluate_run(
     output_dir: Optional[Path | str] = None,
     join_on: str = "file_metric",
     drop_empty_labels: bool = True,
+    skip_unscoreable_remarks: bool = True,
     numeric_abs_tol: float = 0.01,
     numeric_rel_tol: float = 1e-4,
     fuzzy_threshold: Optional[float] = None,
@@ -809,12 +815,19 @@ def evaluate_run(
     label_val_col = _resolve_column(labels_df, GT_VALUE_COL_ALIASES, "label ground_truth_value", label_path)
     label_dt_col = _find_optional_column(labels_df, DOC_TYPE_COL_ALIASES)
     label_entity_col = _find_optional_column(labels_df, ENTITY_COL_ALIASES)
+    label_remark_col = _find_optional_column(labels_df, REMARK_COL_ALIASES)
 
     skipped_blank = 0
     if drop_empty_labels:
         non_empty_mask = ~labels_df[label_val_col].map(is_empty_value)
         skipped_blank = int((~non_empty_mask).sum())
         labels_df = labels_df.loc[non_empty_mask].reset_index(drop=True)
+
+    skipped_unscoreable = 0
+    if skip_unscoreable_remarks and label_remark_col is not None and not labels_df.empty:
+        scoreable_mask = ~labels_df[label_remark_col].map(is_unscoreable_remark)
+        skipped_unscoreable = int((~scoreable_mask).sum())
+        labels_df = labels_df.loc[scoreable_mask].reset_index(drop=True)
 
     active_judge_fn = llm_judge_fn
     if use_llm and active_judge_fn is None:
@@ -866,6 +879,7 @@ def evaluate_run(
         performance_path=performance_path,
         extra_pred_path=extra_pred_path,
         skipped_blank_labels=skipped_blank,
+        skipped_unscoreable_labels=skipped_unscoreable,
         llm_used=active_judge_fn is not None,
         llm_files_checked=llm_files_checked,
     )
@@ -874,10 +888,15 @@ def evaluate_run(
 def format_summary(result: EvaluationOutput) -> str:
     """Build a concise human-readable stdout summary of evaluation counts & metrics."""
     overall = result.performance.loc[result.performance["metric_key"] == "OVERALL"].iloc[0]
+    skip_bits = []
+    if result.skipped_blank_labels:
+        skip_bits.append(f"{result.skipped_blank_labels} blank")
+    if result.skipped_unscoreable_labels:
+        skip_bits.append(f"{result.skipped_unscoreable_labels} unscoreable remark")
+    skip_suffix = f" (skipped {', '.join(skip_bits)} rows)" if skip_bits else ""
     lines = [
         "=== Model Performance Evaluation Summary ===",
-        f"Evaluated labels  : {int(overall['total_labels'])}"
-        + (f" (skipped {result.skipped_blank_labels} blank label rows)" if result.skipped_blank_labels else ""),
+        f"Evaluated labels  : {int(overall['total_labels'])}{skip_suffix}",
         f"  Correct (TP)    : {int(overall['correct'])}",
         f"  Wrong value     : {int(overall['wrong_value'])}",
         f"  Missed (FN)     : {int(overall['missed'])}",
@@ -950,6 +969,11 @@ def build_arg_parser() -> argparse.ArgumentParser:
         help="Include label rows with blank values (by default blank label rows are skipped).",
     )
     parser.add_argument(
+        "--include-unscoreable-remarks",
+        action="store_true",
+        help="Include label rows marked blurry/NA or moved tab in remarks (default: skipped).",
+    )
+    parser.add_argument(
         "--fuzzy-threshold",
         type=float,
         default=None,
@@ -988,6 +1012,7 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         output_dir=args.output_dir,
         join_on=args.join_on,
         drop_empty_labels=not args.keep_empty_labels,
+        skip_unscoreable_remarks=not args.include_unscoreable_remarks,
         fuzzy_threshold=args.fuzzy_threshold,
         precision_includes_missed=args.precision_includes_missed,
         use_llm=args.use_llm,

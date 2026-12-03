@@ -4,9 +4,11 @@ from __future__ import annotations
 
 import csv
 import io
+import math
 import re
 import time
 from dataclasses import dataclass, field
+from datetime import datetime
 from typing import Any, List, Optional
 
 from pydantic import BaseModel, Field
@@ -119,14 +121,18 @@ def parse_numeric_value(value_raw: Any) -> Optional[float]:
     if value_raw is None:
         return None
     if isinstance(value_raw, (int, float)) and not isinstance(value_raw, bool):
-        return float(value_raw)
+        fval = float(value_raw)
+        return None if math.isnan(fval) else fval
     text = str(value_raw).strip()
     if not text:
         return None
+    # Strip trailing footnote markers (e.g., "198*" or "$5,000†") and collapse repeated currency symbols ("$$100")
+    text = re.sub(r"[*†‡]+$", "", text).strip()
+    text = re.sub(r"([\$€£¥])\1+", r"\1", text)
 
     # Accounting negative format: (1,234.56) or ($1,234.56) or -$4,923.16 -> negative
     negative = False
-    if (text.startswith("(") and text.endswith(")")) or re.match(r"^\s*-\s*(?:[A-Za-z]{0,3}[\$€£¥]|US\$|HK\$|SG\$|CA\$)", text):
+    if (text.startswith("(") and text.endswith(")")) or re.match(r"^\s*-\s*(?:[A-Za-z]{0,3}[\$€£¥]|US\$|HK\$|SG\$|S\$|CA\$|RM)", text):
         negative = True
         if text.startswith("(") and text.endswith(")"):
             text = text[1:-1].strip()
@@ -216,6 +222,249 @@ def normalize_doc_type(
         if cand in allowed:
             return cand
     return cleaned if cleaned in allowed else "other"
+
+
+_RATE_KEYS = {
+    "interest_rate",
+    "projected_growth_rate",
+    "apr",
+    "dividend_yield",
+    "coupon_rate",
+    "return_rate",
+    "irr",
+}
+_DATE_KEYS = {"start_date", "maturity_date", "as_of_date", "issue_date", "expiry_date"}
+_NON_MONETARY_TEXT_KEYS = {
+    "postal_code",
+    "block_house_no",
+    "floor_no",
+    "unit_no",
+    "vehicle_number",
+    "account_name",
+    "plan_name",
+    "investment_name",
+    "loan_name",
+    "investment_income_name",
+    "insurance_payout_name",
+    "bank_or_organisation",
+    "bank_or_insurer_name",
+    "property_name",
+    "property_type",
+    "street_name",
+    "building_name",
+    "currency",
+    "ownership_type",
+    "source_of_funds",
+    "frequency",
+    "is_recurring_investment",
+    "loan_category",
+    "floor_area_unit",
+    "land_area_unit",
+    "coverage",
+    "investment_product",
+}
+_CURRENCY_INFER_PATTERNS: list[tuple[re.Pattern[str], str]] = [
+    (re.compile(r"\bSGD\b|SG\$|\bS\$", re.IGNORECASE), "SGD"),
+    (re.compile(r"\bUSD\b|US\$", re.IGNORECASE), "USD"),
+    (re.compile(r"\bHKD\b|HK\$", re.IGNORECASE), "HKD"),
+    (re.compile(r"\bMYR\b|\bRM\s*\d", re.IGNORECASE), "MYR"),
+    (re.compile(r"\bGBP\b|£", re.IGNORECASE), "GBP"),
+    (re.compile(r"\bEUR\b|€", re.IGNORECASE), "EUR"),
+    (re.compile(r"\bAUD\b|AU\$", re.IGNORECASE), "AUD"),
+    (re.compile(r"\bCAD\b|CA\$", re.IGNORECASE), "CAD"),
+    (re.compile(r"\bJPY\b|¥", re.IGNORECASE), "JPY"),
+    (re.compile(r"\b(?:CNY|RMB)\b", re.IGNORECASE), "CNY"),
+]
+_PURE_NUMERIC_VALUE_RE = re.compile(
+    r"^\s*\(?\s*[+-]?\s*(?:US\$|SG\$|S\$|HK\$|CA\$|AU\$|NT\$|RM|RMB|CNY|SGD|USD|HKD|CAD|EUR|GBP|JPY|AUD|CHF|MYR|[\$€£¥]+)?\s*"
+    r"[+-]?\d[\d,]*(?:\.\d+)?\s*(?:%|SGD|USD|HKD|CAD|EUR|GBP|JPY|AUD|CHF|CNY|RMB|MYR)?\s*\)?\s*[*†‡]*\s*$",
+    re.IGNORECASE,
+)
+_INVESTMENT_PRODUCT_MAP = {
+    "equity": "Equities",
+    "equities": "Equities",
+    "stock": "Equities",
+    "stocks": "Equities",
+    "etf": "Equities",
+    "etfs": "Equities",
+    "reit": "Equities",
+    "reits": "Equities",
+    "unit trust": "Unit Trusts",
+    "unit trusts": "Unit Trusts",
+    "ut": "Unit Trusts",
+    "mutual fund": "Unit Trusts",
+    "mutual funds": "Unit Trusts",
+    "fixed income": "Fixed Income",
+    "bond": "Fixed Income",
+    "bonds": "Fixed Income",
+    "t-bill": "Fixed Income",
+    "tbill": "Fixed Income",
+    "ssb": "Fixed Income",
+    "robo-advisor": "Robo-Advisors",
+    "robo-advisors": "Robo-Advisors",
+    "robo advisor": "Robo-Advisors",
+    "robo advisors": "Robo-Advisors",
+    "structured deposit": "Structured Deposits",
+    "structured deposits": "Structured Deposits",
+    "structured note": "Structured Deposits",
+    "structured notes": "Structured Deposits",
+    "precious metal": "Precious Metals",
+    "precious metals": "Precious Metals",
+    "gold": "Precious Metals",
+    "silver": "Precious Metals",
+    "crypto": "Cryptocurrency",
+    "cryptocurrency": "Cryptocurrency",
+    "cryptocurrencies": "Cryptocurrency",
+    "other": "Others",
+    "others": "Others",
+}
+_COVERAGE_CANON_MAP = {
+    "death": "Death",
+    "tpd": "Total Permanent Disability",
+    "total permanent disability": "Total Permanent Disability",
+    "total & permanent disability": "Total Permanent Disability",
+    "total and permanent disability": "Total Permanent Disability",
+    "ci": "Critical Illness",
+    "critical illness": "Critical Illness",
+    "early critical illness": "Critical Illness",
+    "hospitalisation": "Hospitalisation",
+    "hospitalization": "Hospitalisation",
+    "disability income": "Disability Income",
+    "pa": "Personal Accident",
+    "personal accident": "Personal Accident",
+}
+_ISO_DATE_FMTS = (
+    "%Y-%m-%d",
+    "%Y/%m/%d",
+    "%d/%m/%Y",
+    "%d-%b-%Y",
+    "%d-%b-%y",
+    "%d %b %Y",
+    "%d %B %Y",
+    "%b %d, %Y",
+    "%B %d, %Y",
+    "%m/%d/%Y",
+)
+
+
+def _format_clean_number(num: float) -> str:
+    """Format a float cleanly without scientific notation or Excel float precision tails."""
+    if abs(num) < 1e-12:
+        return "0"
+    rounded = round(num, 4)
+    if abs(rounded - round(rounded, 2)) < 1e-6:
+        s = f"{rounded:.2f}"
+        return s[:-3] if s.endswith(".00") else s
+    return f"{rounded:.4f}".rstrip("0").rstrip(".")
+
+
+def _normalize_iso_date_str(val: str) -> Optional[str]:
+    s = re.sub(r"\s+", " ", val.strip())
+    for fmt in _ISO_DATE_FMTS:
+        try:
+            return datetime.strptime(s, fmt).strftime("%Y-%m-%d")
+        except ValueError:
+            continue
+    return None
+
+
+def _split_coverage_values(val: str) -> List[str]:
+    """Split combined coverage strings (e.g. 'Death and Total Permanent Disability') into canonical items."""
+    raw = val.strip()
+    if not raw:
+        return []
+    lower = raw.lower()
+    if lower in _COVERAGE_CANON_MAP:
+        return [_COVERAGE_CANON_MAP[lower]]
+    # Protect "Total and Permanent Disability" / "Total & Permanent Disability" before splitting on "and"/"&"
+    protected = re.sub(r"total\s+(?:and|&)\s+permanent\s+disability", "TOTAL_PERM_DISABILITY", raw, flags=re.IGNORECASE)
+    parts = re.split(r"\s*(?:,|/|;|&|\band\b|\+)\s*", protected, flags=re.IGNORECASE)
+    out: List[str] = []
+    for p in parts:
+        p_clean = p.replace("TOTAL_PERM_DISABILITY", "Total Permanent Disability").strip()
+        if not p_clean:
+            continue
+        canon = _COVERAGE_CANON_MAP.get(p_clean.lower(), p_clean)
+        if canon not in out:
+            out.append(canon)
+    return out or [raw]
+
+
+def normalize_extracted_records(records: List[ExtractedRecord]) -> List[ExtractedRecord]:
+    """Deterministically normalize extracted records to eliminate misleading format noise:
+      1. Strip redundant `$` / `$$` / currency prefixes and Excel float noise from monetary
+         `value_raw` (inferring missing ISO `currency` first so currency info is never lost).
+      2. Normalize rate keys (`interest_rate`, `projected_growth_rate`, etc.) to clean `%`
+         (converting Excel decimals `0 < |v| <= 0.25` without `%` via `× 100`).
+      3. Split combined insurance `coverage` strings into one row per benefit type.
+      4. Canonicalize `investment_product` enums and ISO `YYYY-MM-DD` date strings.
+    """
+    normalized: List[ExtractedRecord] = []
+    for rec in records:
+        key_norm = rec.metric_key.strip().lower().replace(" ", "_").replace("-", "_")
+        raw = rec.value_raw.strip()
+
+        # 1. Split combined insurance coverages into individual rows
+        if key_norm == "coverage" and raw:
+            parts = _split_coverage_values(raw)
+            for part in parts:
+                clone = rec.model_copy(deep=True)
+                clone.value_raw = part
+                clone.value_numeric = None
+                normalized.append(clone)
+            continue
+
+        out = rec.model_copy(deep=True)
+
+        # 2. Canonicalize investment_product enum
+        if key_norm == "investment_product" and raw:
+            out.value_raw = _INVESTMENT_PRODUCT_MAP.get(raw.lower(), raw)
+            out.value_numeric = None
+            normalized.append(out)
+            continue
+
+        # 3. Normalize date keys & as_of_date
+        if out.as_of_date:
+            iso_as_of = _normalize_iso_date_str(out.as_of_date)
+            if iso_as_of:
+                out.as_of_date = iso_as_of
+        if key_norm in _DATE_KEYS and raw:
+            iso_val = _normalize_iso_date_str(raw)
+            if iso_val:
+                out.value_raw = iso_val
+                out.value_numeric = None
+            normalized.append(out)
+            continue
+
+        # 4. Normalize rate keys consistently to `%`
+        if key_norm in _RATE_KEYS and raw and _PURE_NUMERIC_VALUE_RE.match(raw):
+            has_pct = "%" in raw
+            num = parse_numeric_value(raw)
+            if num is not None:
+                if not has_pct and 0.0 < abs(num) <= 0.25:
+                    num = round(num * 100.0, 4)
+                out.value_numeric = round(num, 4)
+                out.value_raw = f"{_format_clean_number(num)}%"
+            normalized.append(out)
+            continue
+
+        # 5. Clean monetary / pure numeric `value_raw`: strip `$`/`$$`/currency symbols & float tails
+        if key_norm not in _NON_MONETARY_TEXT_KEYS and raw and _PURE_NUMERIC_VALUE_RE.match(raw):
+            if not out.currency:
+                for pat, iso_cur in _CURRENCY_INFER_PATTERNS:
+                    if pat.search(raw):
+                        out.currency = iso_cur
+                        break
+            num = parse_numeric_value(raw)
+            if num is not None:
+                has_pct = "%" in raw
+                out.value_numeric = round(num, 4)
+                formatted = _format_clean_number(num)
+                out.value_raw = f"{formatted}%" if has_pct else formatted
+
+        normalized.append(out)
+
+    return normalized
 
 
 def deduplicate_and_number(records: List[ExtractedRecord]) -> List[ExtractedRecord]:

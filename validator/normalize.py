@@ -17,16 +17,101 @@ from pathlib import Path
 from typing import Dict, Optional, Tuple
 
 _CURRENCY_PREFIX_RE = re.compile(
-    r"^(?:US\$|SG\$|S\$|HK\$|CA\$|AU\$|NT\$|RMB|CNY|SGD|USD|HKD|CAD|EUR|GBP|JPY|AUD|CHF|MYR|[\$€£¥])\s*",
+    r"^(?:US\$|SG\$|S\$|HK\$|CA\$|AU\$|NT\$|RM|RMB|CNY|SGD|USD|HKD|CAD|EUR|GBP|JPY|AUD|CHF|MYR|[\$€£¥]+)\s*",
     re.IGNORECASE,
 )
 _CURRENCY_SUFFIX_RE = re.compile(
-    r"\s*(?:SGD|USD|HKD|CAD|EUR|GBP|JPY|AUD|CHF|CNY|RMB|MYR)$",
+    r"\s*(?:SGD|USD|HKD|CAD|EUR|GBP|JPY|AUD|CHF|CNY|RMB|MYR|RM)$",
     re.IGNORECASE,
 )
+_FOOTNOTE_SUFFIX_RE = re.compile(r"[*†‡]+$")
 _WHITESPACE_RE = re.compile(r"\s+")
 _NUMERIC_BODY_RE = re.compile(r"^[+-]?\d+(?:\.\d+)?$")
 _SHEET_SUFFIX_RE = re.compile(r"^(.*?\.(?:xlsx|xls|xlsm|csv))_(.+)$", re.IGNORECASE)
+
+_RATE_METRIC_KEYS = {
+    "interest_rate",
+    "projected_growth_rate",
+    "apr",
+    "dividend_yield",
+    "coupon_rate",
+    "return_rate",
+    "irr",
+}
+
+_DOMAIN_VALUE_SYNONYMS: Dict[str, str] = {
+    # CPF sub-accounts
+    "oa": "cpf ordinary account (oa)",
+    "cpf-oa": "cpf ordinary account (oa)",
+    "cpf oa": "cpf ordinary account (oa)",
+    "ordinary account": "cpf ordinary account (oa)",
+    "cpf ordinary account": "cpf ordinary account (oa)",
+    "cpf ordinary account (oa)": "cpf ordinary account (oa)",
+    "sa": "cpf special account (sa)",
+    "cpf-sa": "cpf special account (sa)",
+    "cpf sa": "cpf special account (sa)",
+    "special account": "cpf special account (sa)",
+    "cpf special account": "cpf special account (sa)",
+    "cpf special account (sa)": "cpf special account (sa)",
+    "ra": "cpf retirement account (ra)",
+    "cpf-ra": "cpf retirement account (ra)",
+    "cpf ra": "cpf retirement account (ra)",
+    "retirement account": "cpf retirement account (ra)",
+    "cpf retirement account": "cpf retirement account (ra)",
+    "cpf retirement account (ra)": "cpf retirement account (ra)",
+    "ma": "medisave (ma)",
+    "cpf-ma": "medisave (ma)",
+    "cpf ma": "medisave (ma)",
+    "medisave": "medisave (ma)",
+    "medisave account": "medisave (ma)",
+    "medisave (ma)": "medisave (ma)",
+    # Insurance coverages
+    "tpd": "total permanent disability",
+    "total permanent disability": "total permanent disability",
+    "total & permanent disability": "total permanent disability",
+    "total and permanent disability": "total permanent disability",
+    "ci": "critical illness",
+    "critical illness": "critical illness",
+    "critical iliness": "critical illness",
+    "critical ilness": "critical illness",
+    "pa": "personal accident",
+    "personal accident": "personal accident",
+    "hospitalization": "hospitalisation",
+    "hospitalisation": "hospitalisation",
+    # Common Singapore banks / insurers
+    "citi": "citibank",
+    "citibank": "citibank",
+    "citibank singapore": "citibank",
+    "dbs": "dbs",
+    "dbs bank": "dbs",
+    "dbs bank ltd": "dbs",
+    "ocbc": "ocbc",
+    "ocbc bank": "ocbc",
+    "uob": "uob",
+    "united overseas bank": "uob",
+    "ge": "great eastern",
+    "great eastern": "great eastern",
+    "great eastern life": "great eastern",
+    "the great eastern life assurance company limited": "great eastern",
+    "sc": "standard chartered",
+    "scb": "standard chartered",
+    "standard chartered": "standard chartered",
+    "standard chartered bank": "standard chartered",
+    # Investment product canonicals & common label OCR typos
+    "unit trust": "unit trusts",
+    "unit trusts": "unit trusts",
+    "jnit trusts": "unit trusts",
+    "equity": "equities",
+    "equities": "equities",
+    ":quities": "equities",
+    "quities": "equities",
+}
+
+_UNSCOREABLE_REMARK_PATTERNS = (
+    re.compile(r"image\s+too\s+blur", re.IGNORECASE),
+    re.compile(r"correct\s+should\s+be\s+na\b", re.IGNORECASE),
+    re.compile(r"already\s+updated\s+in\s+other\s+tab", re.IGNORECASE),
+)
 
 _DATE_FORMATS = (
     "%Y-%m-%d",
@@ -246,6 +331,7 @@ def parse_numeric(value: object) -> Tuple[Optional[float], bool]:
         return (None, False) if math.isnan(fval) else (fval, False)
 
     s = unicodedata.normalize("NFKC", str(value)).strip()
+    s = _FOOTNOTE_SUFFIX_RE.sub("", s).strip()
     if not s:
         return None, False
 
@@ -324,10 +410,19 @@ def normalize_value(value: object) -> str:
     return normalize_text(value)
 
 
+def is_unscoreable_remark(remark: object) -> bool:
+    """Return True if a label remark marks the row as unscoreable (blurry NA or moved tab)."""
+    if is_empty_value(remark):
+        return False
+    text = normalize_text(remark)
+    return any(pat.search(text) for pat in _UNSCOREABLE_REMARK_PATTERNS)
+
+
 def values_match(
     predicted_value: object,
     ground_truth_value: object,
     *,
+    metric_key: str = "",
     numeric_abs_tol: float = 0.01,
     numeric_rel_tol: float = 1e-4,
     fuzzy_threshold: Optional[float] = None,
@@ -338,10 +433,13 @@ def values_match(
       1. Empty values never match non-empty ground truth (and two empty values do not
          count as a positive match).
       2. If both parse as numbers, compare numerically within `numeric_abs_tol` /
-         `numeric_rel_tol` (handling `2.5%` vs `2.50%` vs `0.025`).
+         `numeric_rel_tol` (handling `2.5%` vs `2.50%` vs `0.025`, and factor-of-100
+         decimal-vs-percent alignment for rate keys like `interest_rate` even when
+         neither side includes `%`).
       3. If both parse as dates, compare ISO dates.
-      4. Compare NFKC, whitespace-collapsed, case-folded text (also handling
-         ellipsis-truncated strings like `DBS eMulti-Currency Autosave Acc...`).
+      4. Compare NFKC, whitespace-collapsed, case-folded text — including domain
+         synonym canonicalization (CPF OA/SA/RA/MA, TPD/CI, bank aliases) and
+         ellipsis-truncated strings (`DBS eMulti-Currency Autosave Acc...`).
       5. If `fuzzy_threshold` (0.0..1.0) is provided, also accept SequenceMatcher ratio
          >= `fuzzy_threshold` for text values.
     """
@@ -353,10 +451,17 @@ def values_match(
     if pred_num is not None and gt_num is not None:
         if math.isclose(pred_num, gt_num, rel_tol=numeric_rel_tol, abs_tol=numeric_abs_tol):
             return True
+        key_norm = normalize_metric_key(metric_key)
+        # Handle decimal vs percent representation (e.g. 0.025 vs 2.5%, or 0.026 vs 2.6 on interest_rate)
         if pred_pct != gt_pct:
             scaled_pred = pred_num / 100.0 if pred_pct else pred_num
             scaled_gt = gt_num / 100.0 if gt_pct else gt_num
             if math.isclose(scaled_pred, scaled_gt, rel_tol=numeric_rel_tol, abs_tol=1e-5):
+                return True
+        elif key_norm in _RATE_METRIC_KEYS and not pred_pct and not gt_pct:
+            if math.isclose(pred_num * 100.0, gt_num, rel_tol=numeric_rel_tol, abs_tol=numeric_abs_tol):
+                return True
+            if math.isclose(pred_num, gt_num * 100.0, rel_tol=numeric_rel_tol, abs_tol=numeric_abs_tol):
                 return True
         return False
 
@@ -370,6 +475,12 @@ def values_match(
     if pred_norm == gt_norm:
         return True
 
+    # Domain synonym canonicalization (CPF OA/SA/RA/MA, TPD/CI, SG bank abbreviations, etc.)
+    pred_canon = _DOMAIN_VALUE_SYNONYMS.get(pred_norm, pred_norm)
+    gt_canon = _DOMAIN_VALUE_SYNONYMS.get(gt_norm, gt_norm)
+    if pred_canon == gt_canon:
+        return True
+
     # Handle ellipsis-truncated label or prediction strings (e.g., "DBS Autosave Acc...")
     if gt_norm.endswith("...") and len(gt_norm) >= 8:
         prefix = gt_norm[:-3].strip()
@@ -381,7 +492,7 @@ def values_match(
             return True
 
     if fuzzy_threshold is not None and pred_norm and gt_norm:
-        ratio = SequenceMatcher(None, pred_norm, gt_norm).ratio()
+        ratio = SequenceMatcher(None, pred_canon, gt_canon).ratio()
         return ratio >= fuzzy_threshold
 
     return False

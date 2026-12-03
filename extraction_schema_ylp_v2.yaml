@@ -14,10 +14,14 @@ prompt_settings:
     spreadsheet sheet, or image — including both monetary values AND required descriptive/metadata attributes
     (account/plan/loan names, bank/insurer, ownership type, product type, coverage, dates, property address, vehicle no.).
   global_rules:
-    - "Assign the best-fitting `document_type` PER ROW from the allowed YLP categories below — a single PDF or Excel file may mix Assets, Liabilities, Income, and Expenses."
-    - "Extract concrete values from ALL provided sections (do not stop after the first page or sheet). Never invent numbers or entities."
+    - "Assign the best-fitting `document_type` PER ROW from the allowed YLP categories below — a single PDF, Excel file, or mobile app screenshot may mix Assets, Liabilities, Income, and Expenses."
+    - "Extract concrete values from ALL provided sections and cards top-to-bottom (do not stop after the first page, sheet, or account card — capture Checking, Savings, Fixed Deposit, AND Investments on the same screen). Never invent numbers or entities."
     - "Use the exact standardized `metric_key` names defined under each category below."
-    - "Currency rule: ALWAYS preserve the exact original `value_raw` and its ISO `currency` (e.g., SGD, USD, HKD, EUR) so downstream systems handle FX conversion; fallback `currency` to `SGD` when a Singapore financial document omits an explicit currency code."
+    - "Numeric value format rule: Put ONLY clean plain numbers in `value_raw` (e.g., `34567.00`, NOT `$34,567.00`, `$$34,567`, or `SGD 34,567`), and place the ISO currency code strictly in the `currency` column."
+    - "Currency rule: ALWAYS preserve the exact ISO `currency` (`SGD`, `USD`, `HKD`, `EUR`, `GBP`, `MYR`, `AUD`, `JPY`). Infer `USD` for US-listed equities/US broker screenshots (e.g., Webull, Schwab, US MooMoo/IBKR with `$`); infer `SGD` only when Singapore context is clear (DBS/POSB/OCBC/UOB/MariBank/CPF/SRS/HDB/SGX); leave `currency` empty if genuinely omitted and ambiguous."
+    - "Bank / Insurer rule: Whenever a bank, broker, or insurer name or logo appears anywhere in the document, ALWAYS emit an explicit `bank_or_organisation` (or `bank_or_insurer_name` for insurance) row — do not put it only in `notes`."
+    - "Full name rule: NEVER abbreviate or truncate account names, investment/fund names, security names, or insurance plan names — always copy the full visible name."
+    - "Coverage split rule: For insurance policies, emit ONE separate `coverage` row per benefit type (`Death`, `Total Permanent Disability`, `Critical Illness`, `Hospitalisation`, `Disability Income`, `Personal Accident`) — never merge multiple coverages into one row."
     - "Income rule: Report all income and expense amounts on a MONTHLY basis (`Amount/month`); if the document only states annual employment income, divide by 12 and note the original annual figure in `notes`."
     - "Property area rule: If floor area or land area unit of measurement is not explicitly stated, assume `sqft`."
     - "Put concise disambiguating context (e.g., institution, policy/account ref, sub-category like Property/Auto/Education/Others, or annual-to-monthly calculation) in `notes`."
@@ -26,7 +30,7 @@ prompt_settings:
     using this exact 10-element row array format:
     {"r":[["doc_type","section_or_sheet",page_int,"entity_or_ticker","metric_key","value_raw","currency","unit","as_of_date","notes"],...]}
   few_shot_example: >-
-    {"r":[["cash_on_hand","Bank",1,"Everyday Global Account","bank_or_organisation","HSBC","","","","Cash on hand"],["cash_on_hand","Bank",1,"Everyday Global Account","cash_balance","$34,567.00","SGD","","2026-10-31","Single"],["cpf","CPF",1,"CPF Ordinary Account (OA)","account_balance","$45,689.00","SGD","","2026-10-31","CPF-OA"],["investments","Investments",1,"FSSA Dividend Income Fund","investment_product","Unit Trusts","","","","DBS | Source: Cash"],["investments","Investments",1,"FSSA Dividend Income Fund","indicative_market_value","$200,000.00","SGD","","2026-10-31","Single | Recurring: No"],["insurance","Policy",1,"AIA Smart Wealth Builder","sum_assured","$100,000.00","SGD","","2036-12-31","AIA | Death and Total Permanent Disability"],["liabilities","Loans",1,"Housing loan","outstanding_loan","$3,456,789.00","SGD","","","DBS | Property | 2.50%"]]}
+    {"r":[["cash_on_hand","Bank",1,"Everyday Global Account","bank_or_organisation","HSBC","","","","Cash on hand"],["cash_on_hand","Bank",1,"Everyday Global Account","cash_balance","34567.00","SGD","","2026-10-31","Single"],["cpf","CPF",1,"CPF Ordinary Account (OA)","account_balance","45689.00","SGD","","2026-10-31","CPF-OA"],["investments","Investments",1,"FSSA Dividend Income Fund","investment_product","Unit Trusts","","","","DBS | Source: Cash"],["investments","Investments",1,"FSSA Dividend Income Fund","bank_or_organisation","DBS","","","",""],["investments","Investments",1,"FSSA Dividend Income Fund","indicative_market_value","200000.00","SGD","","2026-10-31","Single | Recurring: No"],["insurance","Policy",1,"AIA Smart Wealth Builder","bank_or_insurer_name","AIA","","","",""],["insurance","Policy",1,"AIA Smart Wealth Builder","coverage","Death","","","",""],["insurance","Policy",1,"AIA Smart Wealth Builder","coverage","Total Permanent Disability","","","",""],["insurance","Policy",1,"AIA Smart Wealth Builder","sum_assured","100000.00","SGD","","2036-12-31","AIA"],["liabilities","Loans",1,"Housing loan","bank_or_organisation","DBS","","","","Property"],["liabilities","Loans",1,"Housing loan","outstanding_loan","3456789.00","SGD","","","DBS | Property | 2.50%"]]}
 
   solution_contexts:
     excel: >-
@@ -37,10 +41,11 @@ prompt_settings:
       Extract all YLP target key-value fields and tag each row's category accurately even when pages mix multiple asset/liability types.
     large_pdf_triage: >-
       Source consists of the highest-signal financial pages selected by triage from a large PDF (>9 pages, e.g. insurance policy or wealth statement).
-      Focus strictly on plan/account names, insurer/bank, balances, indicative market/surrender values, sum assured, coverage, maturity dates, loan balances, instalments, and income/expense figures.
+      Focus strictly on plan/account names, insurer/bank, balances, indicative market/surrender values, sum assured, separate coverage rows, maturity dates, loan balances, instalments, and income/expense figures.
     image_media: >-
       Source is a normalized image or WebM keyframe (clamped to <=1024px) paired with row-aligned OCR text.
-      Cross-check visual table columns with the OCR text to ensure exact alignment of account/fund names, balances, currencies, and rates.
+      Scan EVERY section and card top-to-bottom (e.g., Checking, Savings, Fixed Deposit, AND Investments shown on the same mobile app screen) — never stop after the first account block.
+      Cross-check visual table columns with the OCR text to preserve full account/fund names, bank/insurer headers, exact balances, and accurate currencies (USD for US stocks/brokers vs SGD for Singapore accounts).
 
 document_types:
   cash_on_hand:
@@ -134,7 +139,7 @@ document_types:
 
   insurance:
     description: "Assets — Life, savings, endowment, ILP, critical illness, disability, hospitalisation, and personal accident insurance policies."
-    extraction_rule: "Use plan name (or policy number) as entity; capture insurer, indicative surrender value, coverage types, sum assured, currency (fallback SGD), start date, and maturity date."
+    extraction_rule: "Use the full plan name (or policy number) as entity; ALWAYS emit `bank_or_insurer_name` explicitly, emit ONE separate `coverage` row per benefit type (never combine Death + TPD + CI into one string), plus `indicative_surrender_value`, `sum_assured`, `currency`, `start_date`, and `maturity_date`."
     triage_keywords:
       policy schedule: 4.5
       schedule of benefits: 4.5
