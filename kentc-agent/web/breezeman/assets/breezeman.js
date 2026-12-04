@@ -168,31 +168,15 @@
   $('#rightFold').onclick = () => setPanel('right', !panelOpen('right'));
   $$('.rail-label').forEach(r => { r.onclick = () => setPanel(r.closest('.side').id === 'leftPanel' ? 'left' : 'right', true); });
 
-  const leftTabs = $$('#leftTabs [role="tab"]');
-  function selectLeftTab(selected) {
-    for (const tab of leftTabs) {
-      const active = tab === selected;
-      tab.setAttribute('aria-selected', String(active));
-      tab.tabIndex = active ? 0 : -1;
-      document.getElementById(tab.getAttribute('aria-controls')).hidden = !active;
-    }
+  const filesView = $('#filesView');
+  const toggleFilesBtn = $('#toggleFilesBtn');
+  function showFiles(open) {
+    filesView.hidden = !open;
+    $('#tasksView').hidden = open;
+    toggleFilesBtn.textContent = open ? '← Tasks' : '+ Files';
+    toggleFilesBtn.setAttribute('aria-expanded', String(open));
   }
-  leftTabs.forEach(tab => { tab.onclick = () => selectLeftTab(tab); });
-  $('#leftTabs').onkeydown = e => {
-    const current = leftTabs.indexOf(e.target);
-    if (current === -1) return;
-    let next;
-    switch (e.key) {
-      case 'ArrowLeft': next = (current + leftTabs.length - 1) % leftTabs.length; break;
-      case 'ArrowRight': next = (current + 1) % leftTabs.length; break;
-      case 'Home': next = 0; break;
-      case 'End': next = leftTabs.length - 1; break;
-      default: return;
-    }
-    e.preventDefault();
-    selectLeftTab(leftTabs[next]);
-    leftTabs[next].focus();
-  };
+  toggleFilesBtn.onclick = () => showFiles(filesView.hidden);
 
   const activeTab = () => $('.tab.active').dataset.tab;
   function showTab(tab) {
@@ -357,19 +341,21 @@
   $('#newTaskBtn').onclick = () => {
     $('#studioForm').hidden = true;
     const form = $('#taskForm');
-    form.hidden = !form.hidden;
+    form.hidden = filesView.hidden && !form.hidden;
+    showFiles(false);
     if (!form.hidden) $('#taskNameInput').focus();
   };
   $('#newStudioBtn').onclick = async () => {
     $('#taskForm').hidden = true;
     const form = $('#studioForm');
-    form.hidden = !form.hidden;
+    form.hidden = filesView.hidden && !form.hidden;
+    showFiles(false);
     if (!form.hidden) {
+      $('#studioNameInput').focus();
       try {
         const list = await api('api/studios/templates');
         $('#studioTemplateSelect').innerHTML = list.map(t => `<option value="${esc(t.id)}">${esc(t.title)}</option>`).join('');
       } catch { /* keep defaults */ }
-      $('#studioNameInput').focus();
     }
   };
   $('#studioCancelBtn').onclick = () => { $('#studioForm').reset(); $('#studioForm').hidden = true; };

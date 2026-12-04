@@ -82,8 +82,6 @@ a { color: var(--blue) }
 .side.right { grid-column: 3; border-left: 1px solid var(--line) }
 .side-head { display: flex; align-items: center; gap: 8px; padding: 12px 14px; border-bottom: 1px solid var(--line2); min-height: 52px }
 .side-head.left-heading { padding: 8px 12px; min-height: 40px; border: 0 }
-.left-tabs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; padding: 8px 12px; border-bottom: 1px solid var(--line2) }
-.left-tabs .btn[aria-selected="true"] { background: var(--accent-soft); color: var(--accent); border-color: var(--accent) }
 .left-view { display: flex; flex-direction: column; min-height: 0 }
 .side-head h2 { font-size: 12px; letter-spacing: .1em; margin: 0; flex: 1 }
 .side-actions { display: flex; gap: 6px }
@@ -92,13 +90,14 @@ a { color: var(--blue) }
 .fold:hover { background: var(--button-hover); border-color: var(--ink) }
 .rail-label { display: none }
 .side.closed .side-head { padding: 12px 9px; justify-content: center }
-.side.closed .side-head > :not(.fold), .side.closed .tab-body, .side.closed .left-nav, .side.closed .left-tabs,
+.side.closed .side-head > :not(.fold), .side.closed .tab-body, .side.closed .left-nav, .side.closed .task-toolbar,
 .side.closed .left-view, .side.closed .side-status { display: none !important }
 .side.closed .rail-label { display: block; writing-mode: vertical-rl; font: 600 10px var(--mono); letter-spacing: .2em; color: var(--muted);
   justify-self: center; padding-top: 10px; cursor: pointer }
 
 /* ------------------------------------------------------------------ task manager */
 .task-toolbar { display: flex; gap: 6px; padding: 8px 12px; border-bottom: 1px solid var(--line2) }
+.task-toolbar .btn[aria-expanded="true"] { background: var(--accent-soft); color: var(--accent); border-color: var(--accent) }
 .task-form { padding: 8px 10px; border-bottom: 1px solid var(--line2); display: grid; gap: 6px; background: var(--paper) }
 .task-form .input { padding: 6px 8px; font-size: 12px }
 .task-form-actions { display: flex; gap: 6px; justify-content: flex-end }

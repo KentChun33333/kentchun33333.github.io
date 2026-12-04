@@ -658,9 +658,9 @@ Breezeman also works under a URL prefix such as `/tools/breezeman/`. Use the tra
 and configure the reverse proxy to strip the prefix and forward WebSocket upgrades. The UI resolves
 its assets, API calls, chat sockets, and Studio links relative to the Breezeman page.
 
-- **Left, foldable: navigation and workspace.** Below Workflows and Dreaming, **Tasks** has its own
-  scrolling list. **Files** shows the folder tree for the selected task or Studio,
-  or the main workspace when none is selected (`.kentc-agent/`, `.git`, `__pycache__` hidden).
+- **Left, foldable: navigation and workspace.** The sidebar opens on the scrolling task list.
+  **+ Files** switches to the folder tree for the selected task or Studio, or the main workspace
+  when none is selected (`.kentc-agent/`, `.git`, `__pycache__` hidden). **← Tasks** brings the list back.
   Model status appears at the bottom of the sidebar.
   In Files, drop files on the tree or a folder, or use ⇪: uploads stay inside the workspace,
   max 50 MB each, and never overwrite (`name (1).ext`). Click a file to preview it; `+ attach` (or drag it onto
