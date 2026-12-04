@@ -1,4 +1,4 @@
-/* Breezeman: chat over kentc-agent. One WebSocket per open chat (/ws/<key>); REST for tree, uploads, chats,
+/* Breezeman: chat over kentc-agent. One WebSocket per open chat (ws/<key>); REST for tree, uploads, chats,
    transcript and context. No build step. */
 (() => {
   'use strict';
@@ -193,9 +193,8 @@
   async function health() {
     const pill = $('#modelPill');
     try {
-      const h = await api('/api/health');
-      $('#wsName').textContent = h.workspace;
-      $('#wsName').title = h.workspace;
+      const h = await api('api/health');
+      $('#wsName').textContent = h.name || '.';
       if (h.model.online) {
         pill.className = 'pill ok';
         pill.lastElementChild.textContent = `${h.model.id} · ${fmtTok(h.model.context)}`;
@@ -288,11 +287,11 @@
     renderTree();
   }
   async function refreshStudios() {
-    try { S.studios = await api('/api/studios'); } catch { return; }
+    try { S.studios = await api('api/studios'); } catch { return; }
     renderTasks();
   }
   async function refreshTasks() {
-    try { S.tasks = await api('/api/tasks'); } catch { return; }
+    try { S.tasks = await api('api/tasks'); } catch { return; }
     const match = S.tasks.find(t => t.chat_key === S.key);
     const prev = S.activeTaskId;
     S.activeTaskId = match ? match.id : null;
@@ -330,7 +329,7 @@
     form.hidden = !form.hidden;
     if (!form.hidden) {
       try {
-        const list = await api('/api/studios/templates');
+        const list = await api('api/studios/templates');
         $('#studioTemplateSelect').innerHTML = list.map(t => `<option value="${esc(t.id)}">${esc(t.title)}</option>`).join('');
       } catch { /* keep defaults */ }
       $('#studioNameInput').focus();
@@ -344,7 +343,7 @@
     const template = $('#studioTemplateSelect').value;
     if (!name) return;
     try {
-      const st = await api('/api/studios', {
+      const st = await api('api/studios', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ name, folder, template }),
       });
@@ -364,7 +363,7 @@
     const folder = $('#taskFolderInput').value.trim();
     if (!name) return;
     try {
-      const task = await api('/api/tasks', {
+      const task = await api('api/tasks', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ name, folder }),
       });
@@ -423,7 +422,7 @@ states:
 
   async function loadWorkflows() {
     try {
-      S.workflows = await api('/api/workflows');
+      S.workflows = await api('api/workflows');
     } catch {
       S.workflows = S.workflows || [];
     }
@@ -572,7 +571,7 @@ states:
     renderPromptLoopList();
     $('#plStatusMsg').textContent = 'Loading…';
     try {
-      const wf = await api(`/api/workflows/${encodeURIComponent(name)}`);
+      const wf = await api(`api/workflows/${encodeURIComponent(name)}`);
       $('#plEditorTitle').textContent = wf.name;
       $('#plEditorSource').textContent = `${wf.source} · ${wf.path}`;
       $('#plNameInput').value = wf.name;
@@ -676,7 +675,7 @@ states:
     const archived = dreamTrack === 'archived';
     const qs = new URLSearchParams({ q, track: dreamTrack, archived: String(archived) });
     try {
-      const nodes = await api(`/api/dream/nodes?${qs.toString()}`);
+      const nodes = await api(`api/dream/nodes?${qs.toString()}`);
       const list = $('#dreamNodeList');
       if (!nodes.length) {
         list.innerHTML = `<div class="placeholder">${q ? 'No matching memory nodes.' : 'No memory nodes yet. Click “Run now” to distill sessions.'}</div>`;
@@ -696,7 +695,7 @@ states:
     } catch (err) { toast(err.message, true); }
   }
   async function loadDream() {
-    try { renderDream(await api('/api/dream')); }
+    try { renderDream(await api('api/dream')); }
     catch (err) { toast(err.message, true); }
   }
   $('#dreamSchedForm').onsubmit = async e => {
@@ -704,7 +703,7 @@ states:
     const enabled = $('#dreamEnabled').checked;
     const interval_min = Number($('#dreamInterval').value);
     try {
-      const d = await api('/api/dream', {
+      const d = await api('api/dream', {
         method: 'PATCH', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ enabled, interval_min }),
       });
@@ -717,7 +716,7 @@ states:
     btn.disabled = true;
     btn.textContent = 'Dreaming…';
     try {
-      const res = await api('/api/dream/run', { method: 'POST' });
+      const res = await api('api/dream/run', { method: 'POST' });
       renderDream(res.status);
       loadDreamNodes();
       renderTree();
@@ -756,7 +755,7 @@ states:
     const content = $('#plYamlInput').value;
     $('#plStatusMsg').textContent = 'Validating…';
     try {
-      const saved = await api(`/api/workflows/${encodeURIComponent(name)}`, {
+      const saved = await api(`api/workflows/${encodeURIComponent(name)}`, {
         method: 'PUT', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ content }),
       });
@@ -773,7 +772,7 @@ states:
     const name = $('#plNameInput').value.trim();
     if (!name) return;
     try {
-      await api(`/api/workflows/${encodeURIComponent(name)}`, { method: 'DELETE' });
+      await api(`api/workflows/${encodeURIComponent(name)}`, { method: 'DELETE' });
       plActiveName = '';
       await loadWorkflows();
       if (S.workflows?.length) selectPromptLoop(S.workflows[0].name);
@@ -800,7 +799,7 @@ states:
     const inputs = readScheduleWorkflowInputs();
     const prompt = $('#schedPrompt').value.trim();
     try {
-      await api(`/api/tasks/${encodeURIComponent(S.activeTaskId)}/workflow/run`, {
+      await api(`api/tasks/${encodeURIComponent(S.activeTaskId)}/workflow/run`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ workflow, inputs, prompt }),
       });
@@ -820,7 +819,7 @@ states:
       if (idx > 0) answers[line.slice(0, idx).trim()] = line.slice(idx + 1).trim();
     });
     try {
-      await api(`/api/tasks/${encodeURIComponent(task.id)}/workflow/run`, {
+      await api(`api/tasks/${encodeURIComponent(task.id)}/workflow/run`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ resume, answers }),
       });
@@ -839,7 +838,7 @@ states:
       ? { enabled, interval_min, prompt: $('#schedPrompt').value.trim(), workflow: $('#schedWorkflow').value || null, inputs: readScheduleWorkflowInputs() }
       : { enabled, interval_min, prompt: $('#schedPrompt').value.trim(), workflow: null, inputs: {}, skill: $('#schedSkill').value || null };
     try {
-      const updated = await api(`/api/tasks/${encodeURIComponent(S.activeTaskId)}`, {
+      const updated = await api(`api/tasks/${encodeURIComponent(S.activeTaskId)}`, {
         method: 'PATCH', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ schedule: payload }),
       });
@@ -867,7 +866,7 @@ states:
     if (del) {
       e.stopPropagation();
       try {
-        await api(`/api/tasks/${encodeURIComponent(del.dataset.id)}`, { method: 'DELETE' });
+        await api(`api/tasks/${encodeURIComponent(del.dataset.id)}`, { method: 'DELETE' });
         if (S.activeTaskId === del.dataset.id) S.activeTaskId = null;
         await refreshTasks();
       } catch (err) { toast(err.message, true); }
@@ -888,7 +887,7 @@ states:
     const sel = e.target.closest('.task-status');
     if (!sel) return;
     try {
-      await api(`/api/tasks/${encodeURIComponent(sel.dataset.id)}`, {
+      await api(`api/tasks/${encodeURIComponent(sel.dataset.id)}`, {
         method: 'PATCH', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ status: sel.value }),
       });
@@ -906,7 +905,7 @@ states:
     let entries;
     try {
       const tq = inDreamMode() ? '' : taskQuery('&');
-      entries = await api(`/api/tree?path=${encodeURIComponent(path)}${tq}`);
+      entries = await api(`api/tree?path=${encodeURIComponent(path)}${tq}`);
     } catch (e) {
       S.openDirs.delete(path);
       saveOpenDirs();
@@ -954,7 +953,7 @@ states:
     el.hidden = !dir;
     if (dir) {
       const task = S.tasks.find(t => t.id === S.activeTaskId);
-      el.textContent = `upload to: ${task ? `${task.folder}/` : '/'}${dir}`;
+      el.textContent = `upload to: ${task ? `${task.folder}/` : ''}${dir}`;
     } else {
       el.textContent = '';
     }
@@ -989,7 +988,7 @@ states:
     files.forEach(f => form.append('files', f, f.name));
     toast(`Uploading ${files.length} file${files.length > 1 ? 's' : ''}…`);
     try {
-      const r = await api('/api/upload', { method: 'POST', body: form });
+      const r = await api('api/upload', { method: 'POST', body: form });
       toast(`Uploaded ${r.saved.join(', ')}`);
       if (folder) { S.openDirs.add(folder); saveOpenDirs(); }
       renderTree();
@@ -1041,9 +1040,9 @@ states:
   async function openPreview(path, rootOnly = false) {
     try {
       const tq = (rootOnly || inDreamMode()) ? '' : taskQuery('&');
-      const f = await api(`/api/file?path=${encodeURIComponent(path)}${tq}`);
+      const f = await api(`api/file?path=${encodeURIComponent(path)}${tq}`);
       if (!f.binary && (f.ext === '.html' || f.ext === '.htm')) {
-        const html = f.truncated ? await api(`/api/file/raw?path=${encodeURIComponent(path)}${tq}`) : f.text;
+        const html = f.truncated ? await api(`api/file/raw?path=${encodeURIComponent(path)}${tq}`) : f.text;
         showHtmlDialog(f.path, fmtSize(f.size), html, path);
         return;
       }
@@ -1468,7 +1467,7 @@ states:
   async function loadContext() {
     if (!S.key) return;
     try {
-      const c = await api(`/api/chats/${encodeURIComponent(S.key)}/context`);
+      const c = await api(`api/chats/${encodeURIComponent(S.key)}/context`);
       if (c.key !== S.key) return;
       S.ctx = { ...c, items: contextItems(c) };
       S.ctxStale = false;
@@ -1531,7 +1530,7 @@ states:
     const label = scope === 'all' ? 'live messages and checkpoint' : scope;
     if (!confirm(`Clear ${label} from live context? (Session journal on disk is preserved.)`)) return;
     try {
-      const c = await api(`/api/chats/${encodeURIComponent(S.key)}/context/clear`, {
+      const c = await api(`api/chats/${encodeURIComponent(S.key)}/context/clear`, {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ scope }),
       });
@@ -1581,7 +1580,7 @@ states:
 
   // ---------------------------------------------------------------- skill panel (one skill per chat)
   async function loadSkills() {
-    try { S.skills = await api('/api/skills'); } catch (e) { $('#skillList').innerHTML = `<div class="placeholder">${esc(e.message)}</div>`; return; }
+    try { S.skills = await api('api/skills'); } catch (e) { $('#skillList').innerHTML = `<div class="placeholder">${esc(e.message)}</div>`; return; }
     renderSkills();
     renderSchedule();
   }
@@ -1601,7 +1600,7 @@ states:
     const name = b.dataset.name || null;
     if (name === S.skill) return;
     try {
-      const r = await api(`/api/chats/${encodeURIComponent(S.key)}/skill`, {
+      const r = await api(`api/chats/${encodeURIComponent(S.key)}/skill`, {
         method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name }) });
       S.skill = r.skill;
       renderSkills();
@@ -1624,8 +1623,7 @@ states:
   }
   function connect(key) {
     if (S.ws) { S.wsWanted = false; S.ws.close(); }
-    const proto = location.protocol === 'https:' ? 'wss' : 'ws';
-    const ws = new WebSocket(`${proto}://${location.host}/ws/${encodeURIComponent(key)}${token ? `?token=${encodeURIComponent(token)}` : ''}`);
+    const ws = new WebSocket(`ws/${encodeURIComponent(key)}${token ? `?token=${encodeURIComponent(token)}` : ''}`);
     S.ws = ws;
     S.wsWanted = true;
     ws.onopen = () => { S.retry = 0; connState(); };
@@ -1690,7 +1688,7 @@ states:
   async function openChat(key, { reconnect = false } = {}) {
     let items;
     try {
-      items = await api(`/api/chats/${encodeURIComponent(key)}/transcript`);
+      items = await api(`api/chats/${encodeURIComponent(key)}/transcript`);
     } catch (e) {
       if (e.status === 404 && !reconnect) { await newChat(); return; }
       if (reconnect) { setTimeout(() => openChat(key, { reconnect: true }), Math.min(10000, 800 * 2 ** S.retry++)); connState(); return; }
@@ -1729,14 +1727,14 @@ states:
     closeDreamStage();
     closePromptLoopStage();
     try {
-      const { key } = await api('/api/chats', { method: 'POST' });
+      const { key } = await api('api/chats', { method: 'POST' });
       await openChat(key);
       await refreshChats();
     } catch (e) { toast(e.message, true); }
   }
   $('#dreamBtn').onclick = () => ($('#dreamStage').hidden ? openDreamStage() : closeDreamStage());
   async function refreshChats() {
-    try { S.chats = await api('/api/chats'); } catch { return; }
+    try { S.chats = await api('api/chats'); } catch { return; }
     updateTitle();
     if (!$('#chatMenu').hidden) renderChatList();
   }

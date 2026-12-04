@@ -654,6 +654,10 @@ uv run kentc-breezeman --workspace ~/work --effort low      # open http://127.0.
 # also: --base-url, --model, --persona FILE, --max-turns, --skills DIR; non-loopback bind needs --token (or KENTC_BREEZEMAN_TOKEN)
 ```
 
+Breezeman also works under a URL prefix such as `/tools/breezeman/`. Use the trailing slash,
+and configure the reverse proxy to strip the prefix and forward WebSocket upgrades. The UI resolves
+its assets, API calls, chat sockets, and Studio links relative to the Breezeman page.
+
 - **Left, foldable: workspace.** Lazy folder tree of the workspace (`.kentc-agent/`, `.git`,
   `__pycache__` hidden). Drop files on the panel or on a folder, or use ⇪: uploads stay inside the workspace,
   max 50 MB each, and never overwrite (`name (1).ext`). Click a file to preview it; `+ attach` (or drag it onto

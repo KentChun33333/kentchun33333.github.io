@@ -15,11 +15,13 @@ import secrets
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
+from urllib.parse import quote
 
 from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile, WebSocket, WebSocketDisconnect
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
 from fastapi.staticfiles import StaticFiles
+from starlette._utils import get_route_path
 
 from kentc_agent.adapters.llm import LLMError
 from kentc_agent.skills import SkillError
@@ -75,8 +77,9 @@ def create_app(runtime: Runtime, token: str = "") -> FastAPI:
 
     @app.middleware("http")
     async def guard(request: Request, call_next):
-        is_studio_api = request.url.path.startswith("/studios/") and "/api/" in request.url.path
-        if request.url.path.startswith("/api") or is_studio_api:
+        path = get_route_path(request.scope)
+        is_api = path.startswith("/api") or (path.startswith("/studios/") and "/api/" in path)
+        if is_api:
             supplied = request.headers.get("x-api-token") or ""
             header = request.headers.get("authorization", "")
             if header.lower().startswith("bearer "):
@@ -84,7 +87,7 @@ def create_app(runtime: Runtime, token: str = "") -> FastAPI:
             if not authorized(supplied):
                 return JSONResponse({"detail": "unauthorized"}, status_code=401)
         response = await call_next(request)
-        if not request.url.path.startswith("/api") and not is_studio_api:
+        if not is_api:
             response.headers["Cache-Control"] = "no-cache"
         return response
 
@@ -379,7 +382,7 @@ def create_app(runtime: Runtime, token: str = "") -> FastAPI:
 
     @app.get("/studios/{studio_id}")
     def studio_slash(studio_id: str) -> RedirectResponse:
-        return RedirectResponse(url=f"/studios/{studio_id}/", status_code=307)
+        return RedirectResponse(url=f"./{quote(studio_id, safe='')}/", status_code=307)
 
     @app.api_route("/studios/{studio_id}/{rest:path}", methods=["GET", "POST", "PUT", "PATCH", "DELETE"])
     async def studio_dispatch(studio_id: str, rest: str, request: Request) -> Response:

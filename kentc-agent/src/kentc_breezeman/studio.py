@@ -221,7 +221,7 @@ class StudioRegistry:
             "folder": rel or ".",
             "apps": apps,
             "cases": case_count,
-            "url": f"/studios/{sid}/",
+            "url": f"studios/{sid}/",
         }
 
     def list_studios(self) -> list[dict[str, Any]]:

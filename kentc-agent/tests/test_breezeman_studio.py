@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import pytest
 from fastapi.testclient import TestClient
 
 from kentc_agent.config import Settings
@@ -20,9 +21,9 @@ class _DummyLLM:
         return _Info()
 
 
-def _client(tmp_path: Path, token: str = "") -> TestClient:
+def _client(tmp_path: Path, token: str = "", prefix: str = "") -> TestClient:
     rt = Runtime(tmp_path, Settings(), _DummyLLM())
-    return TestClient(create_app(rt, token=token))
+    return TestClient(create_app(rt, token=token), root_path=prefix)
 
 
 def test_create_and_mount_studio_folder(tmp_path: Path) -> None:
@@ -46,9 +47,8 @@ def test_create_and_mount_studio_folder(tmp_path: Path) -> None:
 
         redir = client.get(f"/studios/{st['id']}", follow_redirects=False)
         assert redir.status_code == 307
-        assert redir.headers["location"] == f"/studios/{st['id']}/"
-
-        html = client.get(f"/studios/{st['id']}/")
+        html = client.get(f"/studios/{st['id']}")
+        assert html.url.path == f"/studios/{st['id']}/"
         assert html.status_code == 200, html.text
         assert 'href="assets/css/app.css"' in html.text
 
@@ -76,21 +76,27 @@ def test_create_and_mount_studio_folder(tmp_path: Path) -> None:
         assert {"app.yaml", "studio.yaml", "cases"}.issubset(names)
 
 
-def test_autodiscover_plain_app_yaml_folder_and_token_guard(tmp_path: Path) -> None:
+@pytest.mark.parametrize("prefix", ["", "/tools/breezeman"])
+def test_autodiscover_plain_app_yaml_folder_and_token_guard(tmp_path: Path, prefix: str) -> None:
     custom = tmp_path / "custom-kyc"
     custom.mkdir()
     (custom / "app.yaml").write_text(BLANK_APP_YAML.format(title="Custom KYC"), encoding="utf-8")
 
-    with _client(tmp_path, token="s3cr3t") as client:
-        assert client.get("/api/studios").status_code == 401
-        listed = client.get("/api/studios", headers={"x-api-token": "s3cr3t"})
+    with _client(tmp_path, token="s3cr3t", prefix=prefix) as client:
+        studios_url = f"{prefix}/api/studios"
+        assert client.get(studios_url).status_code == 401
+        listed = client.get(studios_url, headers={"x-api-token": "s3cr3t"})
         assert listed.status_code == 200
         studios = listed.json()
         assert len(studios) == 1
         sid = studios[0]["id"]
         assert studios[0]["name"] == "Custom KYC"
 
-        assert client.get(f"/studios/{sid}/api/apps").status_code == 401
-        ok = client.get(f"/studios/{sid}/api/apps", headers={"x-api-token": "s3cr3t"})
+        studio = client.base_url.join(f"{prefix}/").join(studios[0]["url"])
+        assert studio.path == f"{prefix}/studios/{sid}/"
+        assert client.get(str(studio).rstrip("/")).url == studio
+        apps_url = studio.join("api/apps")
+        assert client.get(apps_url).status_code == 401
+        ok = client.get(apps_url, headers={"x-api-token": "s3cr3t"})
         assert ok.status_code == 200, ok.text
         assert ok.json()[0]["title"] == "Custom KYC"
