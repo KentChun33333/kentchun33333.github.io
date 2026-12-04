@@ -92,11 +92,13 @@ a { color: var(--blue) }
 .shell.left-closed.right-closed { grid-template-columns: var(--rail) minmax(0, 1fr) var(--rail) }
 
 .side { background: var(--paper); display: grid; grid-template-rows: auto 1fr; min-height: 0; min-width: 0; position: relative; overflow: hidden }
-.side.left { border-right: 1px solid var(--line); grid-template-rows: repeat(5, auto) minmax(0, 1fr) auto }
+.side.left { border-right: 1px solid var(--line); grid-template-rows: auto auto auto minmax(0, 1fr) auto }
 .side.right { grid-column: 3; border-left: 1px solid var(--line) }
 .side-head { display: flex; align-items: center; gap: 8px; padding: 12px 14px; border-bottom: 1px solid var(--line2); min-height: 52px }
-.side-head.left-heading, .side-head.task-head { padding: 8px 12px; min-height: 40px; border: 0 }
-.task-head h2 { color: var(--muted) }
+.side-head.left-heading { padding: 8px 12px; min-height: 40px; border: 0 }
+.left-tabs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; padding: 8px 12px; border-bottom: 1px solid var(--line2) }
+.left-tabs .btn[aria-selected="true"] { background: var(--accent-soft); color: var(--accent); border-color: var(--accent) }
+.left-view { display: flex; flex-direction: column; min-height: 0 }
 .side-head h2 { font-size: 12px; letter-spacing: .1em; margin: 0; flex: 1 }
 .side-actions { display: flex; gap: 6px }
 .side-body, .tab-body { min-height: 0; overflow-y: auto }
@@ -104,17 +106,18 @@ a { color: var(--blue) }
 .fold:hover { background: var(--button-hover); border-color: var(--ink) }
 .rail-label { display: none }
 .side.closed .side-head { padding: 12px 9px; justify-content: center }
-.side.closed .side-head > :not(.fold), .side.closed .side-body, .side.closed .tab-body, .side.closed .task-manager,
-.side.closed .side-subhead, .side.closed .left-nav, .side.closed .task-head, .side.closed .side-status { display: none !important }
+.side.closed .side-head > :not(.fold), .side.closed .tab-body, .side.closed .left-nav, .side.closed .left-tabs,
+.side.closed .left-view, .side.closed .side-status { display: none !important }
 .side.closed .rail-label { display: block; writing-mode: vertical-rl; font: 600 10px var(--mono); letter-spacing: .2em; color: var(--muted);
   justify-self: center; padding-top: 10px; cursor: pointer }
 
 /* ------------------------------------------------------------------ task manager */
-.task-manager { border-bottom: 1px solid var(--line); display: flex; flex-direction: column; min-height: 0; max-height: 36vh; background: var(--panel) }
+.task-toolbar { display: flex; gap: 6px; padding: 8px 12px; border-bottom: 1px solid var(--line2) }
 .task-form { padding: 8px 10px; border-bottom: 1px solid var(--line2); display: grid; gap: 6px; background: var(--paper) }
 .task-form .input { padding: 6px 8px; font-size: 12px }
 .task-form-actions { display: flex; gap: 6px; justify-content: flex-end }
-.task-table-wrap { overflow-y: auto; min-height: 0 }
+.task-table-wrap { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain }
+.task-table-wrap:focus-visible { outline-offset: -2px }
 .task-table { width: 100%; border-collapse: collapse; font-size: 12px; table-layout: fixed }
 .task-table th { position: sticky; top: 0; background: var(--panel); border-bottom: 1px solid var(--line); padding: 5px 8px; text-align: left;
   font: 600 10px var(--mono); color: var(--muted); letter-spacing: .04em; z-index: 1 }
@@ -154,7 +157,7 @@ a { color: var(--blue) }
 .side-subhead h2 { font-size: 11px; letter-spacing: .1em; margin: 0; flex: 1; color: var(--muted) }
 
 /* ------------------------------------------------------------------ workspace tree */
-.side-body { padding: 6px 12px 10px; display: flex; flex-direction: column; gap: 8px }
+.side-body { flex: 1; overscroll-behavior: contain; padding: 6px 12px 10px; display: flex; flex-direction: column; gap: 8px }
 .side-body.drag { background: var(--accent-soft) }
 .upload-target { padding: 0 6px; font: 10.5px var(--mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
 .tree { display: grid; gap: 1px; font-size: 13px }

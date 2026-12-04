@@ -28,14 +28,15 @@
       <button class="btn secondary small promptloop-top-btn" id="promptloopBtn" type="button" aria-pressed="false" title="Finite-State Workflow YAML Settings">Workflows</button>
       <button class="btn secondary small dream-top-btn" id="dreamBtn" type="button" aria-pressed="false" title="User-level Memory &amp; Dreaming Scheduler"><span class="dot" id="dreamTopDot"></span>Dreaming</button>
     </nav>
-    <div class="side-head task-head">
-      <h2>TASKS</h2>
-      <div class="side-actions">
+    <div class="left-tabs" id="leftTabs" role="tablist" aria-label="Sidebar">
+      <button class="btn secondary small" id="tasksTab" type="button" role="tab" aria-controls="tasksView" aria-selected="true">Tasks</button>
+      <button class="btn secondary small" id="filesTab" type="button" role="tab" aria-controls="filesView" aria-selected="false" tabindex="-1">Files</button>
+    </div>
+    <section class="left-view" id="tasksView" role="tabpanel" aria-labelledby="tasksTab">
+      <div class="task-toolbar">
         <button class="btn secondary small" id="newTaskBtn" type="button" title="Create a new task with its own folder">+ Task</button>
         <button class="btn secondary small" id="newStudioBtn" type="button" title="Create a 3-step Studio folder with control table">+ Studio</button>
       </div>
-    </div>
-    <div class="task-manager" id="taskManager">
       <form class="task-form" id="taskForm" hidden>
         <input class="input" id="taskNameInput" type="text" placeholder="Task name (e.g. Q3 KYC Review)" required maxlength="120">
         <input class="input mono" id="taskFolderInput" type="text" placeholder="Folder (optional, default tasks/<name>)">
@@ -57,7 +58,7 @@
           <button class="btn secondary small" id="studioCancelBtn" type="button">Cancel</button>
         </div>
       </form>
-      <div class="task-table-wrap">
+      <div class="task-table-wrap" role="region" aria-label="Task list" tabindex="0">
         <table class="task-table" aria-label="Task manager">
           <thead>
             <tr><th>Task</th><th>Status</th><th></th></tr>
@@ -65,19 +66,21 @@
           <tbody id="taskList"></tbody>
         </table>
       </div>
-    </div>
-    <div class="side-subhead">
-      <h2 id="wsLabel">WORKSPACE</h2>
-      <div class="side-actions">
-        <button class="icon-btn" id="treeRefresh" title="Refresh">↻</button>
-        <label class="icon-btn" title="Upload files"><input type="file" id="uploadInput" multiple hidden>⇪</label>
+    </section>
+    <section class="left-view" id="filesView" role="tabpanel" aria-labelledby="filesTab" hidden>
+      <div class="side-subhead">
+        <h2 id="wsLabel">WORKSPACE</h2>
+        <div class="side-actions">
+          <button class="icon-btn" id="treeRefresh" title="Refresh">↻</button>
+          <label class="icon-btn" title="Upload files"><input type="file" id="uploadInput" multiple hidden>⇪</label>
+        </div>
       </div>
-    </div>
-    <div class="side-body" id="treeZone">
-      <div class="upload-target caption" id="uploadTarget"></div>
-      <div class="tree" id="tree" role="tree"></div>
-      <div class="dropzone" id="dropzone"><b>Drop files to upload</b><span>or use ⇪ · max 50 MB each · never overwrites</span></div>
-    </div>
+      <div class="side-body" id="treeZone">
+        <div class="upload-target caption" id="uploadTarget"></div>
+        <div class="tree" id="tree" role="tree"></div>
+        <div class="dropzone" id="dropzone"><b>Drop files to upload</b><span>or use ⇪ · max 50 MB each · never overwrites</span></div>
+      </div>
+    </section>
     <footer class="side-status">
       <span class="pill" id="modelPill" title="LLM server"><span class="dot"></span><span>connecting…</span></span>
     </footer>

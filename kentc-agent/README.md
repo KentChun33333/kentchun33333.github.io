@@ -658,10 +658,11 @@ Breezeman also works under a URL prefix such as `/tools/breezeman/`. Use the tra
 and configure the reverse proxy to strip the prefix and forward WebSocket upgrades. The UI resolves
 its assets, API calls, chat sockets, and Studio links relative to the Breezeman page.
 
-- **Left, foldable: navigation and workspace.** The compact sidebar holds the chat picker, Workflows,
-  Dreaming, and the lazy workspace tree (`.kentc-agent/`, `.git`, `__pycache__` hidden).
+- **Left, foldable: navigation and workspace.** Below the chat picker, Workflows, and Dreaming,
+  **Tasks** has its own scrolling list. **Files** shows the folder tree for the selected task or Studio,
+  or the main workspace when none is selected (`.kentc-agent/`, `.git`, `__pycache__` hidden).
   Model status appears at the bottom of the sidebar.
-  Drop files on the panel or on a folder, or use ⇪: uploads stay inside the workspace,
+  In Files, drop files on the tree or a folder, or use ⇪: uploads stay inside the workspace,
   max 50 MB each, and never overwrite (`name (1).ext`). Click a file to preview it; `+ attach` (or drag it onto
   the composer) sends it with the next message through the same document policy as `/attach` in the CLI.
 - **Middle: chat** over a WebSocket (`/ws/<chat>`). Answers stream as Markdown; each turn shows its tool
