@@ -646,7 +646,7 @@ uv run kentc-agent -w ~/cases/ter --workflow ter-case-review \
 
 ## Breezeman chat (web UI over kentc-agent)
 
-A three-pane chat UI with a warm ink sidebar, a teal-and-plum chat canvas, and an indigo agent panel.
+A three-pane chat UI with a warm graph-paper canvas, white cards, and soft pastel status colors.
 Each chat is a fresh `kentc_agent` main agent.
 One command runs the web server and the agent runtime in the same process:
 
