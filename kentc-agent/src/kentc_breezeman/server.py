@@ -4,7 +4,7 @@
     kentc-breezeman -w ~/work --effort low --persona personas/catty.md
 
 Each chat is a fresh main agent with its own session journal in <workspace>/.kentc-agent/sessions/;
-saved sessions can be resumed from the chat list. Model settings load like kentc-agent's
+select an existing task to resume its chat. Model settings load like kentc-agent's
 (~/.config/kentc-agent/config.yaml, <workspace>/.kentc-agent/config.yaml, KENTC_AGENT_*).
 """
 

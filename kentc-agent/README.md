@@ -658,8 +658,8 @@ Breezeman also works under a URL prefix such as `/tools/breezeman/`. Use the tra
 and configure the reverse proxy to strip the prefix and forward WebSocket upgrades. The UI resolves
 its assets, API calls, chat sockets, and Studio links relative to the Breezeman page.
 
-- **Left, foldable: navigation and workspace.** Below the chat picker, Workflows, and Dreaming,
-  **Tasks** has its own scrolling list. **Files** shows the folder tree for the selected task or Studio,
+- **Left, foldable: navigation and workspace.** Below Workflows and Dreaming, **Tasks** has its own
+  scrolling list. **Files** shows the folder tree for the selected task or Studio,
   or the main workspace when none is selected (`.kentc-agent/`, `.git`, `__pycache__` hidden).
   Model status appears at the bottom of the sidebar.
   In Files, drop files on the tree or a folder, or use ⇪: uploads stay inside the workspace,
@@ -669,8 +669,7 @@ its assets, API calls, chat sockets, and Studio links relative to the Breezeman 
   calls (click a tool chip for arguments and result). Thinking is shown only in the *Live* panel. **Stop** ends the run at the next streamed token
   or tool start, and the conversation stays usable, as with Ctrl-C in the CLI. A bash command that is already
   running finishes or times out first. **Compact** forces topic compaction.
-  **+ New chat** creates a new session and a new main agent. The chat list resumes any saved session in
-  `.kentc-agent/sessions/`, including CLI sessions, with a fresh agent replayed from the journal.
+  **+ Task** creates a task with its own chat. Select an existing task to resume its saved session.
 - **Right, foldable: agent.** *Live* shows every event: thinking, writing, tool calls with results,
   compaction, big-result routing, and sub-agents (`document`, `web`). Late or reloaded tabs get the
   buffered events of the chat. *Context* shows what the next model call sees: system prompt, persona,

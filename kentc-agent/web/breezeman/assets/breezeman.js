@@ -9,10 +9,6 @@
   const fmtTok = n => (n >= 1000 ? `${(n / 1000).toFixed(1)}k` : String(n || 0));
   const fmtSize = n => (n == null ? '' : n < 1024 ? `${n} B` : n < 1048576 ? `${(n / 1024).toFixed(0)} KB` : `${(n / 1048576).toFixed(1)} MB`);
   const clock = t => new Date(t * 1000).toLocaleTimeString([], { hour12: false });
-  const ago = t => {
-    const s = Date.now() / 1000 - t;
-    return s < 60 ? 'just now' : s < 3600 ? `${Math.floor(s / 60)}m ago` : s < 86400 ? `${Math.floor(s / 3600)}h ago` : new Date(t * 1000).toLocaleDateString();
-  };
   const oneLine = (s, n = 120) => { const t = String(s || '').replace(/\s+/g, ' ').trim(); return t.length > n ? `${t.slice(0, n)}…` : t; };
   const pretty = v => { try { return typeof v === 'string' ? JSON.stringify(JSON.parse(v), null, 2) : JSON.stringify(v, null, 2); } catch { return String(v); } };
   const argLine = args => {
@@ -147,7 +143,7 @@
   const S = {
     key: null, ws: null, wsWanted: false, retry: 0, busy: null, seq: 0, tokens: 0, window: 0,
     attachments: [], selectedDir: '', openDirs: new Set(JSON.parse(localStorage.getItem('breezeman-open-dirs') || '[]')),
-    block: null, lastUserText: null, chats: [], tasks: [], studios: [], activeTaskId: null, activeStudioId: null, ctx: null, ctxStale: true, unread: 0,
+    block: null, lastUserText: null, tasks: [], studios: [], activeTaskId: null, activeStudioId: null, ctx: null, ctxStale: true, unread: 0,
     pending: {}, lastFeed: null, liveFilter: 'all', ctxFilter: 'all', runStart: 0, skill: null, skills: null,
   };
 
@@ -164,10 +160,7 @@
     localStorage.setItem(`breezeman-${side}`, open ? '1' : '0');
     const fold = side === 'left' ? $('#leftFold') : $('#rightFold');
     fold.textContent = side === 'left' ? (open ? '«' : '»') : (open ? '»' : '«');
-    if (side === 'left') {
-      fold.setAttribute('aria-expanded', String(open));
-      if (!open) closeMenu();
-    }
+    if (side === 'left') fold.setAttribute('aria-expanded', String(open));
     if (side === 'right' && open) { clearUnread(); if (activeTab() === 'context' && S.ctxStale) loadContext(); }
   }
   const panelOpen = side => !(side === 'left' ? $('#leftPanel') : $('#rightPanel')).classList.contains('closed');
@@ -416,7 +409,6 @@
       $('#taskForm').reset();
       $('#taskForm').hidden = true;
       await refreshTasks();
-      await refreshChats();
       await selectTask(task);
       toast(`Task “${task.name}” created (${task.folder})`);
     } catch (err) { toast(err.message, true); }
@@ -1607,7 +1599,7 @@ states:
       showTab('context');
       $('#ctxSearch').focus();
       $('#ctxSearch').select();
-    } else if (e.key === 'Escape' && !$('#chatMenu').hidden) closeMenu();
+    }
   });
   function contextChanged() {
     S.ctxStale = true;
@@ -1708,7 +1700,6 @@ states:
       if (ev.tokens != null) { S.tokens = ev.tokens; meter(); }
       contextChanged();
       renderTree();      // the agent may have created or changed files
-      refreshChats();
   refreshTasks();
   loadDream();
   refreshStudios();
@@ -1743,7 +1734,6 @@ states:
     if (!reconnect) { S.tokens = 0; meter(); }
     connect(key);
     contextChanged();
-    updateTitle();
     const task = S.tasks.find(t => t.chat_key === key);
     const prev = S.activeTaskId;
     S.activeTaskId = task ? task.id : null;
@@ -1765,47 +1755,9 @@ states:
     try {
       const { key } = await api('api/chats', { method: 'POST' });
       await openChat(key);
-      await refreshChats();
     } catch (e) { toast(e.message, true); }
   }
   $('#dreamBtn').onclick = () => navigateFromSidebar($('#dreamStage').hidden ? openDreamStage : closeDreamStage);
-  async function refreshChats() {
-    try { S.chats = await api('api/chats'); } catch { return; }
-    updateTitle();
-    if (!$('#chatMenu').hidden) renderChatList();
-  }
-  function updateTitle() {
-    const c = S.chats.find(x => x.key === S.key);
-    const title = c?.title || 'New chat';
-    $('#chatTitle').textContent = title;
-    document.title = `${title} · Breezeman`;
-  }
-  function renderChatList() {
-    const q = $('#chatFilter').value.trim().toLowerCase();
-    const rows = S.chats.filter(c => !q || `${c.title} ${c.key}`.toLowerCase().includes(q));
-    $('#chatList').innerHTML = rows.length ? rows.map(c =>
-      `<button class="chat-item${c.key === S.key ? ' current' : ''}" data-key="${esc(c.key)}" role="option"><b>${esc(c.title || 'New chat')}</b><small>${esc(ago(c.updated))} · ${c.messages} messages · ${esc(c.key)}</small>${c.busy ? '<span class="tag">● RUNNING</span>' : ''}</button>`).join('')
-      : '<div class="placeholder">No chats match.</div>';
-  }
-  function closeMenu() { $('#chatMenu').hidden = true; $('#chatPickerBtn').setAttribute('aria-expanded', 'false'); }
-  $('#chatPickerBtn').onclick = async () => {
-    const menu = $('#chatMenu');
-    if (!menu.hidden) { closeMenu(); return; }
-    menu.hidden = false;
-    $('#chatPickerBtn').setAttribute('aria-expanded', 'true');
-    $('#chatFilter').value = '';
-    renderChatList();
-    $('#chatFilter').focus();
-    await refreshChats();
-  };
-  $('#chatFilter').addEventListener('input', renderChatList);
-  $('#chatList').onclick = e => {
-    const b = e.target.closest('.chat-item');
-    if (!b) return;
-    closeMenu();
-    if (b.dataset.key !== S.key) navigateFromSidebar(() => openChat(b.dataset.key));
-  };
-  document.addEventListener('click', e => { if (!$('#chatMenu').hidden && !e.target.closest('#chatPicker')) closeMenu(); });
   window.addEventListener('hashchange', () => {
     const key = decodeURIComponent(location.hash.slice(1));
     if (key && key !== S.key) openChat(key);
@@ -1816,7 +1768,6 @@ states:
   renderTree();
   health();
   setInterval(health, 30000);
-  refreshChats();
   refreshTasks();
   loadDream();
   refreshStudios();
