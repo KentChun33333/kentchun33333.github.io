@@ -8,32 +8,28 @@
 <link rel="stylesheet" href="assets/breezeman.css">
 </head>
 <body>
-<header class="topbar">
-  <div class="brand">
-    <div class="bank-logo" aria-label="Breezeman"><i aria-hidden="true">B</i><span>Breezeman</span></div>
-    <div class="brand-copy">kentc-agent<br><small id="wsName" class="mono"></small></div>
-  </div>
-  <div class="top-actions">
-    <div class="chat-picker" id="chatPicker">
-      <button class="top-action picker-btn" id="chatPickerBtn" aria-haspopup="listbox" aria-expanded="false">
-        <span id="chatTitle">New chat</span><span class="caret">▾</span>
-      </button>
-      <div class="picker-menu" id="chatMenu" hidden>
-        <input class="input" id="chatFilter" type="search" placeholder="Search chats" aria-label="Search chats">
-        <div class="picker-list" id="chatList" role="listbox"></div>
-      </div>
-    </div>
-    <button class="btn secondary small promptloop-top-btn" id="promptloopBtn" type="button" title="Finite-State Workflow YAML Settings"><span>Workflows</span></button>
-    <button class="btn secondary small dream-top-btn" id="dreamBtn" type="button" title="User-level Memory &amp; Dreaming Scheduler"><span class="dot" id="dreamTopDot"></span><span>Dreaming</span></button>
-    <span class="pill" id="modelPill" title="LLM server"><span class="dot"></span><span>connecting…</span></span>
-  </div>
-</header>
-
 <main class="shell" id="shell">
   <!-- ============================================================ workspace -->
-  <aside class="side left" id="leftPanel" aria-label="Tasks and Workspace">
-    <div class="side-head">
-      <button class="fold" id="leftFold" title="Fold workspace panel" aria-label="Fold workspace panel">«</button>
+  <aside class="side left" id="leftPanel" aria-label="Breezeman navigation and workspace">
+    <header class="side-head left-heading">
+      <button class="fold" id="leftFold" type="button" title="Toggle left sidebar" aria-label="Toggle left sidebar" aria-controls="leftNav" aria-expanded="true">«</button>
+      <div class="brand"><span class="brand-mark" aria-hidden="true">B</span><strong>Breezeman</strong><small id="wsName" class="mono"></small></div>
+      <span class="pill" id="modelPill" title="LLM server"><span class="dot"></span><span>connecting…</span></span>
+    </header>
+    <nav class="left-nav" id="leftNav" aria-label="Breezeman views">
+      <div class="chat-picker" id="chatPicker">
+        <button class="btn secondary small picker-btn" id="chatPickerBtn" type="button" aria-haspopup="listbox" aria-expanded="false">
+          <span id="chatTitle">New chat</span><span class="caret">▾</span>
+        </button>
+        <div class="picker-menu" id="chatMenu" hidden>
+          <input class="input" id="chatFilter" type="search" placeholder="Search chats" aria-label="Search chats">
+          <div class="picker-list" id="chatList" role="listbox"></div>
+        </div>
+      </div>
+      <button class="btn secondary small promptloop-top-btn" id="promptloopBtn" type="button" title="Finite-State Workflow YAML Settings"><span>Workflows</span></button>
+      <button class="btn secondary small dream-top-btn" id="dreamBtn" type="button" title="User-level Memory &amp; Dreaming Scheduler"><span class="dot" id="dreamTopDot"></span><span>Dreaming</span></button>
+    </nav>
+    <div class="side-head task-head">
       <h2>TASKS</h2>
       <div class="side-actions">
         <button class="btn small" id="newTaskBtn" type="button" title="Create a new task with its own folder">+ Task</button>

@@ -152,13 +152,22 @@
   };
 
   // ---------------------------------------------------------------- panels
+  const compactLayout = matchMedia('(max-width: 860px)');
   function setPanel(side, open) {
     const panel = side === 'left' ? $('#leftPanel') : $('#rightPanel');
+    if (open && compactLayout.matches) {
+      const other = side === 'left' ? 'right' : 'left';
+      if (panelOpen(other)) setPanel(other, false);
+    }
     panel.classList.toggle('closed', !open);
     $('#shell').classList.toggle(`${side}-closed`, !open);
     localStorage.setItem(`breezeman-${side}`, open ? '1' : '0');
     const fold = side === 'left' ? $('#leftFold') : $('#rightFold');
     fold.textContent = side === 'left' ? (open ? '«' : '»') : (open ? '»' : '«');
+    if (side === 'left') {
+      fold.setAttribute('aria-expanded', String(open));
+      if (!open) closeMenu();
+    }
     if (side === 'right' && open) { clearUnread(); if (activeTab() === 'context' && S.ctxStale) loadContext(); }
   }
   const panelOpen = side => !(side === 'left' ? $('#leftPanel') : $('#rightPanel')).classList.contains('closed');
@@ -186,19 +195,30 @@
     $('#liveBadge').textContent = S.unread > 99 ? '99+' : S.unread;
   }
   function clearUnread() { if (activeTab() !== 'live') return; S.unread = 0; $('#liveBadge').hidden = true; }
-  setPanel('left', localStorage.getItem('breezeman-left') !== '0');
-  setPanel('right', localStorage.getItem('breezeman-right') !== '0');
+  const initialPanelOpen = side => {
+    const saved = localStorage.getItem(`breezeman-${side}`);
+    return saved == null ? !compactLayout.matches : saved === '1';
+  };
+  const startLeftOpen = initialPanelOpen('left');
+  setPanel('right', initialPanelOpen('right') && !(compactLayout.matches && startLeftOpen));
+  setPanel('left', startLeftOpen);
+
+  function navigateFromSidebar(showView) {
+    showView();
+    if (compactLayout.matches) setPanel('left', false);
+  }
 
   // ---------------------------------------------------------------- health
   async function health() {
     const pill = $('#modelPill');
     try {
       const h = await api('api/health');
-      $('#wsName').textContent = h.name || '.';
+      const workspaceName = $('#wsName');
+      workspaceName.textContent = workspaceName.title = h.name || '.';
       if (h.model.online) {
         pill.className = 'pill ok';
         pill.lastElementChild.textContent = `${h.model.id} · ${fmtTok(h.model.context)}`;
-        pill.title = 'LLM server online';
+        pill.title = pill.lastElementChild.textContent;
         if (!S.window) { S.window = h.model.context; meter(); }
       } else {
         pill.className = 'pill bad';
@@ -741,7 +761,7 @@ states:
     const row = e.target.closest('.dream-node-row');
     if (row) openPreview(`memory/${row.dataset.path}`, true);
   });
-  $('#promptloopBtn').onclick = () => (inPromptLoopMode() ? closePromptLoopStage() : openPromptLoopStage());
+  $('#promptloopBtn').onclick = () => navigateFromSidebar(inPromptLoopMode() ? closePromptLoopStage : openPromptLoopStage);
   $('#plBackChat').onclick = closePromptLoopStage;
   $('#plNewBtn').onclick = startNewPromptLoop;
   $('#plRefreshBtn').onclick = () => loadWorkflows();
@@ -1732,7 +1752,7 @@ states:
       await refreshChats();
     } catch (e) { toast(e.message, true); }
   }
-  $('#dreamBtn').onclick = () => ($('#dreamStage').hidden ? openDreamStage() : closeDreamStage());
+  $('#dreamBtn').onclick = () => navigateFromSidebar($('#dreamStage').hidden ? openDreamStage : closeDreamStage);
   async function refreshChats() {
     try { S.chats = await api('api/chats'); } catch { return; }
     updateTitle();
@@ -1767,7 +1787,7 @@ states:
     const b = e.target.closest('.chat-item');
     if (!b) return;
     closeMenu();
-    if (b.dataset.key !== S.key) openChat(b.dataset.key);
+    if (b.dataset.key !== S.key) navigateFromSidebar(() => openChat(b.dataset.key));
   };
   document.addEventListener('click', e => { if (!$('#chatMenu').hidden && !e.target.closest('#chatPicker')) closeMenu(); });
   window.addEventListener('hashchange', () => {
