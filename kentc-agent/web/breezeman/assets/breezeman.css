@@ -7,9 +7,10 @@
   --ink: #f2e7d8; --muted: #c0b19e; --line: #473c32; --line2: #352d26; --line-strong: #7c6957;
   --bg: #151310; --paper: #201c18; --panel: #28231e; --raised: #332b24;
   --button: #40362d; --button-hover: #514237; --button-line: #a18b74;
-  --red: #f2a395; --redsoft: #3c2723; --redline: #855146;
-  --green: #b6ca9d; --greensoft: #293329; --amber: #eac487; --ambersoft: #382e21;
-  --blue: #b4c6da; --bluesoft: #29303a; --purple: #d1b7d0; --purplesoft: #352936;
+  --red: #f5a395; --redsoft: #3c2723; --redline: #855146;
+  --green: #bed992; --greensoft: #303922; --amber: #efc473; --ambersoft: #382e21;
+  --blue: #a9c9fc; --bluesoft: #263349; --purple: #e0b2e0; --purplesoft: #3b2840;
+  --teal: #94d9cd; --tealsoft: #203a36;
   --shadow: 0 16px 42px rgb(0 0 0 / .35); --shadow-sm: 0 3px 12px rgb(0 0 0 / .22);
   --mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
   --left: 340px; --right: 430px; --rail: 42px;
@@ -46,7 +47,25 @@ a { color: var(--blue) }
 .pill.busy .dot, .conn.busy .dot { background: var(--amber); animation: pulse 1.2s infinite }
 .left-nav { display: flex; gap: 6px; padding: 2px 12px 8px; border-bottom: 1px solid var(--line) }
 .left-nav .btn.small { min-height: 26px; padding: 4px 8px; font-size: 11px }
-.left-nav .btn.secondary:not(:hover):not([aria-pressed="true"]) { background: var(--panel) }
+
+#promptloopBtn { --tint: var(--blue) }
+#dreamBtn { --tint: var(--purple) }
+#newTaskBtn { --tint: var(--accent) }
+#newStudioBtn { --tint: var(--green) }
+#toggleFilesBtn { --tint: var(--teal) }
+:is(.left-nav, .task-toolbar) .btn.secondary {
+  color: var(--tint);
+  background: color-mix(in srgb, var(--tint) 13%, var(--paper));
+  border-color: color-mix(in srgb, var(--tint) 68%, var(--paper));
+}
+:is(.left-nav, .task-toolbar) .btn.secondary:hover {
+  background: color-mix(in srgb, var(--tint) 22%, var(--paper));
+  border-color: var(--tint);
+}
+:is(.left-nav, .task-toolbar) .btn.secondary:is([aria-pressed="true"], [aria-expanded="true"]) {
+  background: color-mix(in srgb, var(--tint) 27%, var(--paper));
+  border-color: var(--tint);
+}
 
 /* ------------------------------------------------------------------ buttons and inputs */
 .btn { border: 0; border-radius: 6px; background: var(--accent); color: var(--on-accent); font-size: 13px; font-weight: 700; padding: 9px 14px;
@@ -97,7 +116,6 @@ a { color: var(--blue) }
 
 /* ------------------------------------------------------------------ task manager */
 .task-toolbar { display: flex; gap: 6px; padding: 8px 12px; border-bottom: 1px solid var(--line2) }
-.task-toolbar .btn[aria-expanded="true"] { background: var(--accent-soft); color: var(--accent); border-color: var(--accent) }
 .task-form { padding: 8px 10px; border-bottom: 1px solid var(--line2); display: grid; gap: 6px; background: var(--paper) }
 .task-form .input { padding: 6px 8px; font-size: 12px }
 .task-form-actions { display: flex; gap: 6px; justify-content: flex-end }
@@ -184,11 +202,11 @@ a { color: var(--blue) }
 
 .msg { margin-bottom: 18px; animation: rise .25s ease-out }
 .msg.user { display: flex; justify-content: flex-end }
-.msg.user .bubble { background: var(--raised); color: var(--ink); border: 1px solid var(--line); border-radius: 12px 12px 3px 12px; padding: 10px 14px; max-width: 78%; white-space: pre-wrap;
+.msg.user .bubble { background: var(--tealsoft); color: var(--ink); border: 1px solid color-mix(in srgb, var(--teal) 36%, var(--tealsoft)); border-radius: 12px 12px 3px 12px; padding: 10px 14px; max-width: 78%; white-space: pre-wrap;
   line-height: 1.5; word-break: break-word }
 .msg.user .bubble.long { max-height: 220px; overflow: hidden; position: relative; cursor: pointer }
 .msg.user .bubble.long:after { content: 'show all ▾'; position: absolute; left: 0; right: 0; bottom: 0; padding: 30px 14px 8px; text-align: right;
-  background: linear-gradient(transparent, var(--raised) 70%); font: 600 10.5px var(--mono); color: var(--accent) }
+  background: linear-gradient(transparent, var(--tealsoft) 70%); font: 600 10.5px var(--mono); color: var(--teal) }
 .msg.user .bubble.long.expanded { max-height: none }
 .msg.user .bubble.long.expanded:after { display: none }
 .msg .att-chips { display: flex; gap: 5px; flex-wrap: wrap; justify-content: flex-end; margin-bottom: 5px }
@@ -376,7 +394,6 @@ mark.cur { background: var(--amber); color: var(--on-accent) }
 .studio-frame { flex: 1 1 auto; width: 100%; border: 0; min-height: 0; background: var(--bg); }
 
 /* ---------------------------------------------------------------- Memory Dreaming */
-.btn.dream-top-btn[aria-pressed="true"] { background: var(--purplesoft); color: var(--purple); border-color: var(--purple); }
 .dream-top-btn .dot { width: 7px; height: 7px; border-radius: 999px; background: currentColor; opacity: .35; }
 .dream-top-btn.on .dot { background: var(--green); opacity: 1; }
 .dream-top-btn.busy .dot { background: var(--amber); opacity: 1; }
@@ -433,7 +450,6 @@ mark.cur { background: var(--amber); color: var(--on-accent) }
 @media (max-width: 680px) { .dream-vol-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 
 /* ---------------------------------------------------------------- PromptLoop Settings & Schedule */
-.btn.promptloop-top-btn[aria-pressed="true"] { background: var(--bluesoft); color: var(--blue); border-color: var(--blue); }
 .promptloop-pill {
   display: inline-flex; align-items: center; padding: 1px 7px; border-radius: 999px;
   font-size: 10px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase;
