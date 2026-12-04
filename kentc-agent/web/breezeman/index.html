@@ -13,16 +13,14 @@
   <aside class="side left" id="leftPanel" aria-label="Breezeman navigation and workspace">
     <header class="side-head left-heading">
       <div class="brand"><span class="brand-mark" aria-hidden="true">B</span><strong>Breezeman</strong><small class="mono">Kent Chiu</small></div>
-      <button class="fold" id="leftFold" type="button" title="Toggle left sidebar" aria-label="Toggle left sidebar" aria-controls="leftNav" aria-expanded="true">«</button>
+      <button class="fold" id="leftFold" type="button" title="Toggle left sidebar" aria-label="Toggle left sidebar" aria-controls="leftActions" aria-expanded="true">«</button>
     </header>
-    <nav class="left-nav" id="leftNav" aria-label="Breezeman views">
-      <button class="btn secondary small promptloop-top-btn" id="promptloopBtn" type="button" aria-pressed="false" title="Finite-State Workflow YAML Settings">Workflows</button>
-      <button class="btn secondary small dream-top-btn" id="dreamBtn" type="button" aria-pressed="false" title="User-level Memory &amp; Dreaming Scheduler"><span class="dot" id="dreamTopDot"></span>Dreaming</button>
-    </nav>
-    <div class="task-toolbar" role="group" aria-label="Workspace actions">
+    <div class="left-actions" id="leftActions" role="group" aria-label="Workspace actions">
       <button class="btn secondary small" id="newTaskBtn" type="button" title="Create a new task with its own folder">+ Task</button>
       <button class="btn secondary small" id="newStudioBtn" type="button" title="Create a 3-step Studio folder with control table">+ Studio</button>
+      <button class="btn secondary small dream-top-btn" id="dreamBtn" type="button" aria-pressed="false" title="Dreaming"><span class="dot" id="dreamTopDot" aria-hidden="true"></span>+ Dream</button>
       <button class="btn secondary small" id="toggleFilesBtn" type="button" aria-controls="filesView" aria-expanded="false">+ Files</button>
+      <button class="btn secondary small" id="promptloopBtn" type="button" aria-pressed="false" title="Finite-State Workflow YAML Settings">+ Workflow</button>
     </div>
     <section class="left-view" id="tasksView" aria-label="Tasks">
       <form class="task-form" id="taskForm" hidden>

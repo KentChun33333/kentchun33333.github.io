@@ -646,7 +646,7 @@ uv run kentc-agent -w ~/cases/ter --workflow ter-case-review \
 
 ## Breezeman chat (web UI over kentc-agent)
 
-A three-pane chat UI with a warm ink palette and distinct color accents for sidebar actions.
+A three-pane chat UI with a warm ink sidebar, a teal-and-plum chat canvas, and an indigo agent panel.
 Each chat is a fresh `kentc_agent` main agent.
 One command runs the web server and the agent runtime in the same process:
 
@@ -660,6 +660,7 @@ and configure the reverse proxy to strip the prefix and forward WebSocket upgrad
 its assets, API calls, chat sockets, and Studio links relative to the Breezeman page.
 
 - **Left, foldable: navigation and workspace.** The sidebar opens on the scrolling task list.
+  The action row contains **+ Task**, **+ Studio**, **+ Dream**, **+ Files**, and **+ Workflow**.
   **+ Files** switches to the folder tree for the selected task or Studio, or the main workspace
   when none is selected (`.kentc-agent/`, `.git`, `__pycache__` hidden). **← Tasks** brings the list back.
   Model status appears at the bottom of the sidebar.
