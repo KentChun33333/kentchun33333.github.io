@@ -4,7 +4,7 @@
 :root {
   color-scheme: light;
   --ink: #1c1917; --muted: #78716c; --muted-text: #6d655f;
-  --bg: #f5efe6; --grid: #e8dfd1; --paper: #fff; --panel: #faf6ef; --raised: #ebe3d5;
+  --bg: #f5efe6; --paper: #fff; --panel: #faf6ef; --raised: #ebe3d5;
   --sidebar: #f0e8db;
   --line: #ddd5c7; --line2: #ece5d8; --line-strong: #b2a694;
   --accent: #d97757; --accent-hover: #c46243; --accent-text: #993e25;
@@ -182,6 +182,7 @@ a { color: var(--blue-text) }
 
 /* ------------------------------------------------------------------ chat */
 .chat { display: grid; grid-column: 2; grid-template-rows: 1fr auto; min-height: 0; min-width: 0;
+  --bg: #ece2d3; --grid: #e1d6c5;
   background: linear-gradient(var(--grid) 1px, transparent 1px),
               linear-gradient(90deg, var(--grid) 1px, transparent 1px), var(--bg);
   background-size: 28px 28px }
