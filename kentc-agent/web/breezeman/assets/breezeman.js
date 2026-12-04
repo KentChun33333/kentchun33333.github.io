@@ -232,8 +232,6 @@
     const pill = $('#modelPill');
     try {
       const h = await api('api/health');
-      const workspaceName = $('#wsName');
-      workspaceName.textContent = workspaceName.title = h.name || '.';
       if (h.model.online) {
         pill.className = 'pill ok';
         pill.lastElementChild.textContent = `${h.model.id} · ${fmtTok(h.model.context)}`;

@@ -3,13 +3,13 @@
 
 :root {
   color-scheme: dark;
-  --accent: #f2c793; --accent-hover: #ffdfb5; --accent-soft: #30271e; --on-accent: #241a11;
-  --ink: #e9ecf2; --muted: #a6afbe; --line: #343c49; --line2: #282f3a; --line-strong: #596575;
-  --bg: #101319; --paper: #181d25; --panel: #1f2630; --raised: #272f3b;
-  --button: #303b4b; --button-hover: #3b4960; --button-line: #73839a;
-  --red: #ff9d9f; --redsoft: #38242a; --redline: #75434a;
-  --green: #8bdbb1; --greensoft: #20372f; --amber: #f0c378; --ambersoft: #352a1d;
-  --blue: #a6c7ff; --bluesoft: #23334d; --purple: #ccb6ff; --purplesoft: #302641;
+  --accent: #e9bd85; --accent-hover: #f6d5aa; --accent-soft: #35291e; --on-accent: #271c12;
+  --ink: #f2e7d8; --muted: #c0b19e; --line: #473c32; --line2: #352d26; --line-strong: #7c6957;
+  --bg: #151310; --paper: #201c18; --panel: #28231e; --raised: #332b24;
+  --button: #40362d; --button-hover: #514237; --button-line: #a18b74;
+  --red: #f2a395; --redsoft: #3c2723; --redline: #855146;
+  --green: #b6ca9d; --greensoft: #293329; --amber: #eac487; --ambersoft: #382e21;
+  --blue: #b4c6da; --bluesoft: #29303a; --purple: #d1b7d0; --purplesoft: #352936;
   --shadow: 0 16px 42px rgb(0 0 0 / .35); --shadow-sm: 0 3px 12px rgb(0 0 0 / .22);
   --mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
   --left: 340px; --right: 430px; --rail: 42px;
