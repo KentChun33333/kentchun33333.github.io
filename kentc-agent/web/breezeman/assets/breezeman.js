@@ -547,9 +547,7 @@ states:
     $('#promptloopStage').hidden = false;
     $('#messages').hidden = true;
     $('#composer').hidden = true;
-    const btn = $('#promptloopBtn');
-    btn.classList.add('active');
-    btn.firstElementChild.textContent = '← Back to Chat';
+    $('#promptloopBtn').setAttribute('aria-pressed', 'true');
     loadWorkflows().then(() => {
       if (!plActiveName && S.workflows?.length) selectPromptLoop(S.workflows[0].name);
     });
@@ -558,9 +556,7 @@ states:
     if ($('#promptloopStage').hidden) return;
     $('#shell').classList.remove('promptloop-mode');
     $('#promptloopStage').hidden = true;
-    const btn = $('#promptloopBtn');
-    btn.classList.remove('active');
-    btn.firstElementChild.textContent = 'Workflows';
+    $('#promptloopBtn').setAttribute('aria-pressed', 'false');
     if ($('#studioStage').hidden && $('#dreamStage').hidden) {
       $('#messages').hidden = false;
       $('#composer').hidden = false;
@@ -628,10 +624,7 @@ states:
     $('#dreamStage').hidden = false;
     $('#messages').hidden = true;
     $('#composer').hidden = true;
-    const btn = $('#dreamBtn');
-    btn.classList.add('active');
-    btn.lastElementChild.textContent = '← Back to Chat';
-    btn.title = 'Return to Chat';
+    $('#dreamBtn').setAttribute('aria-pressed', 'true');
     renderTree();
     loadDream();
     loadDreamNodes();
@@ -640,10 +633,7 @@ states:
     if ($('#dreamStage').hidden) return;
     $('#shell').classList.remove('dream-mode');
     $('#dreamStage').hidden = true;
-    const btn = $('#dreamBtn');
-    btn.classList.remove('active');
-    btn.lastElementChild.textContent = 'Dreaming';
-    btn.title = 'User-level Memory & Dreaming Scheduler';
+    $('#dreamBtn').setAttribute('aria-pressed', 'false');
     if ($('#studioStage').hidden) {
       $('#messages').hidden = false;
       $('#composer').hidden = false;

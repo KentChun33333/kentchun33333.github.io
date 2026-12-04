@@ -12,9 +12,8 @@
   <!-- ============================================================ workspace -->
   <aside class="side left" id="leftPanel" aria-label="Breezeman navigation and workspace">
     <header class="side-head left-heading">
-      <button class="fold" id="leftFold" type="button" title="Toggle left sidebar" aria-label="Toggle left sidebar" aria-controls="leftNav" aria-expanded="true">«</button>
       <div class="brand"><span class="brand-mark" aria-hidden="true">B</span><strong>Breezeman</strong><small id="wsName" class="mono"></small></div>
-      <span class="pill" id="modelPill" title="LLM server"><span class="dot"></span><span>connecting…</span></span>
+      <button class="fold" id="leftFold" type="button" title="Toggle left sidebar" aria-label="Toggle left sidebar" aria-controls="leftNav" aria-expanded="true">«</button>
     </header>
     <nav class="left-nav" id="leftNav" aria-label="Breezeman views">
       <div class="chat-picker" id="chatPicker">
@@ -26,13 +25,13 @@
           <div class="picker-list" id="chatList" role="listbox"></div>
         </div>
       </div>
-      <button class="btn secondary small promptloop-top-btn" id="promptloopBtn" type="button" title="Finite-State Workflow YAML Settings"><span>Workflows</span></button>
-      <button class="btn secondary small dream-top-btn" id="dreamBtn" type="button" title="User-level Memory &amp; Dreaming Scheduler"><span class="dot" id="dreamTopDot"></span><span>Dreaming</span></button>
+      <button class="btn secondary small promptloop-top-btn" id="promptloopBtn" type="button" aria-pressed="false" title="Finite-State Workflow YAML Settings">Workflows</button>
+      <button class="btn secondary small dream-top-btn" id="dreamBtn" type="button" aria-pressed="false" title="User-level Memory &amp; Dreaming Scheduler"><span class="dot" id="dreamTopDot"></span>Dreaming</button>
     </nav>
     <div class="side-head task-head">
       <h2>TASKS</h2>
       <div class="side-actions">
-        <button class="btn small" id="newTaskBtn" type="button" title="Create a new task with its own folder">+ Task</button>
+        <button class="btn secondary small" id="newTaskBtn" type="button" title="Create a new task with its own folder">+ Task</button>
         <button class="btn secondary small" id="newStudioBtn" type="button" title="Create a 3-step Studio folder with control table">+ Studio</button>
       </div>
     </div>
@@ -79,6 +78,9 @@
       <div class="tree" id="tree" role="tree"></div>
       <div class="dropzone" id="dropzone"><b>Drop files to upload</b><span>or use ⇪ · max 50 MB each · never overwrites</span></div>
     </div>
+    <footer class="side-status">
+      <span class="pill" id="modelPill" title="LLM server"><span class="dot"></span><span>connecting…</span></span>
+    </footer>
     <div class="rail-label" aria-hidden="true">WORKSPACE</div>
   </aside>
 

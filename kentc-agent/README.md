@@ -660,6 +660,7 @@ its assets, API calls, chat sockets, and Studio links relative to the Breezeman 
 
 - **Left, foldable: navigation and workspace.** The compact sidebar holds the chat picker, Workflows,
   Dreaming, and the lazy workspace tree (`.kentc-agent/`, `.git`, `__pycache__` hidden).
+  Model status appears at the bottom of the sidebar.
   Drop files on the panel or on a folder, or use ⇪: uploads stay inside the workspace,
   max 50 MB each, and never overwrite (`name (1).ext`). Click a file to preview it; `+ attach` (or drag it onto
   the composer) sends it with the next message through the same document policy as `/attach` in the CLI.

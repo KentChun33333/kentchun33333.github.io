@@ -38,17 +38,18 @@ a { color: var(--blue) }
 .brand-mark { grid-row: span 2; width: 22px; height: 22px; color: var(--accent); border: 1px solid var(--accent); background: var(--accent-soft); border-radius: 50%; display: grid; place-items: center; font-size: 12px; font-weight: 700 }
 .brand strong { font-size: 13px; white-space: nowrap }
 .brand small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); font-size: 10px }
-.pill { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line); border-radius: 99px; padding: 4px 7px;
-  background: var(--bg); font: 600 10px var(--mono); color: var(--muted); max-width: 42%; min-width: 0 }
+.side-status { padding: 9px 12px; border-top: 1px solid var(--line2) }
+.pill { display: flex; align-items: center; gap: 8px; color: var(--muted); font: 600 10px var(--mono); min-width: 0 }
 .pill span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
 .pill .dot, .conn .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); flex: none }
 .pill.ok .dot, .conn.ok .dot { background: var(--green); box-shadow: 0 0 0 3px var(--greensoft) }
 .pill.bad .dot, .conn.bad .dot { background: var(--red); box-shadow: 0 0 0 3px var(--redsoft) }
 .pill.busy .dot, .conn.busy .dot { background: var(--amber); animation: pulse 1.2s infinite }
-.left-nav { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; padding: 2px 10px 8px; border-bottom: 1px solid var(--line) }
+.left-nav { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; padding: 2px 12px 12px; border-bottom: 1px solid var(--line) }
 
 .chat-picker { position: relative; grid-column: 1 / -1 }
 .btn.picker-btn { justify-content: space-between; width: 100%; text-align: left }
+.left-nav > .btn.secondary:not(:hover):not([aria-pressed="true"]) { background: var(--panel) }
 .picker-btn span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
 .caret { color: var(--ink); flex: none }
 .picker-menu { position: absolute; inset-inline: 0; top: calc(100% + 4px); background: var(--paper); border: 1px solid var(--button-line); border-radius: var(--radius);
@@ -91,11 +92,11 @@ a { color: var(--blue) }
 .shell.left-closed.right-closed { grid-template-columns: var(--rail) minmax(0, 1fr) var(--rail) }
 
 .side { background: var(--paper); display: grid; grid-template-rows: auto 1fr; min-height: 0; min-width: 0; position: relative; overflow: hidden }
-.side.left { border-right: 1px solid var(--line); grid-template-rows: repeat(5, auto) minmax(0, 1fr) }
+.side.left { border-right: 1px solid var(--line); grid-template-rows: repeat(5, auto) minmax(0, 1fr) auto }
 .side.right { grid-column: 3; border-left: 1px solid var(--line) }
 .side-head { display: flex; align-items: center; gap: 8px; padding: 12px 14px; border-bottom: 1px solid var(--line2); min-height: 52px }
-.side-head.left-heading, .side-head.task-head { padding: 6px 10px; min-height: 38px }
-.side-head.left-heading { border: 0 }
+.side-head.left-heading, .side-head.task-head { padding: 8px 12px; min-height: 40px; border: 0 }
+.task-head h2 { color: var(--muted) }
 .side-head h2 { font-size: 12px; letter-spacing: .1em; margin: 0; flex: 1 }
 .side-actions { display: flex; gap: 6px }
 .side-body, .tab-body { min-height: 0; overflow-y: auto }
@@ -104,7 +105,7 @@ a { color: var(--blue) }
 .rail-label { display: none }
 .side.closed .side-head { padding: 12px 9px; justify-content: center }
 .side.closed .side-head > :not(.fold), .side.closed .side-body, .side.closed .tab-body, .side.closed .task-manager,
-.side.closed .side-subhead, .side.closed .left-nav, .side.closed .task-head { display: none !important }
+.side.closed .side-subhead, .side.closed .left-nav, .side.closed .task-head, .side.closed .side-status { display: none !important }
 .side.closed .rail-label { display: block; writing-mode: vertical-rl; font: 600 10px var(--mono); letter-spacing: .2em; color: var(--muted);
   justify-self: center; padding-top: 10px; cursor: pointer }
 
@@ -149,11 +150,11 @@ a { color: var(--blue) }
 .sched-panel textarea { resize: vertical; min-height: 96px; font-size: 13px; line-height: 1.5 }
 .task-empty { padding: 12px 10px; text-align: center; font-size: 11.5px; color: var(--muted) }
 
-.side-subhead { display: flex; align-items: center; gap: 8px; padding: 8px 14px; border-bottom: 1px solid var(--line2); background: var(--paper) }
+.side-subhead { display: flex; align-items: center; gap: 8px; padding: 8px 12px 4px }
 .side-subhead h2 { font-size: 11px; letter-spacing: .1em; margin: 0; flex: 1; color: var(--muted) }
 
 /* ------------------------------------------------------------------ workspace tree */
-.side-body { padding: 8px 8px 14px; display: flex; flex-direction: column; gap: 8px }
+.side-body { padding: 6px 12px 10px; display: flex; flex-direction: column; gap: 8px }
 .side-body.drag { background: var(--accent-soft) }
 .upload-target { padding: 0 6px; font: 10.5px var(--mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
 .tree { display: grid; gap: 1px; font-size: 13px }
@@ -387,7 +388,7 @@ mark.cur { background: var(--amber); color: var(--on-accent) }
 .studio-frame { flex: 1 1 auto; width: 100%; border: 0; min-height: 0; background: var(--bg); }
 
 /* ---------------------------------------------------------------- Memory Dreaming */
-.btn.dream-top-btn.active { background: var(--purplesoft); color: var(--purple); border-color: var(--purple); }
+.btn.dream-top-btn[aria-pressed="true"] { background: var(--purplesoft); color: var(--purple); border-color: var(--purple); }
 .dream-top-btn .dot { width: 7px; height: 7px; border-radius: 999px; background: currentColor; opacity: .35; }
 .dream-top-btn.on .dot { background: var(--green); opacity: 1; }
 .dream-top-btn.busy .dot { background: var(--amber); opacity: 1; }
@@ -444,7 +445,7 @@ mark.cur { background: var(--amber); color: var(--on-accent) }
 @media (max-width: 680px) { .dream-vol-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 
 /* ---------------------------------------------------------------- PromptLoop Settings & Schedule */
-.btn.promptloop-top-btn.active { background: var(--bluesoft); color: var(--blue); border-color: var(--blue); }
+.btn.promptloop-top-btn[aria-pressed="true"] { background: var(--bluesoft); color: var(--blue); border-color: var(--blue); }
 .promptloop-pill {
   display: inline-flex; align-items: center; padding: 1px 7px; border-radius: 999px;
   font-size: 10px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase;
