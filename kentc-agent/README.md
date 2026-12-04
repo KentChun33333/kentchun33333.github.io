@@ -646,8 +646,8 @@ uv run kentc-agent -w ~/cases/ter --workflow ter-case-review \
 
 ## Breezeman chat (web UI over kentc-agent)
 
-A three-pane chat UI where every chat is a fresh `kentc_agent` main agent. One command runs the web
-server and the agent runtime in the same process (no separate backend to start):
+A three-pane chat UI with a dark graphite theme. Each chat is a fresh `kentc_agent` main agent.
+One command runs the web server and the agent runtime in the same process:
 
 ```sh
 uv run kentc-breezeman --workspace ~/work --effort low      # open http://127.0.0.1:9001

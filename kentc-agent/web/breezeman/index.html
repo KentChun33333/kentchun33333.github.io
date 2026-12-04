@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#181d25">
 <title>Breezeman · kentc-agent</title>
 <link rel="stylesheet" href="assets/breezeman.css">
 </head>
@@ -22,8 +23,8 @@
         <div class="picker-list" id="chatList" role="listbox"></div>
       </div>
     </div>
-    <button class="btn small promptloop-top-btn" id="promptloopBtn" type="button" title="Finite-State Workflow YAML Settings"><span>Workflows</span></button>
-    <button class="btn small dream-top-btn" id="dreamBtn" type="button" title="User-level Memory & Dreaming Scheduler"><span class="dot" id="dreamTopDot"></span><span>Dreaming</span></button>
+    <button class="btn secondary small promptloop-top-btn" id="promptloopBtn" type="button" title="Finite-State Workflow YAML Settings"><span>Workflows</span></button>
+    <button class="btn secondary small dream-top-btn" id="dreamBtn" type="button" title="User-level Memory &amp; Dreaming Scheduler"><span class="dot" id="dreamTopDot"></span><span>Dreaming</span></button>
     <span class="pill" id="modelPill" title="LLM server"><span class="dot"></span><span>connecting…</span></span>
   </div>
 </header>
@@ -214,7 +215,7 @@
         <textarea id="prompt" rows="1" placeholder="Message the agent… (Enter to send, Shift+Enter for a new line)" aria-label="Message"></textarea>
         <div class="composer-actions">
           <button type="button" class="btn secondary small" id="compactBtn" title="Compress older history into topic notes">Compact</button>
-          <button type="button" class="btn dark" id="stopBtn" hidden>■ Stop</button>
+          <button type="button" class="btn danger" id="stopBtn" hidden>■ Stop</button>
           <button type="submit" class="btn" id="sendBtn">Send ↵</button>
         </div>
       </div>
