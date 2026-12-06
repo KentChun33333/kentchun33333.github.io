@@ -18,6 +18,7 @@ from ..adapters.llm import ContextOverflow, IncompleteReply, LLMError, Reply
 from ..adapters.session import Session, estimate_tokens, loggable
 from ..adapters.tools import CORE_TOOLS, Tool, ToolContext
 from ..adapters.trace import Operation, Trace
+from ..config import STATE_DIR
 from ..context.bigcontext import CallResult
 from ..context.token_budget import MIN_REPLY_TOKENS
 from ..errors import Aborted
@@ -72,11 +73,32 @@ Guidelines:
 - When finished, reply with the final answer and no tool call. Be concise and concrete."""
 
 
+_BUNDLED_ROOT = Path(__file__).resolve().parents[1] / "assets"
+if not _BUNDLED_ROOT.is_dir():
+    _BUNDLED_ROOT = Path(__file__).resolve().parents[3]  # source checkout (kentc-agent/)
+_USER_PERSONAS_DIR = Path.home() / ".config" / "kentc-agent" / "personas"
+
+
 def load_agents_md(workspace: Path) -> str:
     for name in ("AGENTS.md", "CLAUDE.md"):
         p = workspace / name
         if p.is_file():
             return f"\n\n# Project instructions ({name})\n\n{p.read_text(encoding='utf-8')}"
+    return ""
+
+
+def load_default_persona(workspace: Path) -> str:
+    """Load `catty/main.md` automatically if present in workspace, user config, or bundled assets."""
+    candidates = (
+        workspace / "personas" / "catty" / "main.md",
+        workspace / "catty" / "main.md",
+        workspace / STATE_DIR / "personas" / "catty" / "main.md",
+        _USER_PERSONAS_DIR / "catty" / "main.md",
+        _BUNDLED_ROOT / "personas" / "catty" / "main.md",
+    )
+    for path in candidates:
+        if path.is_file():
+            return path.read_text(encoding="utf-8")
     return ""
 
 
@@ -137,10 +159,18 @@ class Agent(BudgetMixin, ToolExecutorMixin):
         text += load_agents_md(self.ctx.workspace)
         persona = self.session.core.get("persona", "")
         if self.ctx.settings.persona_path:
-            path = Path(self.ctx.settings.persona_path).expanduser()
-            if not path.is_absolute():
-                path = self.ctx.workspace / path
-            persona = path.read_text(encoding="utf-8")
+            raw = self.ctx.settings.persona_path.strip()
+            if raw.lower() in ("none", "off", "false"):
+                persona = ""
+            else:
+                path = Path(raw).expanduser()
+                if not path.is_absolute():
+                    ws_path = self.ctx.workspace / path
+                    bundled_path = _BUNDLED_ROOT / path
+                    path = ws_path if ws_path.is_file() or not bundled_path.is_file() else bundled_path
+                persona = path.read_text(encoding="utf-8")
+        elif not persona:
+            persona = load_default_persona(self.ctx.workspace)
         effective = self.session.core.get("instructions", "") if instructions is None else instructions
         self.session.set_core(instructions=effective, persona=persona)
         if persona:

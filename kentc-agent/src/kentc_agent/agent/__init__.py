@@ -2,7 +2,8 @@
 
 from .budget import BudgetMixin
 from .executor import ToolExecutorMixin, build_tools, new_session_path
-from .loop import (BASE_PROMPT, MIN_REPLY_TOKENS, Agent, load_agents_md)
+from .loop import (BASE_PROMPT, MIN_REPLY_TOKENS, Agent, load_agents_md,
+                   load_default_persona)
 
 from ..errors import Aborted
 from ..ports import Events
@@ -17,5 +18,6 @@ __all__ = [
     "ToolExecutorMixin",
     "build_tools",
     "load_agents_md",
+    "load_default_persona",
     "new_session_path",
 ]

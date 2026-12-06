@@ -1,7 +1,7 @@
 """kentc-breezeman: chat web UI + the kentc_agent runtime in one process.
 
     kentc-breezeman --workspace ~/work                  # then open http://127.0.0.1:9001
-    kentc-breezeman -w ~/work --effort low --persona personas/catty.md
+    kentc-breezeman -w ~/work --effort low --persona personas/catty/main.md
 
 Each chat is a fresh main agent with its own session journal in <workspace>/.kentc-agent/sessions/;
 select an existing task to resume its chat. Model settings load like kentc-agent's

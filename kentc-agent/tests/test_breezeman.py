@@ -415,3 +415,43 @@ def test_chat_cache_miss_looks_up_task_workspace_without_holding_cache_lock(tmp_
     chat = rt.chat(key)
     assert chat.workspace == rt.task_workspace(task["id"])
     assert rt.chat(key) is chat
+
+
+def test_default_catty_persona_auto_loads_and_respects_overrides(tmp_path, monkeypatch):
+    from kentc_agent.agent import loop as agent_loop
+
+    # 1. Fresh Breezeman chat in an arbitrary workspace auto-loads bundled personas/catty/main.md
+    rt = Runtime(tmp_path, Settings(), StreamingLLM())
+    chat = rt.new_chat()
+    assert "Catty" in chat.agent.session.core["persona"]
+    assert "# Persona (subject to policies and task requirements)" in chat.agent.system
+    assert "Catty" in chat.context()["persona"]
+
+    # 2. Workspace personas/catty/main.md overrides the bundled default
+    ws2 = tmp_path / "ws_override"
+    ws_persona = ws2 / "personas" / "catty" / "main.md"
+    ws_persona.parent.mkdir(parents=True)
+    ws_persona.write_text("Workspace custom Catty persona.", encoding="utf-8")
+    rt2 = Runtime(ws2, Settings(), StreamingLLM())
+    assert rt2.new_chat().agent.session.core["persona"] == "Workspace custom Catty persona."
+
+    # 3. Relative persona_path falls back to bundled root when not in workspace
+    rt3 = Runtime(tmp_path / "ws_rel", Settings(persona_path="personas/catty/kyc.md"), StreamingLLM())
+    rt3.workspace.mkdir(parents=True, exist_ok=True)
+    assert "KYC" in rt3.new_chat().agent.session.core["persona"]
+
+    # 4. Explicit disable ("none") leaves persona empty
+    rt4 = Runtime(tmp_path / "ws_off", Settings(persona_path="none"), StreamingLLM())
+    rt4.workspace.mkdir(parents=True, exist_ok=True)
+    chat4 = rt4.new_chat()
+    assert chat4.agent.session.core["persona"] == ""
+    assert "# Persona" not in chat4.agent.system
+
+    # 5. Missing catty/main.md everywhere cleanly loads nothing ("if have")
+    monkeypatch.setattr(agent_loop, "_BUNDLED_ROOT", tmp_path / "missing_bundled")
+    monkeypatch.setattr(agent_loop, "_USER_PERSONAS_DIR", tmp_path / "missing_user")
+    rt5 = Runtime(tmp_path / "ws_empty", Settings(), StreamingLLM())
+    rt5.workspace.mkdir(parents=True, exist_ok=True)
+    chat5 = rt5.new_chat()
+    assert chat5.agent.session.core["persona"] == ""
+    assert "# Persona" not in chat5.agent.system

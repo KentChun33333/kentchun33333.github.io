@@ -8,7 +8,7 @@
 # Only the marked block is touched; existing content is preserved.
 set -euo pipefail
 
-PERSONA="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/catty.md"
+PERSONA="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/catty/main.md"
 BEGIN="# BEGIN catty-persona"
 END="# END catty-persona"
 # Recognize previously installed blocks only to migrate or remove them.
