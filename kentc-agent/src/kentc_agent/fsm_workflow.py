@@ -760,7 +760,9 @@ class Runner:
                     continue
 
                 self.state["cycles"] += 1
-                self.ctx.events.status(cur_id, f"state {cur_id} (cycle {self.state['cycles']})")
+                phase = step.spec.get("macro_phase") or step.kind
+                cap = f"/{policy.max_cycles}" if policy.max_cycles else ""
+                self.ctx.events.status("fsm", f"▶ [{self.state['cycles']}{cap}] {cur_id} ({phase})")
 
                 tokens_used = 0
                 if step.kind == "prompt":
@@ -871,6 +873,13 @@ class Runner:
             "event": event,
             "to": to_state,
         })
+        failed_vals = [str(e.get("name") or "validator") for e in evidence if not e.get("passed")]
+        icon = "✗" if (failed_vals or event in ("failed", "retry_limit", "no_progress")) else "✓"
+        toks = int(self.state.get("total_tokens") or 0)
+        detail = f" · failed: {', '.join(failed_vals)}" if failed_vals else ""
+        if terminal_reason:
+            detail += f" · {terminal_reason}"
+        self.ctx.events.status("fsm", f"{icon} {from_state} --({event})--> {to_state} · {toks:,} tok{detail}")
         self._append_event({
             "type": "transition",
             "execution_id": exec_id,

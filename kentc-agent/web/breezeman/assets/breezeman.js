@@ -1307,9 +1307,20 @@ states:
         b.chips.filter(c => c.result === null).forEach(c => endChip(c, 'Aborted by the user.', true));
         S.block = null;
         break;
+      case 'status':
+        if (ev.agent === 'fsm' && ev.text) {
+          setState(b, `<span class="spinner"></span> ${esc(ev.text)}`);
+          const line = document.createElement('div');
+          line.className = 'note mono caption';
+          line.textContent = ev.text;
+          b.work.append(line);
+          scrollChat();
+        }
+        break;
       case 'error':
         if (ev.run) {
           if (b.raf) cancelAnimationFrame(b.raf);
+          b.text = ev.answer || b.text;
           if (b.text) renderAnswer(b, true);
           setState(b, `error: ${esc(ev.message)}`, true);
           S.block = null;

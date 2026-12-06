@@ -70,6 +70,55 @@ def _workflow_run_dir(workspace: Path, run_id: str) -> Path:
     return run_dir
 
 
+def _format_fsm_summary(wf_name: str, state: dict[str, Any], rel_run: str, max_cycles: int = 0) -> str:
+    """Compact, high-signal Markdown summary card posted to chat when an FSM workflow settles."""
+    status = str(state.get("status") or "DONE")
+    cycles = int(state.get("cycles") or 0)
+    cap = f"/{max_cycles}" if max_cycles else ""
+    tokens = int(state.get("total_tokens") or 0)
+    lines = [
+        f"[FSM Workflow · {wf_name}] status={status} cycles={cycles}{cap} tokens={tokens:,} run_dir=`{rel_run}`",
+    ]
+    history = state.get("history") or []
+    if isinstance(history, list) and history:
+        hops = [f"{h.get('from')}({h.get('event')})" for h in history[-12:] if isinstance(h, dict)]
+        final_to = history[-1].get("to") if isinstance(history[-1], dict) else status
+        prefix = "… → " if len(history) > 12 else ""
+        lines.append(f"- **Path**: `{prefix}{' → '.join(hops)} → {final_to}`")
+
+    steps = state.get("steps") or {}
+    if isinstance(steps, dict):
+        triage_data = (steps.get("triage") or {}).get("data")
+        if isinstance(triage_data, dict) and triage_data.get("task_id"):
+            lines.append(f"- **Task**: `{triage_data.get('track', '')}` / `{triage_data.get('task_id')}`")
+        critique_data = (steps.get("critique") or {}).get("data")
+        if isinstance(critique_data, dict) and critique_data.get("verdict"):
+            delta = str(critique_data.get("metric_delta") or "").strip().replace("\n", " ")[:220]
+            lines.append(f"- **Critique**: `{critique_data.get('verdict')}`" + (f" — {delta}" if delta else ""))
+
+    last_failure = state.get("last_failure")
+    if isinstance(last_failure, dict):
+        ev_list = last_failure.get("evidence") or []
+        failed = [e for e in ev_list if isinstance(e, dict) and not e.get("passed")]
+        names = ", ".join(str(e.get("name") or "validator") for e in failed) or "unknown"
+        snippet = ""
+        if failed:
+            raw = str(failed[0].get("error") or failed[0].get("stdout") or failed[0].get("stderr") or "").strip()
+            snippet = raw.splitlines()[-1][:180] if raw else ""
+        lines.append(
+            f"- **Last Failure**: `{last_failure.get('state')}` (attempt {last_failure.get('attempt')}) "
+            f"failed `{names}`" + (f" — `{snippet}`" if snippet else "")
+        )
+
+    trace = state.get("trace") or []
+    if status in ("PAUSE", "ESCALATE") and isinstance(trace, list) and trace:
+        last_sys = next((t for t in reversed(trace) if isinstance(t, dict) and t.get("actor") == "SYS"), None)
+        if last_sys and last_sys.get("event"):
+            lines.append(f"- **Stop Reason**: `{last_sys['event']}`")
+
+    return "\n".join(lines)
+
+
 def _checkpoint_status(state: dict[str, Any]) -> str | None:
     status, current, in_flight = state.get("status"), state.get("current_state"), state.get("in_flight")
     if not isinstance(current, str) or not current:
@@ -503,16 +552,19 @@ class Chat:
         rel_run = run_dir.relative_to(self.workspace).as_posix()
         status = str(state.get("status") or "DONE")
         cycles = int(state.get("cycles") or 0)
-        summary = (
-            f"[FSM Workflow · {wf.name}] status={status} cycles={cycles} "
-            f"tokens={state.get('total_tokens', 0)} run_dir={rel_run}"
-        )
+        summary = _format_fsm_summary(wf.name, state, rel_run, wf.runtime.max_cycles)
         self.session.append({"role": "assistant", "content": summary})
         if status == "DONE":
             return {"type": "done", "status": status, "answer": summary, "cycles": cycles, "run_dir": str(run_dir)}
         if status == "PAUSE":
             return {"type": "paused", "status": "paused", "answer": summary, "cycles": cycles, "run_dir": str(run_dir)}
-        return {"type": "error", "message": f"workflow {wf.name} ended with status {status}", "run_dir": str(run_dir)}
+        return {
+            "type": "error",
+            "message": f"workflow {wf.name} ended with status {status}",
+            "answer": summary,
+            "cycles": cycles,
+            "run_dir": str(run_dir),
+        }
 
     # ------------------------------------------------------------------ views
     def transcript(self) -> list[dict[str, Any]]:

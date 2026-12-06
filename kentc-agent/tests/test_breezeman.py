@@ -467,3 +467,36 @@ def test_create_task_allows_workspace_root_folder(tmp_path):
     assert rt.chat(task["chat_key"]).workspace == tmp_path.resolve()
     rt.close()
 
+
+def test_format_fsm_summary_includes_path_and_failure_details():
+    from kentc_breezeman.runtime import _format_fsm_summary
+
+    state = {
+        "status": "ESCALATE",
+        "cycles": 3,
+        "total_tokens": 12345,
+        "history": [
+            {"from": "snapshot_gate", "event": "passed", "to": "triage"},
+            {"from": "triage", "event": "ENGINE_OPT", "to": "engine_build"},
+            {"from": "engine_build", "event": "retry_limit", "to": "ESCALATE"},
+        ],
+        "steps": {
+            "triage": {"data": {"track": "ENGINE_OPT", "task_id": "ENG-001"}},
+            "critique": {"data": {"verdict": "needs_fix", "metric_delta": "0-fold bench"}},
+        },
+        "last_failure": {
+            "state": "engine_build",
+            "attempt": 2,
+            "evidence": [{"name": "prod_isolation_guard", "passed": False, "stdout": '{"status":"failed"}'}],
+        },
+        "trace": [{"actor": "SYS", "step": "ESCALATE", "event": "engine_build: max_retries_per_state (2) reached"}],
+    }
+    text = _format_fsm_summary("billionary-opt", state, ".kentc-agent/runs/abc", max_cycles=16)
+    assert text.startswith("[FSM Workflow · billionary-opt]")
+    assert "cycles=3/16" in text
+    assert "snapshot_gate(passed) → triage(ENGINE_OPT) → engine_build(retry_limit) → ESCALATE" in text
+    assert "ENG-001" in text
+    assert "prod_isolation_guard" in text
+    assert "max_retries_per_state (2) reached" in text
+
+
