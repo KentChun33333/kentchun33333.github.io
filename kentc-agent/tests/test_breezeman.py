@@ -201,11 +201,13 @@ def test_task_manager_creates_folders_and_persists(tmp_path):
         assert (tmp_path / "tasks" / "q3-kyc-review-2").is_dir()
         assert t2["chat_key"] != t1["chat_key"]
 
-        # custom folder inside workspace works; escaping workspace or STATE_DIR is rejected
+        # custom folder inside workspace (including '.' root) works; escaping workspace or STATE_DIR is rejected
         t3 = c.post("/api/tasks", json={"name": "Custom", "folder": "cases/alpha"}).json()
         assert t3["folder"] == "cases/alpha"
         assert (tmp_path / "cases" / "alpha").is_dir()
-        for bad in ("../escape", STATE_DIR, "."):
+        t_root = c.post("/api/tasks", json={"name": "Root Task", "folder": "."}).json()
+        assert t_root["folder"] == "."
+        for bad in ("../escape", STATE_DIR):
             assert c.post("/api/tasks", json={"name": "Bad", "folder": bad}).status_code == 400
 
         # update status & delete (folder stays on disk)
@@ -218,7 +220,7 @@ def test_task_manager_creates_folders_and_persists(tmp_path):
     # persists across server restart
     with client(tmp_path, StreamingLLM()) as c:
         listed = {t["id"]: t for t in c.get("/api/tasks").json()}
-        assert set(listed) == {t1["id"], t3["id"]}
+        assert set(listed) == {t1["id"], t3["id"], t_root["id"]}
         assert listed[t1["id"]]["status"] == "done"
 
 
@@ -455,3 +457,13 @@ def test_default_catty_persona_auto_loads_and_respects_overrides(tmp_path, monke
     chat5 = rt5.new_chat()
     assert chat5.agent.session.core["persona"] == ""
     assert "# Persona" not in chat5.agent.system
+
+
+def test_create_task_allows_workspace_root_folder(tmp_path):
+    rt = Runtime(tmp_path, Settings(), StreamingLLM())
+    task = rt.create_task("Repo Root Optimization", folder=".")
+    assert task["folder"] == "."
+    assert rt.task_workspace(task["id"]) == tmp_path.resolve()
+    assert rt.chat(task["chat_key"]).workspace == tmp_path.resolve()
+    rt.close()
+

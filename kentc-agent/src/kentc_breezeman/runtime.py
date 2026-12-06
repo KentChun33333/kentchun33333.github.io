@@ -765,8 +765,6 @@ class Runtime:
             used_folders = {t.get("folder") for t in tasks}
             if folder.strip():
                 target = inside(self.workspace, folder.strip())
-                if target == ws_real:
-                    raise ValueError("task folder must be a subfolder")
                 if target.exists() and not target.is_dir():
                     raise ValueError(f"not a folder: {folder}")
                 target.mkdir(parents=True, exist_ok=True)
