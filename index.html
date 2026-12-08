@@ -3,784 +3,1359 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Jin-Chun Chiu (Kent) — AI Engineering Executive &amp; Forward Deployed Systems Leader</title>
-  <meta name="description" content="VP &amp; Regional AI Engineering Leader in Singapore (12+ years across OCBC, Lam Research, TSMC, MIT CSAIL). Building and deploying production Agentic AI, VLMs, and high-ROI enterprise systems across APAC.">
+  <title>Jin-Chun Chiu (Kent) — Forward Deployed AI Executive · Singapore</title>
+  <meta name="description" content="VP &amp; Regional AI Engineering Leader in Singapore (12+ years across OCBC, Lam Research, TSMC, MIT CSAIL). Building and deploying verifiable Agentic AI, VLMs, and MLOps across APAC.">
   <link rel="canonical" href="https://kentchun33333.github.io/">
-  <meta property="og:title" content="Jin-Chun Chiu (Kent) — AI Engineering &amp; Forward Deployed Systems Leader">
-  <meta property="og:description" content="12+ years shipping production Agentic AI, VLMs, and MLOps across APAC (>S$10M/yr impact). Live interactive demos, research labs, and executive track record.">
+  <meta property="og:title" content="Jin-Chun Chiu (Kent) — Forward Deployed AI Executive">
+  <meta property="og:description" content="12+ years shipping production Agentic AI, VLMs, and deterministic guardrails across APAC (>S$10M/yr impact). Live interactive systems, research labs, and ACL 2026 publication.">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://kentchun33333.github.io/">
-  <meta name="theme-color" content="#070a0f">
+  <meta name="theme-color" content="#f6f6f0">
   <style>
     :root {
-      --bg: #070a0f;
-      --bg-elev: #0d121b;
-      --bg-card: #101622;
-      --bg-card-hover: #141c2b;
-      --border: #1e2838;
-      --border-strong: #2d3b52;
-      --text: #eef2f7;
-      --text-muted: #94a3b8;
-      --text-dim: #64748b;
-      --accent: #38bdf8;
-      --accent-soft: rgba(56, 189, 248, 0.12);
-      --accent-border: rgba(56, 189, 248, 0.35);
-      --emerald: #34d399;
-      --mono: ui-monospace, "SF Mono", Menlo, Monaco, Consolas, "Liberation Mono", monospace;
-      --sans: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      /* Inkling Editorial Forest Palette — High-Contrast Edition */
+      --bg: #f6f6f0;
+      --surface: #ffffff;
+      --surface-alt: #eef2ee;
+      --surface-mint: #eef6f2;
+      --border: #cfd9d2;
+      --border-strong: #7b9187;
+      --border-mint: #a8c9ba;
+
+      /* High-Contrast Ink */
+      --ink: #0f241d;
+      --ink-soft: #354c44;
+      --muted: #5a6e66;
+
+      /* Signature Forest Emerald */
+      --accent: #0b533f;
+      --accent-dark: #07281f;
+      --accent-hover: #084232;
+      --accent-soft: #dcf0e7;
+      --accent-border: #6cb096;
+
+      /* Semantic Track Accents (A / B / C / D) */
+      --pos: #0b5c43;
+      --pos-soft: #dff1e9;
+      --pos-border: #78b99f;
+
+      --info: #22469c;
+      --info-soft: #e6eefc;
+      --info-border: #96b2eb;
+
+      --warn: #8f5b00;
+      --warn-soft: #fcf1d6;
+      --warn-border: #ddb969;
+
+      --teal: #0b636a;
+      --teal-soft: #dff2f4;
+      --teal-border: #7fc1c7;
+
+      /* Typography */
+      --serif: Georgia, "Iowan Old Style", "Palatino Linotype", "Times New Roman", serif;
+      --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --sans: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
+
+      --radius: 12px;
+      --radius-sm: 8px;
+      --ease: cubic-bezier(0.22, 1, 0.36, 1);
     }
 
     * { box-sizing: border-box; margin: 0; padding: 0; }
     html { scroll-behavior: smooth; }
 
     body {
+      background: var(--bg);
+      color: var(--ink);
       font-family: var(--sans);
-      background-color: var(--bg);
-      background-image:
-        radial-gradient(ellipse 80% 50% at 50% -10%, rgba(56, 189, 248, 0.11), transparent 60%),
-        linear-gradient(rgba(255, 255, 255, 0.018) 1px, transparent 1px),
-        linear-gradient(90deg, rgba(255, 255, 255, 0.018) 1px, transparent 1px);
-      background-size: 100% 100%, 48px 48px, 48px 48px;
-      color: var(--text);
-      line-height: 1.6;
+      font-size: 14px;
+      line-height: 1.5;
       -webkit-font-smoothing: antialiased;
     }
 
     a { color: inherit; text-decoration: none; }
+    .tnum { font-variant-numeric: tabular-nums; }
 
     .container {
-      max-width: 1080px;
+      max-width: 1240px;
       margin: 0 auto;
       padding: 0 24px;
     }
 
-    /* Top Nav */
-    .nav {
+    /* ==================== TOP HEADER BAR (54px) ==================== */
+    .topbar {
       position: sticky;
       top: 0;
       z-index: 50;
-      backdrop-filter: blur(14px);
-      -webkit-backdrop-filter: blur(14px);
-      background: rgba(7, 10, 15, 0.82);
+      height: 54px;
+      background: rgba(246, 246, 240, 0.92);
+      backdrop-filter: blur(10px);
+      -webkit-backdrop-filter: blur(10px);
       border-bottom: 1px solid var(--border);
     }
-    .nav-inner {
+    .topbar-inner {
+      height: 100%;
       display: flex;
       align-items: center;
       justify-content: space-between;
-      height: 62px;
-      gap: 16px;
+      gap: 14px;
     }
-    .brand {
-      font-family: var(--mono);
-      font-size: 0.82rem;
-      letter-spacing: 0.08em;
-      text-transform: uppercase;
-      color: var(--text);
+    .brand-group {
       display: flex;
       align-items: center;
-      gap: 10px;
+      gap: 12px;
+      min-width: 0;
+    }
+    .brand-name {
+      font-family: var(--serif);
+      font-size: 1.16rem;
+      font-weight: 700;
+      color: var(--ink);
+      letter-spacing: -0.01em;
       white-space: nowrap;
     }
-    .brand-dot {
-      width: 8px;
-      height: 8px;
-      border-radius: 50%;
-      background: var(--emerald);
-      box-shadow: 0 0 10px rgba(52, 211, 153, 0.75);
-    }
-    .nav-links {
-      display: flex;
-      align-items: center;
-      gap: 22px;
-      font-size: 0.88rem;
-      color: var(--text-muted);
-    }
-    .nav-links a:hover { color: var(--text); }
-    .nav-cta {
+    .brand-sub {
       font-family: var(--mono);
-      font-size: 0.78rem;
-      padding: 7px 13px;
-      border-radius: 6px;
-      border: 1px solid var(--accent-border);
-      background: var(--accent-soft);
-      color: var(--accent) !important;
-      transition: background 0.15s ease, border-color 0.15s ease;
-    }
-    .nav-cta:hover {
-      background: rgba(56, 189, 248, 0.22);
-      border-color: var(--accent);
-    }
-
-    /* Hero */
-    .hero {
-      padding: 78px 0 54px;
-      border-bottom: 1px solid var(--border);
-    }
-    .eyebrow {
-      font-family: var(--mono);
-      font-size: 0.76rem;
-      letter-spacing: 0.12em;
+      font-size: 0.7rem;
+      letter-spacing: 0.1em;
       text-transform: uppercase;
-      color: var(--accent);
-      margin-bottom: 18px;
+      color: var(--muted);
+      white-space: nowrap;
+    }
+    .status-chip {
       display: inline-flex;
       align-items: center;
-      gap: 8px;
-      padding: 5px 11px;
-      border: 1px solid var(--accent-border);
+      gap: 6px;
+      font-family: var(--mono);
+      font-size: 0.72rem;
+      font-weight: 600;
+      color: var(--pos);
+      background: var(--pos-soft);
+      border: 1px solid var(--pos-border);
+      padding: 3px 10px;
       border-radius: 999px;
-      background: var(--accent-soft);
+      white-space: nowrap;
     }
-    .hero h1 {
-      font-size: clamp(2.3rem, 5vw, 3.6rem);
-      font-weight: 700;
-      letter-spacing: -0.03em;
-      line-height: 1.08;
-      margin-bottom: 18px;
+    .status-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: var(--pos);
+    }
+
+    /* Segmented Nav Pill (matches 8787 top switcher) */
+    .seg-nav {
+      display: inline-flex;
+      align-items: center;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 3px;
+      gap: 2px;
+    }
+    .seg-nav a {
+      font-size: 0.8rem;
+      font-weight: 600;
+      color: var(--ink-soft);
+      padding: 5px 12px;
+      border-radius: 6px;
+      transition: all 0.15s var(--ease);
+      white-space: nowrap;
+    }
+    .seg-nav a:hover {
+      color: var(--ink);
+      background: var(--surface-alt);
+    }
+    .seg-nav a.active {
+      background: var(--accent);
       color: #ffffff;
     }
-    .hero-sub {
-      font-size: clamp(1.05rem, 1.8vw, 1.24rem);
-      color: var(--text-muted);
-      max-width: 780px;
-      line-height: 1.58;
-      margin-bottom: 30px;
-    }
-    .hero-sub strong {
-      color: var(--text);
-      font-weight: 600;
-    }
-    .hero-actions {
+
+    .top-actions {
       display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .btn-sm {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-family: var(--mono);
+      font-size: 0.75rem;
+      font-weight: 600;
+      padding: 6px 12px;
+      border-radius: 8px;
+      border: 1px solid var(--border-strong);
+      background: var(--surface);
+      color: var(--ink);
+      transition: all 0.15s var(--ease);
+      white-space: nowrap;
+    }
+    .btn-sm:hover {
+      border-color: var(--accent);
+      background: var(--surface-mint);
+    }
+    .btn-sm.primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #ffffff;
+    }
+    .btn-sm.primary:hover {
+      background: var(--accent-hover);
+    }
+
+    /* ==================== STATUS BANNER STRIP ==================== */
+    .status-strip {
+      margin: 18px 0 16px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 12px 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
       flex-wrap: wrap;
       gap: 12px;
-      margin-bottom: 48px;
     }
-    .btn {
-      display: inline-flex;
-      align-items: center;
-      gap: 8px;
-      padding: 11px 20px;
-      border-radius: 7px;
-      font-size: 0.92rem;
-      font-weight: 600;
-      transition: transform 0.15s ease, background 0.15s ease, border-color 0.15s ease;
-    }
-    .btn:hover { transform: translateY(-1px); }
-    .btn-primary {
-      background: #ffffff;
-      color: #070a0f;
-    }
-    .btn-primary:hover { background: #e2e8f0; }
-    .btn-secondary {
-      background: var(--bg-card);
-      color: var(--text);
-      border: 1px solid var(--border-strong);
-    }
-    .btn-secondary:hover {
-      background: var(--bg-card-hover);
-      border-color: var(--accent);
-    }
-    .btn-ghost {
-      background: transparent;
-      color: var(--text-muted);
-      border: 1px solid var(--border);
-    }
-    .btn-ghost:hover {
-      color: var(--text);
-      border-color: var(--border-strong);
-    }
-
-    /* Telemetry Strip */
-    .telemetry {
-      display: grid;
-      grid-template-columns: repeat(4, 1fr);
-      gap: 1px;
-      background: var(--border);
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      overflow: hidden;
-    }
-    .metric {
-      background: var(--bg-elev);
-      padding: 20px 22px;
-    }
-    .metric-val {
-      font-family: var(--mono);
-      font-size: 1.48rem;
-      font-weight: 700;
-      color: #ffffff;
-      letter-spacing: -0.02em;
-      margin-bottom: 4px;
-    }
-    .metric-val span { color: var(--accent); }
-    .metric-label {
-      font-size: 0.82rem;
-      color: var(--text-muted);
-      line-height: 1.38;
-    }
-
-    /* Sections */
-    section.block {
-      padding: 64px 0;
-      border-bottom: 1px solid var(--border);
-    }
-    .section-head {
+    .strip-left {
       display: flex;
-      justify-content: space-between;
-      align-items: flex-end;
-      gap: 20px;
-      margin-bottom: 32px;
+      align-items: center;
+      gap: 12px;
       flex-wrap: wrap;
     }
-    .section-kicker {
+    .pill-solid {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      font-family: var(--mono);
+      font-size: 0.72rem;
+      font-weight: 700;
+      letter-spacing: 0.04em;
+      background: var(--accent);
+      color: #ffffff;
+      padding: 4px 11px;
+      border-radius: 999px;
+    }
+    .pill-solid .dot-w {
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: #6ee7b7;
+    }
+    .strip-headline {
+      font-size: 0.9rem;
+      color: var(--ink);
+      font-weight: 500;
+    }
+    .strip-headline strong {
+      font-weight: 700;
+      color: var(--accent);
+    }
+    .strip-metrics {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .kpi-chip {
       font-family: var(--mono);
       font-size: 0.74rem;
-      letter-spacing: 0.14em;
+      font-weight: 600;
+      padding: 4px 10px;
+      border-radius: 7px;
+      border: 1px solid var(--border);
+      background: var(--surface-alt);
+      color: var(--ink);
+    }
+    .kpi-chip.mint {
+      background: var(--pos-soft);
+      border-color: var(--pos-border);
+      color: var(--pos);
+    }
+    .kpi-chip.amber {
+      background: var(--warn-soft);
+      border-color: var(--warn-border);
+      color: var(--warn);
+    }
+    .kpi-chip.blue {
+      background: var(--info-soft);
+      border-color: var(--info-border);
+      color: var(--info);
+    }
+
+    /* ==================== HERO EDITORIAL CARD ==================== */
+    .hero-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 26px 28px;
+      margin-bottom: 18px;
+      display: grid;
+      grid-template-columns: 1.5fr 1fr;
+      gap: 28px;
+      align-items: center;
+    }
+    .hero-eyebrow {
+      font-family: var(--mono);
+      font-size: 0.72rem;
+      font-weight: 700;
+      letter-spacing: 0.1em;
       text-transform: uppercase;
       color: var(--accent);
       margin-bottom: 8px;
     }
-    .section-title {
-      font-size: clamp(1.45rem, 2.6vw, 1.95rem);
+    .hero-card h1 {
+      font-family: var(--serif);
+      font-size: clamp(1.85rem, 3.2vw, 2.55rem);
       font-weight: 700;
+      color: var(--ink);
       letter-spacing: -0.02em;
-      color: #ffffff;
+      line-height: 1.12;
+      margin-bottom: 12px;
     }
-    .section-desc {
-      color: var(--text-muted);
-      max-width: 520px;
-      font-size: 0.94rem;
-    }
-
-    /* Live Systems Grid */
-    .systems-grid {
-      display: grid;
-      grid-template-columns: repeat(2, 1fr);
-      gap: 18px;
-    }
-    .card {
-      background: var(--bg-card);
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 24px;
-      display: flex;
-      flex-direction: column;
-      justify-content: space-between;
-      transition: border-color 0.18s ease, background 0.18s ease, transform 0.18s ease;
-    }
-    .card:hover {
-      border-color: var(--accent-border);
-      background: var(--bg-card-hover);
-      transform: translateY(-2px);
-    }
-    .card-top {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      margin-bottom: 14px;
-      gap: 10px;
-    }
-    .tag {
-      font-family: var(--mono);
-      font-size: 0.7rem;
-      letter-spacing: 0.08em;
-      text-transform: uppercase;
-      padding: 4px 9px;
-      border-radius: 4px;
-      background: rgba(148, 163, 184, 0.1);
-      color: var(--text-muted);
-      border: 1px solid var(--border);
-    }
-    .tag-live {
-      color: var(--emerald);
-      background: rgba(52, 211, 153, 0.1);
-      border-color: rgba(52, 211, 153, 0.3);
-    }
-    .card h3 {
-      font-size: 1.16rem;
-      font-weight: 650;
-      color: #ffffff;
-      margin-bottom: 10px;
-      letter-spacing: -0.01em;
-    }
-    .card p {
-      font-size: 0.92rem;
-      color: var(--text-muted);
+    .hero-desc {
+      font-size: 0.96rem;
+      color: var(--ink-soft);
+      line-height: 1.58;
       margin-bottom: 18px;
-      line-height: 1.55;
+      max-width: 640px;
     }
-    .pill-row {
+    .hero-desc strong { color: var(--ink); }
+    .hero-cta-row {
       display: flex;
       flex-wrap: wrap;
-      gap: 7px;
-      margin-bottom: 18px;
+      gap: 9px;
     }
-    .pill {
-      font-family: var(--mono);
-      font-size: 0.72rem;
-      color: #cbd5e1;
-      background: rgba(255, 255, 255, 0.04);
-      border: 1px solid var(--border);
-      padding: 3px 8px;
-      border-radius: 4px;
-    }
-    .card-link {
-      font-family: var(--mono);
-      font-size: 0.82rem;
-      color: var(--accent);
+    .btn {
       display: inline-flex;
       align-items: center;
       gap: 6px;
+      padding: 9px 16px;
+      border-radius: 8px;
+      font-size: 0.84rem;
       font-weight: 600;
-    }
-    .card-link:hover { text-decoration: underline; }
-    .sub-links {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 8px;
-      margin-top: 4px;
-    }
-    .sub-links a {
-      font-family: var(--mono);
-      font-size: 0.75rem;
-      padding: 5px 10px;
-      border-radius: 5px;
       border: 1px solid var(--border-strong);
-      background: rgba(56, 189, 248, 0.06);
-      color: var(--accent);
-      transition: background 0.15s ease, border-color 0.15s ease;
+      background: var(--surface);
+      color: var(--ink);
+      transition: all 0.15s var(--ease);
     }
-    .sub-links a:hover {
-      background: rgba(56, 189, 248, 0.18);
+    .btn:hover {
       border-color: var(--accent);
+      background: var(--surface-mint);
+    }
+    .btn-primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #ffffff;
+    }
+    .btn-primary:hover {
+      background: var(--accent-hover);
+      color: #ffffff;
     }
 
-    /* Playbook */
-    .playbook-grid {
+    .hero-kpi-grid {
       display: grid;
-      grid-template-columns: repeat(3, 1fr);
-      gap: 18px;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 10px;
     }
-    .pillar {
-      background: var(--bg-elev);
+    .hero-kpi {
+      background: var(--bg);
       border: 1px solid var(--border);
       border-radius: 10px;
-      padding: 24px;
+      padding: 13px 15px;
     }
-    .pillar-num {
+    .hero-kpi .val {
       font-family: var(--mono);
-      font-size: 0.76rem;
+      font-size: 1.28rem;
+      font-weight: 700;
       color: var(--accent);
-      letter-spacing: 0.1em;
-      margin-bottom: 10px;
+      margin-bottom: 3px;
     }
-    .pillar h3 {
-      font-size: 1.06rem;
-      color: #ffffff;
-      margin-bottom: 10px;
-    }
-    .pillar p {
-      font-size: 0.9rem;
-      color: var(--text-muted);
-      line-height: 1.55;
+    .hero-kpi .lbl {
+      font-size: 0.76rem;
+      color: var(--muted);
+      line-height: 1.35;
     }
 
-    /* Timeline */
+    /* ==================== 00 · EXECUTION TOPOLOGY DIAGRAM ==================== */
+    .panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 18px 20px;
+      margin-bottom: 18px;
+    }
+    .panel-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-bottom: 16px;
+    }
+    .panel-title-group {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .panel-kicker {
+      font-family: var(--mono);
+      font-size: 0.78rem;
+      font-weight: 700;
+      color: var(--ink);
+      letter-spacing: 0.03em;
+    }
+    .panel-sub {
+      font-size: 0.82rem;
+      color: var(--muted);
+    }
+    .filter-pills {
+      display: inline-flex;
+      background: var(--surface-alt);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 2px;
+      gap: 2px;
+    }
+    .filter-pill {
+      font-family: var(--mono);
+      font-size: 0.72rem;
+      font-weight: 700;
+      padding: 4px 11px;
+      border-radius: 999px;
+      border: none;
+      background: transparent;
+      color: var(--ink-soft);
+      cursor: pointer;
+      transition: all 0.15s var(--ease);
+    }
+    .filter-pill:hover { color: var(--ink); }
+    .filter-pill.active {
+      background: var(--accent);
+      color: #ffffff;
+    }
+
+    /* Topology Grid: Left SPLIT Box | SVG Connector | 4 Track Rows | SVG Connector | Right GATE Box */
+    .topology-wrap {
+      display: grid;
+      grid-template-columns: 185px 46px 1fr 46px 195px;
+      align-items: stretch;
+      gap: 0;
+    }
+    .node-split {
+      background: var(--surface-mint);
+      border: 1.5px solid var(--border-mint);
+      border-radius: 12px;
+      padding: 18px 14px;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      text-align: center;
+    }
+    .node-kicker {
+      font-family: var(--mono);
+      font-size: 0.68rem;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--pos);
+      margin-bottom: 6px;
+    }
+    .node-title {
+      font-family: var(--serif);
+      font-size: 1.05rem;
+      font-weight: 700;
+      color: var(--ink);
+      margin-bottom: 5px;
+    }
+    .node-sub {
+      font-size: 0.74rem;
+      color: var(--muted);
+      line-height: 1.38;
+    }
+
+    .node-gate {
+      background: var(--accent-dark);
+      border: 1.5px solid var(--accent-dark);
+      border-radius: 12px;
+      padding: 18px 15px;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      text-align: center;
+      color: #ffffff;
+    }
+    .node-gate .node-kicker { color: #78d5b3; }
+    .node-gate .node-title { color: #ffffff; font-size: 1.04rem; }
+    .node-gate .node-sub { color: #a8c9ba; }
+    .gate-badge {
+      margin-top: 10px;
+      font-family: var(--mono);
+      font-size: 0.68rem;
+      font-weight: 700;
+      padding: 3px 9px;
+      border-radius: 999px;
+      background: rgba(120, 213, 179, 0.16);
+      border: 1px solid rgba(120, 213, 179, 0.4);
+      color: #a7f3d0;
+    }
+
+    .topo-svg {
+      width: 46px;
+      height: 100%;
+      display: block;
+    }
+
+    .tracks-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 9px;
+    }
+    .track-row {
+      display: grid;
+      grid-template-columns: 1.15fr 1fr auto;
+      align-items: center;
+      gap: 12px;
+      padding: 10px 13px;
+      border-radius: 10px;
+      border: 1.5px solid var(--border);
+      background: var(--surface);
+      cursor: pointer;
+      transition: all 0.16s var(--ease);
+    }
+    .track-row:hover {
+      border-color: var(--border-strong);
+      background: #fafcf9;
+    }
+    .track-row.active-track {
+      border-color: var(--accent);
+      background: var(--surface-mint);
+      box-shadow: 0 0 0 1px rgba(11, 83, 63, 0.12);
+    }
+    .track-row.dimmed {
+      opacity: 0.45;
+    }
+    .track-id {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 2px;
+    }
+    .t-badge {
+      font-family: var(--mono);
+      font-size: 0.69rem;
+      font-weight: 700;
+      padding: 2px 7px;
+      border-radius: 5px;
+      border: 1px solid;
+      white-space: nowrap;
+    }
+    .t-a { background: var(--pos-soft); border-color: var(--pos-border); color: var(--pos); }
+    .t-b { background: var(--info-soft); border-color: var(--info-border); color: var(--info); }
+    .t-c { background: var(--warn-soft); border-color: var(--warn-border); color: var(--warn); }
+    .t-d { background: var(--teal-soft); border-color: var(--teal-border); color: var(--teal); }
+
+    .track-name {
+      font-size: 0.88rem;
+      font-weight: 700;
+      color: var(--ink);
+    }
+    .track-meta {
+      font-size: 0.74rem;
+      color: var(--muted);
+    }
+    .track-status-bar {
+      font-family: var(--mono);
+      font-size: 0.73rem;
+      color: var(--ink-soft);
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      padding: 5px 10px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .track-row.active-track .track-status-bar {
+      background: #ffffff;
+      border-color: var(--accent-border);
+      color: var(--ink);
+    }
+    .track-cta {
+      font-family: var(--mono);
+      font-size: 0.72rem;
+      font-weight: 700;
+      padding: 5px 10px;
+      border-radius: 999px;
+      border: 1px solid;
+      white-space: nowrap;
+      transition: transform 0.12s ease;
+    }
+    .track-cta:hover { transform: translateY(-1px); }
+    .cta-a { background: var(--accent); border-color: var(--accent); color: #ffffff; }
+    .cta-b { background: var(--info-soft); border-color: var(--info-border); color: var(--info); }
+    .cta-c { background: var(--warn-soft); border-color: var(--warn-border); color: var(--warn); }
+    .cta-d { background: var(--teal-soft); border-color: var(--teal-border); color: var(--teal); }
+
+    /* ==================== 01 · FOUR-TRACK LIVE DASHBOARD ==================== */
+    .tracks-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 14px;
+    }
+    .track-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 18px 20px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      transition: all 0.16s var(--ease);
+    }
+    .track-card:hover {
+      border-color: var(--border-strong);
+      transform: translateY(-1px);
+    }
+    .track-card.hidden-card { display: none; }
+    .tc-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 12px;
+      padding-bottom: 10px;
+      border-bottom: 1px solid #e6ece8;
+    }
+    .tc-title-left {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+    }
+    .letter-box {
+      width: 24px;
+      height: 24px;
+      border-radius: 6px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-family: var(--mono);
+      font-size: 0.78rem;
+      font-weight: 800;
+      border: 1px solid;
+    }
+    .tc-code {
+      font-family: var(--mono);
+      font-size: 0.8rem;
+      font-weight: 700;
+      color: var(--ink);
+    }
+    .tc-status {
+      font-family: var(--mono);
+      font-size: 0.7rem;
+      font-weight: 700;
+      padding: 3px 9px;
+      border-radius: 6px;
+      border: 1px solid;
+    }
+    .track-card h3 {
+      font-family: var(--serif);
+      font-size: 1.12rem;
+      font-weight: 700;
+      color: var(--ink);
+      margin-bottom: 8px;
+    }
+    .track-card p {
+      font-size: 0.87rem;
+      color: var(--ink-soft);
+      line-height: 1.52;
+      margin-bottom: 14px;
+    }
+
+    /* Metric Bars (signature 8787 horizontal telemetry bars) */
+    .bar-list {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      margin-bottom: 15px;
+    }
+    .bar-item {
+      background: var(--bg);
+      border: 1px solid #e2e8e4;
+      border-radius: 8px;
+      padding: 8px 10px;
+    }
+    .bar-top {
+      display: flex;
+      justify-content: space-between;
+      font-family: var(--mono);
+      font-size: 0.72rem;
+      margin-bottom: 5px;
+    }
+    .bar-top .k { color: var(--muted); }
+    .bar-top .v { font-weight: 700; color: var(--ink); }
+    .bar-track {
+      height: 5px;
+      border-radius: 999px;
+      background: #dfe7e2;
+      overflow: hidden;
+    }
+    .bar-fill {
+      height: 100%;
+      border-radius: 999px;
+    }
+    .fill-a { background: var(--pos); }
+    .fill-b { background: var(--info); }
+    .fill-c { background: var(--warn); }
+    .fill-d { background: var(--teal); }
+
+    .tc-links {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 7px;
+      padding-top: 10px;
+      border-top: 1px dashed var(--border);
+    }
+    .tc-link {
+      font-family: var(--mono);
+      font-size: 0.74rem;
+      font-weight: 700;
+      padding: 5px 10px;
+      border-radius: 6px;
+      border: 1px solid var(--border-strong);
+      background: var(--surface);
+      color: var(--ink);
+      transition: all 0.14s var(--ease);
+    }
+    .tc-link:hover {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #ffffff;
+    }
+    .tc-link.solid {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #ffffff;
+    }
+    .tc-link.solid:hover {
+      background: var(--accent-hover);
+    }
+
+    /* ==================== 02 · TRACK RECORD ==================== */
     .timeline {
       display: flex;
       flex-direction: column;
-      gap: 14px;
+      gap: 10px;
     }
     .exp-row {
       display: grid;
       grid-template-columns: 185px 1fr;
-      gap: 24px;
-      padding: 20px 24px;
-      background: var(--bg-elev);
+      gap: 20px;
+      padding: 16px 18px;
+      background: var(--bg);
       border: 1px solid var(--border);
       border-radius: 10px;
     }
     .exp-meta {
       font-family: var(--mono);
-      font-size: 0.78rem;
-      color: var(--text-dim);
-      padding-top: 3px;
+      font-size: 0.74rem;
+      font-weight: 700;
+      color: var(--muted);
+      padding-top: 2px;
     }
-    .exp-meta .loc {
-      display: block;
-      color: var(--text-muted);
-      margin-top: 4px;
+    .exp-loc {
+      display: inline-block;
+      margin-top: 6px;
+      font-size: 0.7rem;
+      padding: 2px 8px;
+      border-radius: 5px;
+      background: var(--pos-soft);
+      border: 1px solid var(--pos-border);
+      color: var(--pos);
+    }
+    .exp-loc.neutral {
+      background: var(--surface);
+      border-color: var(--border);
+      color: var(--ink-soft);
     }
     .exp-body h3 {
-      font-size: 1.06rem;
-      color: #ffffff;
-      margin-bottom: 3px;
+      font-family: var(--serif);
+      font-size: 1.04rem;
+      font-weight: 700;
+      color: var(--ink);
+      margin-bottom: 2px;
     }
     .exp-role {
-      font-size: 0.88rem;
+      font-family: var(--mono);
+      font-size: 0.78rem;
+      font-weight: 700;
       color: var(--accent);
-      font-weight: 600;
-      margin-bottom: 8px;
+      margin-bottom: 6px;
     }
     .exp-body p {
-      font-size: 0.91rem;
-      color: var(--text-muted);
-      line-height: 1.55;
+      font-size: 0.87rem;
+      color: var(--ink-soft);
+      line-height: 1.54;
     }
-    .exp-body strong { color: var(--text); }
+    .exp-body strong { color: var(--ink); }
 
-    /* Recognition Grid */
+    /* ==================== 03 · PUBLICATIONS & RECOGNITION ==================== */
+    .acl-banner {
+      background: var(--surface-mint);
+      border: 1.5px solid var(--accent-border);
+      border-radius: 10px;
+      padding: 16px 18px;
+      margin-bottom: 12px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 12px;
+    }
+    .acl-banner .acl-kicker {
+      font-family: var(--mono);
+      font-size: 0.72rem;
+      font-weight: 700;
+      color: var(--pos);
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      margin-bottom: 4px;
+    }
+    .acl-banner .acl-title {
+      font-family: var(--serif);
+      font-size: 1.02rem;
+      font-weight: 700;
+      color: var(--ink);
+    }
     .rec-grid {
       display: grid;
       grid-template-columns: repeat(2, 1fr);
-      gap: 14px;
+      gap: 10px;
     }
     .rec-item {
-      padding: 16px 20px;
-      background: var(--bg-elev);
+      background: var(--bg);
       border: 1px solid var(--border);
-      border-radius: 8px;
-      font-size: 0.9rem;
-      color: var(--text-muted);
+      border-radius: 9px;
+      padding: 13px 15px;
+      font-size: 0.85rem;
+      color: var(--ink-soft);
     }
     .rec-item strong {
       display: block;
-      color: #ffffff;
+      color: var(--ink);
+      font-size: 0.88rem;
       margin-bottom: 3px;
-      font-size: 0.94rem;
     }
-    .rec-year {
+    .rec-yr {
       font-family: var(--mono);
       font-size: 0.72rem;
+      font-weight: 700;
       color: var(--accent);
       margin-right: 6px;
     }
 
-    /* Footer */
+    /* ==================== FOOTER ==================== */
     footer {
-      padding: 40px 0 56px;
-      color: var(--text-dim);
-      font-size: 0.86rem;
+      padding: 24px 0 44px;
+      color: var(--muted);
+      font-size: 0.82rem;
     }
     .footer-inner {
       display: flex;
-      justify-content: space-between;
       align-items: center;
+      justify-content: space-between;
       flex-wrap: wrap;
-      gap: 16px;
+      gap: 14px;
+      border-top: 1px solid var(--border);
+      padding-top: 18px;
     }
     .footer-links {
       display: flex;
       flex-wrap: wrap;
-      gap: 18px;
-    }
-    .footer-links a:hover { color: var(--text); }
-    .archive-link {
+      gap: 16px;
       font-family: var(--mono);
-      font-size: 0.78rem;
-      color: var(--text-muted);
-      border-bottom: 1px dashed var(--border-strong);
-      padding-bottom: 2px;
+      font-size: 0.76rem;
     }
-    .archive-link:hover { color: var(--accent); border-color: var(--accent); }
+    .footer-links a:hover { color: var(--accent); text-decoration: underline; }
 
-    @media (max-width: 860px) {
-      .telemetry { grid-template-columns: repeat(2, 1fr); }
-      .systems-grid, .playbook-grid, .rec-grid { grid-template-columns: 1fr; }
+    @media (max-width: 980px) {
+      .hero-card { grid-template-columns: 1fr; }
+      .topology-wrap { grid-template-columns: 1fr; gap: 12px; }
+      .topo-svg { display: none; }
+      .track-row { grid-template-columns: 1fr; gap: 8px; }
+      .tracks-grid, .rec-grid { grid-template-columns: 1fr; }
       .exp-row { grid-template-columns: 1fr; gap: 8px; }
-      .nav-links a:not(.nav-cta) { display: none; }
+      .seg-nav, .brand-sub { display: none; }
     }
   </style>
 </head>
 <body>
 
-  <header class="nav">
-    <div class="container nav-inner">
-      <a class="brand" href="/">
-        <span class="brand-dot" aria-hidden="true"></span>
-        KENT CHIU // SINGAPORE
-      </a>
-      <nav class="nav-links" aria-label="Primary">
-        <a href="#systems">Live Systems</a>
-        <a href="#playbook">Playbook</a>
+  <!-- Top Bar -->
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <div class="brand-group">
+        <a class="brand-name" href="/">Kent Chiu</a>
+        <span class="brand-sub">FORWARD DEPLOYED AI</span>
+        <span class="status-chip"><span class="status-dot"></span>SINGAPORE · APAC</span>
+      </div>
+
+      <nav class="seg-nav" aria-label="Section Navigation">
+        <a class="active" href="#topology">Execution Topology</a>
+        <a href="#systems">4-Track Systems</a>
         <a href="#track-record">Track Record</a>
         <a href="#publications">Publications</a>
-        <a href="https://www.linkedin.com/in/kent-c-93b745a2/" target="_blank" rel="noopener">LinkedIn</a>
-        <a class="nav-cta" href="/resume/Jin-Chun_Chiu_Kent_Resume.pdf" target="_blank" rel="noopener">Resume PDF ↗</a>
       </nav>
+
+      <div class="top-actions">
+        <a class="btn-sm" href="https://www.linkedin.com/in/kent-c-93b745a2/" target="_blank" rel="noopener">LinkedIn ↗</a>
+        <a class="btn-sm primary" href="/resume/Jin-Chun_Chiu_Kent_Resume.pdf" target="_blank" rel="noopener">Resume PDF ↗</a>
+      </div>
     </div>
   </header>
 
-  <main>
-    <!-- Hero -->
-    <section class="hero">
-      <div class="container">
-        <div class="eyebrow">Singapore · APAC &nbsp;//&nbsp; Forward Deployed AI Leadership</div>
+  <main class="container">
+
+    <!-- Status Strip (8787 Signal Bar Style) -->
+    <div class="status-strip">
+      <div class="strip-left">
+        <span class="pill-solid"><span class="dot-w"></span>PRODUCTION VERIFIED</span>
+        <span class="strip-headline"><strong>12+ Years</strong> bridging messy enterprise constraints to audited, risk-bounded AI across APAC</span>
+      </div>
+      <div class="strip-metrics tnum">
+        <span class="kpi-chip mint">&gt;S$10M/yr Impact</span>
+        <span class="kpi-chip blue">ACL 2026 Paper</span>
+        <span class="kpi-chip amber">4 APAC Markets</span>
+        <span class="kpi-chip">SG · 7+ yrs</span>
+      </div>
+    </div>
+
+    <!-- Hero Editorial Card -->
+    <section class="hero-card">
+      <div>
+        <div class="hero-eyebrow">Regional AI Engineering Executive · VP · Singapore</div>
         <h1>Jin-Chun Chiu (Kent)</h1>
-        <p class="hero-sub">
-          <strong>AI Engineering Executive &amp; Forward Deployed Systems Leader</strong> with <strong>12+ years</strong> taking messy enterprise constraints from discovery to audited production across <strong>OCBC, Lam Research, TSMC, and MIT CSAIL</strong>. Shipping Agentic AI, Vision-Language Models, and deterministic guardrails at regional scale.
+        <p class="hero-desc">
+          Hands-on technical leader building and deploying <strong>verifiable Agentic AI, Vision-Language Models (VLMs), and MLOps platforms</strong> across <strong>OCBC, Lam Research (SG), TSMC, and MIT CSAIL</strong>. Proven across internal executive pre-sales, A*STAR partner R&amp;D, and live MAS/IMDA regulatory defense.
         </p>
-
-        <div class="hero-actions">
-          <a class="btn btn-primary" href="#systems">Inspect Live Agentic Systems &darr;</a>
-          <a class="btn btn-secondary" href="/resume/Jin-Chun_Chiu_Kent_Resume.pdf" target="_blank" rel="noopener">Download Resume (PDF) &nearr;</a>
-          <a class="btn btn-ghost" href="https://www.linkedin.com/in/kent-c-93b745a2/" target="_blank" rel="noopener">LinkedIn &nearr;</a>
-          <a class="btn btn-ghost" href="mailto:kentchun33333@gmail.com">kentchun33333@gmail.com</a>
+        <div class="hero-cta-row">
+          <a class="btn btn-primary" href="#systems">Inspect 4-Track Live Systems &darr;</a>
+          <a class="btn" href="/resume/Jin-Chun_Chiu_Kent_Resume.pdf" target="_blank" rel="noopener">Download Resume (PDF) &nearr;</a>
+          <a class="btn" href="mailto:kentchun33333@gmail.com">kentchun33333@gmail.com</a>
         </div>
+      </div>
 
-        <div class="telemetry" aria-label="Key Impact Metrics">
-          <div class="metric">
-            <div class="metric-val"><span>&gt;</span>S$10M<span>/yr</span></div>
-            <div class="metric-label">Verifiable enterprise AI financial impact delivered at OCBC</div>
-          </div>
-          <div class="metric">
-            <div class="metric-val">4 <span>APAC</span></div>
-            <div class="metric-label">Regional production footprint: Singapore, Malaysia, Hong Kong, Macau</div>
-          </div>
-          <div class="metric">
-            <div class="metric-val"><span>-</span>50%</div>
-            <div class="metric-label">Reduction in CV model time-to-solution via unified MLOps (Lam Research)</div>
-          </div>
-          <div class="metric">
-            <div class="metric-val">12<span>+ yrs</span></div>
-            <div class="metric-label">Hands-on AI, Semiconductors, Tier-1 Banking &amp; MIT CSAIL research</div>
-          </div>
+      <div class="hero-kpi-grid tnum">
+        <div class="hero-kpi">
+          <div class="val">&gt;S$10M/yr</div>
+          <div class="lbl">Verifiable enterprise AI financial impact at OCBC</div>
+        </div>
+        <div class="hero-kpi">
+          <div class="val">4 APAC</div>
+          <div class="lbl">Regional delivery across SG, MY, HK &amp; MO</div>
+        </div>
+        <div class="hero-kpi">
+          <div class="val">-50% TTS</div>
+          <div class="lbl">CV MLOps time-to-solution reduction (Lam Research SG)</div>
+        </div>
+        <div class="hero-kpi">
+          <div class="val">+5% Uptime</div>
+          <div class="lbl">N7/N5 Etch virtual metrology tool availability (TSMC)</div>
         </div>
       </div>
     </section>
 
-    <!-- Live Interactive Systems -->
-    <section id="systems" class="block">
-      <div class="container">
-        <div class="section-head">
-          <div>
-            <div class="section-kicker">01 // Show, Don't Tell</div>
-            <h2 class="section-title">Live Forward-Deployed Systems &amp; Research</h2>
-          </div>
-          <p class="section-desc">Interactive prototypes, agentic governance architectures, and frontier reasoning ablation labs built and hosted directly in this repository.</p>
+    <!-- 00 · Interactive FDE Execution Topology (Exact 8787 SPLIT -> 4 Tracks -> GATE Architecture) -->
+    <section id="topology" class="panel">
+      <div class="panel-head">
+        <div class="panel-title-group">
+          <span class="panel-kicker">00 · FORWARD DEPLOYED EXECUTION TOPOLOGY</span>
+          <span class="panel-sub">Click any track to inspect live architecture, demos &amp; verification gates</span>
+        </div>
+        <div class="filter-pills" role="tablist" aria-label="Filter Tracks">
+          <button class="filter-pill active" data-filter="all" type="button">ALL A–D</button>
+          <button class="filter-pill" data-filter="A" type="button">A</button>
+          <button class="filter-pill" data-filter="B" type="button">B</button>
+          <button class="filter-pill" data-filter="C" type="button">C</button>
+          <button class="filter-pill" data-filter="D" type="button">D</button>
+        </div>
+      </div>
+
+      <div class="topology-wrap">
+        <!-- Left SPLIT Node -->
+        <div class="node-split">
+          <div class="node-kicker">INPUT · DISCOVERY</div>
+          <div class="node-title">APAC Enterprise</div>
+          <div class="node-sub">Messy legacy data · C-suite ROI · Strict regulatory constraints</div>
         </div>
 
-        <div class="systems-grid">
-          <article class="card">
+        <!-- Left Bezier Connectors -->
+        <svg class="topo-svg" viewBox="0 0 46 280" preserveAspectRatio="none" aria-hidden="true">
+          <path d="M0,140 C22,140 20,35 46,35" fill="none" stroke="#0b533f" stroke-width="2.2"/>
+          <path d="M0,140 C22,140 20,105 46,105" fill="none" stroke="#7b9187" stroke-width="1.6" stroke-dasharray="4 4"/>
+          <path d="M0,140 C22,140 20,175 46,175" fill="none" stroke="#7b9187" stroke-width="1.6" stroke-dasharray="4 4"/>
+          <path d="M0,140 C22,140 20,245 46,245" fill="none" stroke="#7b9187" stroke-width="1.6" stroke-dasharray="4 4"/>
+        </svg>
+
+        <!-- Center 4 Parallel Tracks -->
+        <div class="tracks-stack">
+          <div class="track-row active-track" data-track="A">
             <div>
-              <div class="card-top">
-                <span class="tag tag-live">● Live Interactive Demo</span>
-                <span class="tag">Agentic Workflows</span>
+              <div class="track-id">
+                <span class="t-badge t-a">Track A</span>
+                <span class="track-name">Production Agentic AI &amp; VLMs</span>
               </div>
-              <h3>Financial Crime Operations Studio</h3>
-              <p>End-to-end simulated document-to-review agentic workflow for regulated financial crime operations—demonstrating multi-agent orchestration, modular skills, and deterministic Human-in-the-Loop (HITL) review gates.</p>
-              <div class="pill-row">
-                <span class="pill">Multi-Agent</span>
-                <span class="pill">HITL Web Portal</span>
-                <span class="pill">Risk-Bounding</span>
-              </div>
+              <div class="track-meta">OCBC Regional Lead · Multi-Agent · HITL Web Portals · ACL 2026</div>
             </div>
-            <a class="card-link" href="/ter-agentic-demos/">Launch Operations Studio &rarr;</a>
-          </article>
+            <div class="track-status-bar tnum">Tier-1 BAU · &gt;S$10M/yr</div>
+            <a class="track-cta cta-a" href="/ter-agentic-demos/" onclick="event.stopPropagation()">● Live Demo ↗</a>
+          </div>
 
-          <article class="card">
+          <div class="track-row" data-track="B">
             <div>
-              <div class="card-top">
-                <span class="tag tag-live">● Live Interactive Demo</span>
-                <span class="tag">Enterprise Knowledge</span>
+              <div class="track-id">
+                <span class="t-badge t-b">Track B</span>
+                <span class="track-name">Deterministic Verification &amp; Evals</span>
               </div>
-              <h3>Wealth Intelligence Agent</h3>
-              <p>Governed enterprise portfolio and knowledge-graph agentic workflow illustrating structured retrieval, explainable reasoning traces, and executive-ready decision interfaces.</p>
-              <div class="pill-row">
-                <span class="pill">Knowledge Graph</span>
-                <span class="pill">Governed Retrieval</span>
-                <span class="pill">Web UI</span>
-              </div>
+              <div class="track-meta">Guarded Skill Evolution · RLVR &amp; GRPO · LLM-as-a-Verifier</div>
             </div>
-            <a class="card-link" href="/wealthy_data_insight/">Launch Wealth Agent &rarr;</a>
-          </article>
+            <div class="track-status-bar tnum">Regression &amp; Failure Evals</div>
+            <a class="track-cta cta-b" href="/idea-paper/guarded-skill-evolution/guarded-skill-evolution-v2.html" onclick="event.stopPropagation()">● Research ↗</a>
+          </div>
 
-          <article class="card">
+          <div class="track-row" data-track="C">
             <div>
-              <div class="card-top">
-                <span class="tag">Original Research</span>
-                <span class="tag">Agent Evaluation</span>
+              <div class="track-id">
+                <span class="t-badge t-c">Track C</span>
+                <span class="track-name">MLOps &amp; Industrial Telemetry</span>
               </div>
-              <h3>Guarded Skill Evolution (GSE)</h3>
-              <p>When should a production agent modify its own skills? Original research proposal, experiment protocol, and benchmark schema on regression controls, failure attribution, and selective intervention.</p>
-              <div class="pill-row">
-                <span class="pill">Regression Controls</span>
-                <span class="pill">Failure Attribution</span>
-                <span class="pill">Eval Harness</span>
-              </div>
+              <div class="track-meta">Lam Research (SG, A*STAR) · TSMC N7/N5 · Foxconn Tech Lead</div>
             </div>
-            <a class="card-link" href="/idea-paper/guarded-skill-evolution/guarded-skill-evolution-v2.html">Read Research &amp; Protocol &rarr;</a>
-          </article>
+            <div class="track-status-bar tnum">-50% TTS · +5% Etch Uptime</div>
+            <a class="track-cta cta-c" href="#track-record" onclick="event.stopPropagation()">● Track Record ↓</a>
+          </div>
 
-          <article class="card">
+          <div class="track-row" data-track="D">
             <div>
-              <div class="card-top">
-                <span class="tag">Interactive Ablation Labs</span>
-                <span class="tag">Frontier AI</span>
+              <div class="track-id">
+                <span class="t-badge t-d">Track D</span>
+                <span class="track-name">Governance, Pre-Sales &amp; Risk-Bounding</span>
               </div>
-              <h3>Frontier Reasoning &amp; Verification Labs</h3>
-              <p>Hands-on visual mechanics and ablation labs dissecting modern post-training, verifier scaling, test-time compute budgets, and synthetic distillation flywheels.</p>
-              <div class="sub-links">
-                <a href="/ai-research-insights/rlvr-grpo-explained.html">RLVR &amp; GRPO &nearr;</a>
-                <a href="/ai-research-insights/llm-as-a-verifier.html">LLM-as-a-Verifier &nearr;</a>
-                <a href="/ai-research-insights/dynamic-reasoning-compute-explained.html">Compute Budgets &nearr;</a>
-                <a href="/ai-research-insights/synthetic-distillation-flywheel-explained.html">Distillation Flywheels &nearr;</a>
+              <div class="track-meta">MAS MRM · IMDA 2026 Agentic MGF · Vendor Due Diligence</div>
+            </div>
+            <div class="track-status-bar tnum">100% MAS/IMDA Defense</div>
+            <a class="track-cta cta-d" href="/wealthy_data_insight/" onclick="event.stopPropagation()">● Wealth Agent ↗</a>
+          </div>
+        </div>
+
+        <!-- Right Bezier Connectors -->
+        <svg class="topo-svg" viewBox="0 0 46 280" preserveAspectRatio="none" aria-hidden="true">
+          <path d="M0,35 C24,35 24,140 46,140" fill="none" stroke="#0b533f" stroke-width="2.2"/>
+          <path d="M0,105 C24,105 24,140 46,140" fill="none" stroke="#7b9187" stroke-width="1.6" stroke-dasharray="4 4"/>
+          <path d="M0,175 C24,175 24,140 46,140" fill="none" stroke="#7b9187" stroke-width="1.6" stroke-dasharray="4 4"/>
+          <path d="M0,245 C24,245 24,140 46,140" fill="none" stroke="#7b9187" stroke-width="1.6" stroke-dasharray="4 4"/>
+        </svg>
+
+        <!-- Right Dark Forest GATE Node -->
+        <div class="node-gate">
+          <div class="node-kicker">GATE · PRODUCTION</div>
+          <div class="node-title">Audited ROI</div>
+          <div class="node-sub">Deterministic guardrails · Zero-drift BAU · C-suite verified</div>
+          <span class="gate-badge">VERIFIED DEPLOYMENT</span>
+        </div>
+      </div>
+    </section>
+
+    <!-- 01 · Four-Track Live Interactive Dashboard -->
+    <section id="systems" class="panel">
+      <div class="panel-head">
+        <div class="panel-title-group">
+          <span class="panel-kicker">01 · FOUR-TRACK LIVE SYSTEMS &amp; RESEARCH</span>
+          <span class="panel-sub">Show, don't tell — interactive prototypes &amp; ablation labs hosted directly in this repo</span>
+        </div>
+      </div>
+
+      <div class="tracks-grid">
+        <!-- Card A -->
+        <article class="track-card" data-card-track="A">
+          <div>
+            <div class="tc-head">
+              <div class="tc-title-left">
+                <span class="letter-box t-a">A</span>
+                <span class="tc-code">01 · PRODUCTION AGENTIC WORKFLOW</span>
+              </div>
+              <span class="tc-status t-a">LIVE INTERACTIVE DEMO</span>
+            </div>
+            <h3>Financial Crime Operations Studio</h3>
+            <p>End-to-end simulated document-to-review multi-agent workflow for regulated financial crime operations—demonstrating modular agentic skills, calibrated confidence routing, and deterministic Human-in-the-Loop (HITL) review gates.</p>
+            <div class="bar-list tnum">
+              <div class="bar-item">
+                <div class="bar-top"><span class="k">Enterprise Financial Impact (OCBC BAU)</span><span class="v">&gt;S$10M / yr</span></div>
+                <div class="bar-track"><div class="bar-fill fill-a" style="width: 94%;"></div></div>
+              </div>
+              <div class="bar-item">
+                <div class="bar-top"><span class="k">Governance Alignment (IMDA 2026 Agentic MGF)</span><span class="v">100% Risk-Bounded</span></div>
+                <div class="bar-track"><div class="bar-fill fill-a" style="width: 100%;"></div></div>
               </div>
             </div>
-          </article>
-        </div>
-      </div>
-    </section>
+          </div>
+          <div class="tc-links">
+            <a class="tc-link solid" href="/ter-agentic-demos/">Launch Operations Studio &rarr;</a>
+            <a class="tc-link" href="https://aclanthology.org/2026.docinsights-1.17/" target="_blank" rel="noopener">ACL 2026 Paper &nearr;</a>
+          </div>
+        </article>
 
-    <!-- Playbook -->
-    <section id="playbook" class="block">
-      <div class="container">
-        <div class="section-head">
+        <!-- Card B -->
+        <article class="track-card" data-card-track="B">
           <div>
-            <div class="section-kicker">02 // Operating Model</div>
-            <h2 class="section-title">Forward Deployed Leadership Playbook</h2>
+            <div class="tc-head">
+              <div class="tc-title-left">
+                <span class="letter-box t-b">B</span>
+                <span class="tc-code">02 · VERIFICATION &amp; ABLATION LABS</span>
+              </div>
+              <span class="tc-status t-b">ORIGINAL RESEARCH</span>
+            </div>
+            <h3>Guarded Skill Evolution &amp; Frontier Reasoning</h3>
+            <p>Original research protocol on regression controls and failure attribution for self-evolving agents, paired with interactive ablation labs dissecting RLVR/GRPO, LLM-as-a-Verifier, and dynamic test-time compute budgets.</p>
+            <div class="bar-list tnum">
+              <div class="bar-item">
+                <div class="bar-top"><span class="k">Verification Paradigm</span><span class="v">Deterministic + Blinded Evals</span></div>
+                <div class="bar-track"><div class="bar-fill fill-b" style="width: 90%;"></div></div>
+              </div>
+              <div class="bar-item">
+                <div class="bar-top"><span class="k">Interactive Frontier Explainers Published</span><span class="v">8+ Ablation Modules</span></div>
+                <div class="bar-track"><div class="bar-fill fill-b" style="width: 85%;"></div></div>
+              </div>
+            </div>
           </div>
-          <p class="section-desc">Bridging C-suite commercial urgency with hardcore production engineering across high-stakes APAC enterprises.</p>
-        </div>
+          <div class="tc-links">
+            <a class="tc-link solid" href="/idea-paper/guarded-skill-evolution/guarded-skill-evolution-v2.html">Guarded Skill Evolution &rarr;</a>
+            <a class="tc-link" href="/ai-research-insights/rlvr-grpo-explained.html">RLVR &amp; GRPO &nearr;</a>
+            <a class="tc-link" href="/ai-research-insights/llm-as-a-verifier.html">Verifier Scaling &nearr;</a>
+            <a class="tc-link" href="/ai-research-insights/dynamic-reasoning-compute-explained.html">Compute Budgets &nearr;</a>
+          </div>
+        </article>
 
-        <div class="playbook-grid">
-          <div class="pillar">
-            <div class="pillar-num">01 // DISCOVERY &rarr; PRODUCTION</div>
-            <h3>Executive Pre-Sales &amp; Fast ROI</h3>
-            <p>Diagnose messy enterprise environments, run internal executive pre-sales across 4 regional markets, scope verifiable ROI, and convert time-boxed PoCs into resilient BAU production systems.</p>
-          </div>
-          <div class="pillar">
-            <div class="pillar-num">02 // HANDS-ON ARCHITECTURE</div>
-            <h3>Agentic Systems &amp; Guardrails</h3>
-            <p>Stay close to code and architecture—Python &amp; TypeScript/MCP agent tooling, VLM/OCR pipelines, HITL web portals, deterministic risk-bounding, and live regulatory defense (MAS &amp; IMDA Agentic MGF).</p>
-          </div>
-          <div class="pillar">
-            <div class="pillar-num">03 // TEAM &amp; ECOSYSTEM SCALE</div>
-            <h3>APAC Hiring &amp; Partner Execution</h3>
-            <p>Build, coach, and unblock high-agency engineering teams; lead vendor technical due diligence from the enterprise buyer's seat; co-develop and validate solutions with external R&amp;D partners like A*STAR.</p>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <!-- Track Record -->
-    <section id="track-record" class="block">
-      <div class="container">
-        <div class="section-head">
+        <!-- Card C -->
+        <article class="track-card" data-card-track="C">
           <div>
-            <div class="section-kicker">03 // Verified Track Record</div>
-            <h2 class="section-title">Career Trajectory</h2>
-          </div>
-          <p class="section-desc">12+ years across Tier-1 Banking, Semiconductor Capital Equipment, Leading-Edge Foundry, and MIT CSAIL.</p>
-        </div>
-
-        <div class="timeline">
-          <div class="exp-row">
-            <div class="exp-meta">AUG 2021 &ndash; PRESENT<span class="loc">Singapore · APAC</span></div>
-            <div class="exp-body">
-              <h3>Oversea-Chinese Banking Corporation (OCBC)</h3>
-              <div class="exp-role">VP, Data Science &amp; Regional AI Lead</div>
-              <p>Direct regional AI roadmap across <strong>SG, MY, HK, and MO</strong> leading 5+ data scientists/ML engineers. Delivered <strong>&gt;S$10M/yr</strong> in verifiable financial impact across Tier-1 ML systems; shipped production <strong>Agentic AI</strong> (automated STR drafting, digital signature verification) and <strong>Agentic VLM</strong> document pipelines under the Jan 2026 IMDA MGF; drive internal executive pre-sales, vendor technical due diligence, and MAS audit defense.</p>
+            <div class="tc-head">
+              <div class="tc-title-left">
+                <span class="letter-box t-c">C</span>
+                <span class="tc-code">03 · MLOPS &amp; INDUSTRIAL AI</span>
+              </div>
+              <span class="tc-status t-c">HARDWARE · SEMICON</span>
+            </div>
+            <h3>Semiconductor MLOps &amp; Virtual Metrology</h3>
+            <p>Hardcore engineering foundation built across Lam Research (Singapore), TSMC, MIT CSAIL, and Foxconn—shipping computer vision MLOps platforms, A*STAR co-developed metrology algorithms, and N7/N5 Etch virtual metrology.</p>
+            <div class="bar-list tnum">
+              <div class="bar-item">
+                <div class="bar-top"><span class="k">CV Model Time-to-Solution (Lam Research SG)</span><span class="v">-50% Faster</span></div>
+                <div class="bar-track"><div class="bar-fill fill-c" style="width: 88%;"></div></div>
+              </div>
+              <div class="bar-item">
+                <div class="bar-top"><span class="k">Commercial Metrology Sales + N7/N5 Etch Availability</span><span class="v">&gt;$1M · +5% Uptime</span></div>
+                <div class="bar-track"><div class="bar-fill fill-c" style="width: 82%;"></div></div>
+              </div>
             </div>
           </div>
-
-          <div class="exp-row">
-            <div class="exp-meta">MAR 2019 &ndash; AUG 2021<span class="loc">Singapore</span></div>
-            <div class="exp-body">
-              <h3>Lam Research</h3>
-              <div class="exp-role">Senior Data Scientist</div>
-              <p>Architected a unified <strong>computer vision MLOps framework</strong> cutting time-to-solution by <strong>50%</strong>. Shipped automated electron-microscope metrology algorithms supporting <strong>&gt;$1M in commercial sales</strong>, collaborated with external R&amp;D partners including <strong>A*STAR</strong>, and earned the <strong>Top 5% Special RSU Award (2021)</strong>.</p>
-            </div>
+          <div class="tc-links">
+            <a class="tc-link" href="#track-record">Inspect Semicon Track Record &darr;</a>
+            <a class="tc-link" href="/ai-research-insights/synthetic-distillation-flywheel-explained.html">Distillation Flywheels &nearr;</a>
           </div>
+        </article>
 
-          <div class="exp-row">
-            <div class="exp-meta">SEP 2017 &ndash; MAR 2019<span class="loc">Taiwan</span></div>
-            <div class="exp-body">
-              <h3>Taiwan Semiconductor Manufacturing Company (TSMC)</h3>
-              <div class="exp-role">Senior Data Scientist</div>
-              <p>Built and deployed an ML-driven <strong>virtual metrology system</strong> for leading-edge <strong>N7/N5 Etch processes</strong>, boosting tool availability by <strong>5%</strong>; engineered high-frequency telemetry analytics (temperature maps, spectra, event logs). Recognized with <strong>Special Bonus Award (2019)</strong> &amp; <strong>EKM Bronze Award (2018)</strong>.</p>
-            </div>
-          </div>
-
-          <div class="exp-row">
-            <div class="exp-meta">FEB 2016 &ndash; JAN 2017<span class="loc">Cambridge, MA</span></div>
-            <div class="exp-body">
-              <h3>Massachusetts Institute of Technology (MIT) &mdash; CSAIL</h3>
-              <div class="exp-role">Exchange Scholar</div>
-              <p>Researched and engineered deep learning models to extract behavioral signals from real-time streaming video data.</p>
-            </div>
-          </div>
-
-          <div class="exp-row">
-            <div class="exp-meta">SEP 2014 &ndash; SEP 2017<span class="loc">Shenzhen</span></div>
-            <div class="exp-body">
-              <h3>Hon Hai Precision Industry (Foxconn)</h3>
-              <div class="exp-role">Engineer to Tech Lead</div>
-              <p>Progressed from Engineer to <strong>Tech Lead</strong>, shipping production business intelligence web applications integrated with predictive ML models for large-scale inventory operations; awarded <strong>Annual Best Engineer Award (2017)</strong>.</p>
-            </div>
-          </div>
-        </div>
-      </div>
-    </section>
-
-    <!-- Publications & Recognition -->
-    <section id="publications" class="block">
-      <div class="container">
-        <div class="section-head">
+        <!-- Card D -->
+        <article class="track-card" data-card-track="D">
           <div>
-            <div class="section-kicker">04 // Credentials</div>
-            <h2 class="section-title">Publications, Speaking &amp; Recognition</h2>
+            <div class="tc-head">
+              <div class="tc-title-left">
+                <span class="letter-box t-d">D</span>
+                <span class="tc-code">04 · GOVERNED ENTERPRISE AGENT</span>
+              </div>
+              <span class="tc-status t-d">LIVE INTERACTIVE DEMO</span>
+            </div>
+            <h3>Wealth Intelligence Agent &amp; Executive Playbook</h3>
+            <p>Governed enterprise portfolio and knowledge-graph workflow illustrating structured retrieval, explainable reasoning traces, and the buyer-side enterprise governance required to close regulated APAC C-suite deals.</p>
+            <div class="bar-list tnum">
+              <div class="bar-item">
+                <div class="bar-top"><span class="k">APAC Regional Franchise Coverage</span><span class="v">SG · MY · HK · MO</span></div>
+                <div class="bar-track"><div class="bar-fill fill-d" style="width: 92%;"></div></div>
+              </div>
+              <div class="bar-item">
+                <div class="bar-top"><span class="k">Core Stack</span><span class="v">Python · TypeScript/MCP · Web UI</span></div>
+                <div class="bar-track"><div class="bar-fill fill-d" style="width: 90%;"></div></div>
+              </div>
+            </div>
           </div>
-          <p class="section-desc">M.S. &amp; B.S. in Materials Science and Engineering, National Tsing Hua University (GPA 4.1) · Former Associate Researcher, ITRI.</p>
+          <div class="tc-links">
+            <a class="tc-link solid" href="/wealthy_data_insight/">Launch Wealth Agent &rarr;</a>
+            <a class="tc-link" href="/resume/Jin-Chun_Chiu_Kent_Resume.pdf" target="_blank" rel="noopener">Full Executive Resume &nearr;</a>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <!-- 02 · Career Trajectory -->
+    <section id="track-record" class="panel">
+      <div class="panel-head">
+        <div class="panel-title-group">
+          <span class="panel-kicker">02 · VERIFIED CAREER TRAJECTORY</span>
+          <span class="panel-sub">7+ continuous years in Singapore · 12+ years across Tier-1 Banking, Semiconductors &amp; MIT CSAIL</span>
+        </div>
+      </div>
+
+      <div class="timeline">
+        <div class="exp-row">
+          <div class="exp-meta tnum">
+            AUG 2021 &ndash; PRESENT<br>
+            <span class="exp-loc">Singapore · APAC</span>
+          </div>
+          <div class="exp-body">
+            <h3>Oversea-Chinese Banking Corporation (OCBC)</h3>
+            <div class="exp-role">VP, Data Science &amp; Regional AI Lead</div>
+            <p>Direct regional AI roadmap across <strong>SG, MY, HK, and MO</strong> leading 5+ data scientists and ML engineers. Delivered <strong>&gt;S$10M/yr</strong> verifiable impact across Tier-1 ML systems; shipped production <strong>Agentic AI</strong> (automated STR drafting, digital signature verification) and <strong>Agentic VLM</strong> document pipelines aligned with Jan 2026 IMDA MGF; drive internal executive pre-sales, vendor technical due diligence, and MAS audit defense.</p>
+          </div>
         </div>
 
-        <div class="rec-grid">
-          <div class="rec-item" style="grid-column: 1 / -1; border-color: rgba(56, 189, 248, 0.35);">
-            <strong><span class="rec-year">2026</span>ACL Anthology Publication (Team Paper)</strong>
-            <a href="https://aclanthology.org/2026.docinsights-1.17/" target="_blank" rel="noopener" style="color: #38bdf8; text-decoration: underline;">Perception, Layout, and Validation: Calibrated Confidence for Reliable Straight-Through Processing of Financial Documents &nearr;</a>
+        <div class="exp-row">
+          <div class="exp-meta tnum">
+            MAR 2019 &ndash; AUG 2021<br>
+            <span class="exp-loc">Singapore</span>
           </div>
-          <div class="rec-item">
-            <strong><span class="rec-year">2025</span>Peer-Reviewed Publication</strong>
-            Multi-Stage Field Extraction of Financial Documents with OCR and VLM
+          <div class="exp-body">
+            <h3>Lam Research</h3>
+            <div class="exp-role">Senior Data Scientist</div>
+            <p>Architected a unified <strong>computer vision MLOps framework</strong> cutting model time-to-solution by <strong>50%</strong>. Shipped automated electron-microscope metrology algorithms supporting <strong>&gt;$1M in commercial sales</strong>, collaborated with external R&amp;D partners including <strong>A*STAR</strong>, and earned the <strong>Top 5% Special RSU Award (2021)</strong>.</p>
           </div>
-          <div class="rec-item">
-            <strong><span class="rec-year">2025</span>Keynote / Master Class Speaker</strong>
-            Master Class Session, MY FinTech Confluence
+        </div>
+
+        <div class="exp-row">
+          <div class="exp-meta tnum">
+            SEP 2017 &ndash; MAR 2019<br>
+            <span class="exp-loc neutral">Taiwan</span>
           </div>
-          <div class="rec-item">
-            <strong><span class="rec-year">2024</span>Asian Banking &amp; Finance (ABF) Award</strong>
-            ML Model for FinCrime: Dynamic Review Monitor
+          <div class="exp-body">
+            <h3>Taiwan Semiconductor Manufacturing Company (TSMC)</h3>
+            <div class="exp-role">Senior Data Scientist</div>
+            <p>Designed and deployed an ML-driven <strong>virtual metrology system</strong> for leading-edge <strong>N7/N5 Etch processes</strong>, boosting tool availability by <strong>5%</strong>; built high-frequency telemetry analytics (temperature maps, event logs, spectra). Awarded <strong>Special Bonus Award (2019)</strong> &amp; <strong>EKM Bronze Award (2018)</strong>.</p>
           </div>
-          <div class="rec-item">
-            <strong><span class="rec-year">2017–21</span>Corporate Excellence Awards</strong>
-            Lam Research Top 5% RSU (2021) · TSMC Special Bonus (2019) &amp; EKM Bronze (2018) · Foxconn Best Engineer (2017)
+        </div>
+
+        <div class="exp-row">
+          <div class="exp-meta tnum">
+            FEB 2016 &ndash; JAN 2017<br>
+            <span class="exp-loc neutral">Cambridge, MA</span>
           </div>
-          <div class="rec-item">
-            <strong><span class="rec-year">2017–18</span>Competitive Machine Learning</strong>
-            2&times; Kaggle Bronze Medals (Recruit Restaurant Forecasting &amp; Carvana Image Masking)
+          <div class="exp-body">
+            <h3>Massachusetts Institute of Technology (MIT) &mdash; CSAIL</h3>
+            <div class="exp-role">Exchange Scholar</div>
+            <p>Researched and engineered deep learning models to extract behavioral signals from real-time streaming video data.</p>
           </div>
-          <div class="rec-item">
-            <strong><span class="rec-year">2013–14</span>Journal of Applied Physics &amp; Thesis Award</strong>
-            Effects of Boron Addition in FePt Thin Film (JAP 2014) · Taiwan Information Storage Assoc. Thesis Award (2013)
+        </div>
+
+        <div class="exp-row">
+          <div class="exp-meta tnum">
+            SEP 2014 &ndash; SEP 2017<br>
+            <span class="exp-loc neutral">Shenzhen</span>
+          </div>
+          <div class="exp-body">
+            <h3>Hon Hai Precision Industry (Foxconn)</h3>
+            <div class="exp-role">Engineer to Tech Lead</div>
+            <p>Progressed from Engineer to <strong>Tech Lead</strong>, building and shipping production business intelligence web applications integrated with predictive ML models for large-scale manufacturing inventory management; awarded <strong>Annual Best Engineer Award (2017)</strong>.</p>
           </div>
         </div>
       </div>
     </section>
+
+    <!-- 03 · Publications & Recognition -->
+    <section id="publications" class="panel">
+      <div class="panel-head">
+        <div class="panel-title-group">
+          <span class="panel-kicker">03 · PUBLICATIONS, SPEAKING &amp; RECOGNITION</span>
+          <span class="panel-sub">M.S. &amp; B.S. Materials Science &amp; Engineering, National Tsing Hua University (GPA 4.1) · Former Associate Researcher, ITRI</span>
+        </div>
+      </div>
+
+      <div class="acl-banner">
+        <div>
+          <div class="acl-kicker">2026 · ACL Anthology Publication (Team Paper)</div>
+          <div class="acl-title">Perception, Layout, and Validation: Calibrated Confidence for Reliable Straight-Through Processing of Financial Documents</div>
+        </div>
+        <a class="btn-sm primary" href="https://aclanthology.org/2026.docinsights-1.17/" target="_blank" rel="noopener">Read on ACL Anthology &nearr;</a>
+      </div>
+
+      <div class="rec-grid">
+        <div class="rec-item">
+          <strong><span class="rec-yr">2025</span>Peer-Reviewed Publication</strong>
+          Multi-Stage Field Extraction of Financial Documents with OCR and VLM
+        </div>
+        <div class="rec-item">
+          <strong><span class="rec-yr">2025</span>Keynote / Master Class Speaker</strong>
+          Master Class Session, MY FinTech Confluence
+        </div>
+        <div class="rec-item">
+          <strong><span class="rec-yr">2024</span>Asian Banking &amp; Finance (ABF) Award</strong>
+          ML Model for FinCrime: Dynamic Review Monitor
+        </div>
+        <div class="rec-item">
+          <strong><span class="rec-yr">2017–21</span>Corporate Excellence Awards</strong>
+          Lam Research Top 5% RSU (2021) · TSMC Special Bonus (2019) &amp; EKM Bronze (2018) · Foxconn Best Engineer (2017)
+        </div>
+        <div class="rec-item">
+          <strong><span class="rec-yr">2017–18</span>Competitive Machine Learning</strong>
+          2&times; Kaggle Bronze Medals (Recruit Restaurant Forecasting &amp; Carvana Image Masking)
+        </div>
+        <div class="rec-item">
+          <strong><span class="rec-yr">2013–14</span>Journal of Applied Physics &amp; Thesis Award</strong>
+          Effects of Boron Addition in FePt Thin Film (JAP 2014) · Taiwan Information Storage Assoc. Thesis Award (2013)
+        </div>
+      </div>
+    </section>
+
   </main>
 
-  <footer>
-    <div class="container footer-inner">
+  <footer class="container">
+    <div class="footer-inner">
       <div>&copy; 2026 Jin-Chun Chiu (Kent) &middot; Singapore</div>
       <div class="footer-links">
         <a href="mailto:kentchun33333@gmail.com">Email</a>
         <a href="https://www.linkedin.com/in/kent-c-93b745a2/" target="_blank" rel="noopener">LinkedIn</a>
         <a href="/resume/Jin-Chun_Chiu_Kent_Resume.pdf" target="_blank" rel="noopener">Resume PDF</a>
-        <a class="archive-link" href="/library/">Full Writing &amp; Asset Archive &rarr;</a>
+        <a href="/library/">Full Writing &amp; Asset Archive &rarr;</a>
       </div>
     </div>
   </footer>
 
+  <script>
+    // Interactive 4-Track Topology & Card Filter (inspired by 8787 Signal Monitor)
+    (function () {
+      const pills = document.querySelectorAll('.filter-pill');
+      const rows = document.querySelectorAll('.track-row');
+      const cards = document.querySelectorAll('.track-card');
+
+      function applyTrack(track) {
+        pills.forEach(p => p.classList.toggle('active', p.dataset.filter === track));
+        rows.forEach(r => {
+          const isMatch = track === 'all' || r.dataset.track === track;
+          r.classList.toggle('active-track', track !== 'all' ? isMatch : r.dataset.track === 'A');
+          r.classList.toggle('dimmed', track !== 'all' && !isMatch);
+        });
+        cards.forEach(c => {
+          const isMatch = track === 'all' || c.dataset.cardTrack === track;
+          c.classList.toggle('hidden-card', !isMatch);
+        });
+      }
+
+      pills.forEach(p => p.addEventListener('click', () => applyTrack(p.dataset.filter)));
+      rows.forEach(r => r.addEventListener('click', () => {
+        const current = document.querySelector('.filter-pill.active')?.dataset.filter;
+        applyTrack(current === r.dataset.track ? 'all' : r.dataset.track);
+      }));
+    })();
+  </script>
 </body>
 </html>
