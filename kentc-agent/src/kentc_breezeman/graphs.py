@@ -225,11 +225,25 @@ def sync_graph_to_tasks(runtime: Any, name: str) -> dict[str, Any]:
         if task is None:
             task = runtime.create_task(nid, node.get("workspace") or ".")
             created = True
+        reqs: list[str] = []
+        if node.get("write_scope"):
+            reqs.append(
+                f"HARD WRITE_SCOPE: Only write/edit inside {', '.join(node['write_scope'])}. "
+                "Never modify files outside this scope."
+            )
+        if node.get("read_only_inputs"):
+            reqs.append(f"READ-ONLY INPUTS: {', '.join(node['read_only_inputs'])}")
+        verifier = graph["parsed"].get("contracts", {}).get("verifier_cmd")
+        if verifier:
+            reqs.append(f"VERIFIER: Always grade via `{verifier}`.")
+
         updated = runtime.update_task(
             task["id"],
             schedule=sched_cfg,
+            requirements=reqs or None,
             graph=graph["name"],
             graph_role=node["role"],
+            write_scope=node.get("write_scope") or [],
         )
         synced.append({
             "id": updated["id"],

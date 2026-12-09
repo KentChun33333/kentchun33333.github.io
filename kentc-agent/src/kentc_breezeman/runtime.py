@@ -187,6 +187,21 @@ class Chat:
         self._subscribers: set[asyncio.Queue[dict[str, Any]]] = set()
 
     # ------------------------------------------------------------------ events
+    def set_write_scope(self, scopes: list[str] | None) -> tuple[Path, ...]:
+        """Confine write/edit tools for this chat to the declared relative paths inside its workspace."""
+        roots: list[Path] = []
+        ws = self.workspace.resolve()
+        for raw in scopes or ():
+            clean = str(raw).strip()
+            if not clean:
+                continue
+            target = (ws / clean).resolve()
+            if not target.is_relative_to(ws):
+                raise ValueError(f"write_scope {clean!r} escapes task workspace")
+            roots.append(target)
+        self.ctx.allowed_write_roots = tuple(roots)
+        return self.ctx.allowed_write_roots
+
     def publish(self, event: dict[str, Any]) -> None:
         """Buffer an event for late subscribers and fan it out on the server loop (callable from any thread)."""
         with self._lock:
@@ -478,10 +493,22 @@ class Runtime:
         if not path.is_file():
             raise KeyError(key)
         ws = self._workspace_for_chat(key)
+        task_scope = self._write_scope_for_chat(key)
         with self._lock:
             if key not in self._chats:
-                self._chats[key] = Chat(self, key, Session.load(path), workspace=ws)
+                chat = Chat(self, key, Session.load(path), workspace=ws)
+                if task_scope:
+                    chat.set_write_scope(task_scope)
+                self._chats[key] = chat
             return self._chats[key]
+
+    def _write_scope_for_chat(self, key: str) -> list[str]:
+        with self._tasks_lock:
+            tasks = self._read_tasks()
+        task = next((t for t in tasks if t.get("chat_key") == key), None)
+        if not task or not isinstance(task.get("write_scope"), list):
+            return []
+        return [str(x).strip() for x in task["write_scope"] if str(x).strip()]
 
     def _workspace_for_chat(self, key: str) -> Path | None:
         with self._tasks_lock:
@@ -649,9 +676,10 @@ class Runtime:
 
     def update_task(self, task_id: str, *, name: str | None = None, status: str | None = None,
                     schedule: Any = ..., requirements: Any = ...,
-                    graph: Any = ..., graph_role: Any = ...) -> dict[str, Any]:
+                    graph: Any = ..., graph_role: Any = ..., write_scope: Any = ...) -> dict[str, Any]:
         now = time.time()
         sync_target: tuple[str, list[str]] | None = None
+        scope_target: tuple[str, list[str]] | None = None
         with self._tasks_lock:
             tasks = self._read_tasks()
             task = next((t for t in tasks if t["id"] == task_id), None)
@@ -685,6 +713,10 @@ class Runtime:
                 task["graph"] = str(graph).strip() or None if graph is not None else None
             if graph_role is not ...:
                 task["graph_role"] = str(graph_role).strip() or None if graph_role is not None else None
+            if write_scope is not ...:
+                cleaned = [str(x).strip() for x in (write_scope or []) if str(x).strip()]
+                task["write_scope"] = cleaned
+                scope_target = (task["chat_key"], cleaned)
             task["updated"] = now
             self._write_tasks(tasks)
         if sync_target is not None:
@@ -692,6 +724,12 @@ class Runtime:
             try:
                 self.chat(chat_key).sync_requirements(reqs)
             except (KeyError, ValueError, ChatBusy):
+                pass
+        if scope_target is not None:
+            chat_key, scopes = scope_target
+            try:
+                self.chat(chat_key).set_write_scope(scopes)
+            except (KeyError, ValueError):
                 pass
         return self._enrich_tasks([task])[0]
 
@@ -835,6 +873,8 @@ class Runtime:
             reqs = first.get("requirements")
             if isinstance(reqs, list) and chat.session.requirements != reqs:
                 chat.sync_requirements(reqs)
+            if isinstance(first.get("write_scope"), list):
+                chat.set_write_scope(first["write_scope"])
             prompt = str(sched0.get("prompt") or "").strip()
             with self._tasks_lock:
                 tasks = self._read_tasks()

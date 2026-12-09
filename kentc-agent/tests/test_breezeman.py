@@ -504,9 +504,22 @@ nodes:
     tasks = {t["name"]: t for t in rt.list_tasks()}
     assert tasks["pod-macd"]["graph"] == "alpha-search-demo"
     assert tasks["pod-macd"]["graph_role"] == "explorer"
+    assert tasks["pod-macd"]["write_scope"] == ["lab/v16/pods/macd/"]
+    assert any("HARD WRITE_SCOPE" in r for r in tasks["pod-macd"]["requirements"])
     assert tasks["pod-integrator"]["graph"] == "alpha-search-demo"
     assert tasks["pod-integrator"]["graph_role"] == "reducer"
     assert tasks["pod-macd"]["schedule"]["enabled"] is True
+
+    # Hard guardrail: write/edit confined strictly to write_scope
+    from kentc_agent.adapters.tools import CORE_TOOLS, ToolError
+
+    macd_chat = rt.chat(tasks["pod-macd"]["chat_key"])
+    CORE_TOOLS["write"].run(macd_chat.ctx, {"path": "lab/v16/pods/macd/ok.py", "content": "x = 1\n"})
+    assert (tmp_path / "lab/v16/pods/macd/ok.py").is_file()
+    with pytest.raises(ToolError, match="outside allowed write_scope"):
+        CORE_TOOLS["write"].run(macd_chat.ctx, {"path": "config.yaml", "content": "hacked"})
+    with pytest.raises(ToolError, match="outside allowed write_scope"):
+        CORE_TOOLS["write"].run(macd_chat.ctx, {"path": "lab/v16/integrator/steal.py", "content": "nope"})
     assert tasks["pod-macd"]["schedule"]["interval_min"] == 45
     assert "graphs/alpha-search-demo/pod-macd.prompt.md" in tasks["pod-macd"]["schedule"]["prompt"]
     assert tasks["pod-integrator"]["schedule"]["enabled"] is False

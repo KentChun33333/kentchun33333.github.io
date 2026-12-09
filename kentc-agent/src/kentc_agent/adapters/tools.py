@@ -36,8 +36,9 @@ class ToolContext:
     events: Events
     operation: OpRef | None = None   # the tool call running now (trace.py): a sub-agent's parent
     density: float = 1.0             # server tokens per chars/4 token, from the agent whose tools run (agent.py)
-    confine_reads: bool = False      # read refuses paths outside the workspace (studio agents on uploaded documents)
+    confine_reads: bool = False      # read refuses paths outside the workspace
     allowed_read_roots: tuple[Path, ...] = ()   # extra read-only roots allowed even when confine_reads is True
+    allowed_write_roots: tuple[Path, ...] = ()  # when non-empty, write/edit is strictly confined to these paths
 
     @property
     def state_dir(self) -> Path:
@@ -69,6 +70,10 @@ def resolve(ctx: ToolContext, path: str) -> Path:
 def inside(ctx: ToolContext, path: str, what: str = "writes") -> Path:
     p = resolve(ctx, path)
     if p.is_relative_to(ctx.workspace.resolve()):
+        if what == "writes" and ctx.allowed_write_roots:
+            if not any(p == root.resolve() or p.is_relative_to(root.resolve()) for root in ctx.allowed_write_roots):
+                allowed = ", ".join(rel(ctx, r) for r in ctx.allowed_write_roots)
+                raise ToolError(f"{path}: outside allowed write_scope ({allowed})")
         return p
     if what == "reads" and any(p.is_relative_to(root.resolve()) for root in ctx.allowed_read_roots):
         return p
