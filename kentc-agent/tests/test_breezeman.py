@@ -502,6 +502,10 @@ nodes:
     res2 = graphs.sync_graph_to_tasks(rt, "alpha-search-demo")
     assert all(not s["created"] for s in res2["synced"])
     tasks = {t["name"]: t for t in rt.list_tasks()}
+    assert tasks["pod-macd"]["graph"] == "alpha-search-demo"
+    assert tasks["pod-macd"]["graph_role"] == "explorer"
+    assert tasks["pod-integrator"]["graph"] == "alpha-search-demo"
+    assert tasks["pod-integrator"]["graph_role"] == "reducer"
     assert tasks["pod-macd"]["schedule"]["enabled"] is True
     assert tasks["pod-macd"]["schedule"]["interval_min"] == 45
     assert "graphs/alpha-search-demo/pod-macd.prompt.md" in tasks["pod-macd"]["schedule"]["prompt"]

@@ -241,27 +241,64 @@
     const label = $('#wsLabel');
     if (label) label.textContent = task ? `WORKSPACE · ${task.folder}` : 'WORKSPACE';
   }
+  const collapsedGraphs = new Set(JSON.parse(localStorage.getItem('breezeman-collapsed-graphs') || '[]'));
+  const saveCollapsedGraphs = () => localStorage.setItem('breezeman-collapsed-graphs', JSON.stringify([...collapsedGraphs]));
+  function renderTaskRow(t, inGroup = false) {
+    const current = t.id === S.activeTaskId || t.chat_key === S.key;
+    const schedOn = !!t.schedule?.enabled;
+    const status = schedOn ? 'active' : t.status;
+    const schedTitle = schedOn ? `Scheduled every ${t.schedule.interval_min}m` : 'Set schedule for this task';
+    const roleTag = inGroup && t.graph_role
+      ? `<span class="task-role-dot ${esc(t.graph_role)}" title="${esc(t.graph_role)}">${t.graph_role === 'reducer' ? 'R' : 'E'}</span>`
+      : '';
+    return `<tr class="task-row${current ? ' current' : ''}${inGroup ? ' in-graph' : ''}" data-id="${esc(t.id)}" title="${esc(t.name)} (${esc(t.folder)})">
+      <td><div class="task-name">${t.busy ? '<i class="task-busy" title="Agent running"></i>' : ''}${roleTag}<span>${esc(t.name)}</span></div></td>
+      <td><select class="task-status ${esc(status)}" data-id="${esc(t.id)}" aria-label="Task status">
+        <option value="open"${status === 'open' ? ' selected' : ''}>open</option>
+        <option value="active"${status === 'active' ? ' selected' : ''}>active</option>
+        <option value="done"${status === 'done' ? ' selected' : ''}>done</option>
+      </select></td>
+      <td><button class="task-sched${schedOn ? ' on' : ''}" type="button" data-id="${esc(t.id)}" title="${esc(schedTitle)}">⏱</button><button class="task-del" type="button" data-id="${esc(t.id)}" title="Remove task from list (keeps folder)">×</button></td>
+    </tr>`;
+  }
   function renderTasks() {
     const tbody = $('#taskList');
     if (!S.tasks.length) {
-      tbody.innerHTML = '<tr><td colspan="3" class="task-empty">No tasks yet. Click <b>+ Task</b> to start.</td></tr>';
+      tbody.innerHTML = '<tr><td colspan="3" class="task-empty">No tasks yet. Click <b>+ Task</b> or <b>+ Graph</b> to start.</td></tr>';
       return;
     }
-    tbody.innerHTML = S.tasks.map(t => {
-      const current = t.id === S.activeTaskId || t.chat_key === S.key;
-      const schedOn = !!t.schedule?.enabled;
-      const status = schedOn ? 'active' : t.status;
-      const schedTitle = schedOn ? `Scheduled every ${t.schedule.interval_min}m` : 'Set schedule for this task';
-      return `<tr class="task-row${current ? ' current' : ''}" data-id="${esc(t.id)}" title="${esc(t.name)} (${esc(t.folder)})">
-        <td><div class="task-name">${t.busy ? '<i class="task-busy" title="Agent running"></i>' : ''}<span>${esc(t.name)}</span></div></td>
-        <td><select class="task-status ${esc(status)}" data-id="${esc(t.id)}" aria-label="Task status">
-          <option value="open"${status === 'open' ? ' selected' : ''}>open</option>
-          <option value="active"${status === 'active' ? ' selected' : ''}>active</option>
-          <option value="done"${status === 'done' ? ' selected' : ''}>done</option>
-        </select></td>
-        <td><button class="task-sched${schedOn ? ' on' : ''}" type="button" data-id="${esc(t.id)}" title="${esc(schedTitle)}">⏱</button><button class="task-del" type="button" data-id="${esc(t.id)}" title="Remove task from list (keeps folder)">×</button></td>
+    const standalone = [];
+    const groups = new Map();
+    for (const t of S.tasks) {
+      if (t.graph) {
+        if (!groups.has(t.graph)) groups.set(t.graph, []);
+        groups.get(t.graph).push(t);
+      } else {
+        standalone.push(t);
+      }
+    }
+    let html = standalone.map(t => renderTaskRow(t, false)).join('');
+    for (const [gname, members] of groups.entries()) {
+      const collapsed = collapsedGraphs.has(gname);
+      const activeCount = members.filter(m => m.schedule?.enabled).length;
+      const anyBusy = members.some(m => m.busy);
+      html += `<tr class="task-group-row${collapsed ? ' collapsed' : ''}" data-graph-group="${esc(gname)}" title="Toggle graph group ${esc(gname)}">
+        <td colspan="2">
+          <div class="task-group-head">
+            <span class="task-group-chev">${collapsed ? '▸' : '▾'}</span>
+            ${anyBusy ? '<i class="task-busy" title="Pod running"></i>' : ''}
+            <span class="graph-pill">GRAPH</span>
+            <strong class="mono task-group-name">${esc(gname)}</strong>
+            <span class="task-group-count mono">${activeCount}/${members.length}</span>
+          </div>
+        </td>
+        <td><button class="task-group-open" type="button" data-graph-open="${esc(gname)}" title="Open ${esc(gname)} in Graph Visualizer">↗</button></td>
       </tr>`;
-    }).join('');
+      if (!collapsed) {
+        html += members.map(t => renderTaskRow(t, true)).join('');
+      }
+    }
+    tbody.innerHTML = html;
   }
   async function refreshTasks() {
     try { S.tasks = await api('api/tasks'); } catch { return; }
@@ -699,6 +736,24 @@ nodes:
         if (S.activeTaskId === del.dataset.id) S.activeTaskId = null;
         await refreshTasks();
       } catch (err) { toast(err.message, true); }
+      return;
+    }
+    const gopen = e.target.closest('.task-group-open');
+    if (gopen) {
+      e.stopPropagation();
+      const gname = gopen.dataset.graphOpen;
+      if (gname) { openGraphStage(); selectGraph(gname); }
+      return;
+    }
+    const grow = e.target.closest('.task-group-row');
+    if (grow) {
+      const gname = grow.dataset.graphGroup;
+      if (gname) {
+        if (collapsedGraphs.has(gname)) collapsedGraphs.delete(gname);
+        else collapsedGraphs.add(gname);
+        saveCollapsedGraphs();
+        renderTasks();
+      }
       return;
     }
     const row = e.target.closest('.task-row');

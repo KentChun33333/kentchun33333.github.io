@@ -493,6 +493,27 @@ mark.cur { background: var(--amberline); color: var(--ink) }
   margin-top: 10px; padding: 6px 10px; border-radius: 8px; border: 1px dashed var(--blueline);
   background: var(--panel); font-size: 11px; color: var(--muted); display: flex; align-items: center; gap: 8px;
 }
+.task-group-row { background: var(--panel); cursor: pointer; }
+.task-group-row:hover { background: var(--raised); }
+.task-group-head { display: flex; align-items: center; gap: 5px; min-width: 0; font-size: 12px; }
+.task-group-chev { font-size: 11px; color: var(--muted); width: 10px; flex: 0 0 auto; }
+.task-group-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; }
+.task-group-count { font-size: 10px; color: var(--muted); flex: 0 0 auto; }
+.task-group-open {
+  border: 0; background: transparent; color: var(--muted); cursor: pointer; padding: 2px 5px;
+  border-radius: 6px; font-size: 12px;
+}
+.task-group-open:hover { color: var(--ink); background: var(--raised); }
+.task-row.in-graph td:first-child { padding-left: 18px; position: relative; }
+.task-row.in-graph td:first-child::before {
+  content: ""; position: absolute; left: 9px; top: 0; bottom: 0; width: 2px; background: var(--blueline); opacity: .65;
+}
+.task-role-dot {
+  display: inline-flex; align-items: center; justify-content: center; width: 15px; height: 15px;
+  border-radius: 4px; font-size: 9px; font-weight: 700; flex: 0 0 auto;
+  background: var(--greensoft); color: var(--greensolid-text);
+}
+.task-role-dot.reducer { background: var(--bluesoft); color: var(--blue-text); }
 @media (max-width: 900px) { .pl-grid { grid-template-columns: 1fr; } }
 @media (max-width: 860px) {
   .shell:is(.dream-mode, .graph-mode) { grid-template-columns: var(--rail) minmax(0, 1fr); }

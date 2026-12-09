@@ -225,7 +225,12 @@ def sync_graph_to_tasks(runtime: Any, name: str) -> dict[str, Any]:
         if task is None:
             task = runtime.create_task(nid, node.get("workspace") or ".")
             created = True
-        updated = runtime.update_task(task["id"], schedule=sched_cfg)
+        updated = runtime.update_task(
+            task["id"],
+            schedule=sched_cfg,
+            graph=graph["name"],
+            graph_role=node["role"],
+        )
         synced.append({
             "id": updated["id"],
             "name": updated["name"],

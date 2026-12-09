@@ -648,7 +648,8 @@ class Runtime:
         }
 
     def update_task(self, task_id: str, *, name: str | None = None, status: str | None = None,
-                    schedule: Any = ..., requirements: Any = ...) -> dict[str, Any]:
+                    schedule: Any = ..., requirements: Any = ...,
+                    graph: Any = ..., graph_role: Any = ...) -> dict[str, Any]:
         now = time.time()
         sync_target: tuple[str, list[str]] | None = None
         with self._tasks_lock:
@@ -680,6 +681,10 @@ class Runtime:
                 reqs = [] if requirements is None else _normalize_requirements(requirements)
                 task["requirements"] = reqs
                 sync_target = (task["chat_key"], reqs)
+            if graph is not ...:
+                task["graph"] = str(graph).strip() or None if graph is not None else None
+            if graph_role is not ...:
+                task["graph_role"] = str(graph_role).strip() or None if graph_role is not None else None
             task["updated"] = now
             self._write_tasks(tasks)
         if sync_target is not None:
