@@ -122,5 +122,11 @@ window.KENTC_TOPICS = [
     "kicker": "Breezeman × Studio · 資料夾即應用",
     "title": "在 Breezeman 內掛載三頁結構化案件流程",
     "problem": "結構化審查需要嚴格 output/checks 與三頁非同步工作台，但另起獨立伺服器會割裂工作區與全域記憶。"
+  },
+  {
+    "tab": "breezeman", "slug": "breezeman-graph", "num": "B4", "nav": "Graph Engineering（資料流圖）", "group": "多 Pod 演化與隔離",
+    "kicker": "Breezeman Graph Engineering · Folder + Prompt + Scheduler + graph.yaml",
+    "title": "宣告式資料流圖：以四個極簡原語取代控制流 FSM",
+    "problem": "控制流 FSM 容易因暫時異常觸發 PAUSE 鎖死，單線迴圈難以平行探索多個正交 Edge 並跨分支融合。"
   }
 ];
