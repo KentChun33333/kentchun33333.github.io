@@ -125,6 +125,14 @@ def create_app(runtime: Runtime, token: str = "") -> FastAPI:
         body = await request.json()
         return bad_request(focus_store.save_focus, ws_root, body)
 
+    @app.post("/api/focus/command")
+    async def focus_command(request: Request) -> dict[str, Any]:
+        body = await request.json()
+        text = str(body.get("text") or "").strip()
+        if not text:
+            raise HTTPException(400, "missing command text")
+        return await run_in_threadpool(focus_store.run_focus_command, ws_root, text, runtime.llm)
+
     @app.get("/api/health")
     def health() -> dict[str, Any]:
         try:
