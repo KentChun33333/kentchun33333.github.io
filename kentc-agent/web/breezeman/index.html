@@ -17,6 +17,7 @@
     </header>
     <div class="left-actions" id="leftActions" role="group" aria-label="Workspace actions">
       <button class="btn secondary small" id="newTaskBtn" type="button" title="Create a new task with its own folder">+ Task</button>
+      <button class="btn secondary small" id="graphBtn" type="button" aria-pressed="false" title="Dataflow Graph YAML &amp; Visualizer">+ Graph</button>
       <button class="btn secondary small dream-top-btn" id="dreamBtn" type="button" aria-pressed="false" title="Dreaming"><span class="dot" id="dreamTopDot" aria-hidden="true"></span>+ Dream</button>
       <button class="btn secondary small" id="toggleFilesBtn" type="button" aria-controls="filesView" aria-expanded="false">+ Files</button>
       <a class="btn secondary small" href="/focus" title="Personal Career &amp; Wealth Focus OS">◎ Focus OS</a>
@@ -61,6 +62,60 @@
 
   <!-- ============================================================ chat -->
   <section class="chat" aria-label="Chat">
+    <div class="graph-stage" id="graphStage" hidden>
+      <div class="studio-bar">
+        <div class="studio-bar-meta">
+          <span class="graph-pill">GRAPH</span>
+          <strong>Dataflow Graphs</strong>
+          <small class="mono muted">graphs/*/graph.yaml + *.prompt.md</small>
+        </div>
+        <div class="studio-bar-actions">
+          <button class="btn secondary small" id="graphNewBtn" type="button">+ New Graph</button>
+          <button class="btn small" id="graphBackChat" type="button">← Chat</button>
+        </div>
+      </div>
+      <div class="pl-stage-body">
+        <div class="pl-grid">
+          <div class="dream-card pl-list-card">
+            <div class="dream-card-head">
+              <strong>Graphs</strong>
+              <button class="icon-btn" id="graphRefreshBtn" type="button" title="Refresh list">↻</button>
+            </div>
+            <div class="dream-node-list" id="graphList"></div>
+          </div>
+          <div class="graph-main-col">
+            <div class="dream-card graph-viz-card">
+              <div class="dream-card-head">
+                <strong id="graphVizTitle">Topology Visualizer</strong>
+                <span class="mono caption muted" id="graphVizMeta"></span>
+              </div>
+              <div class="graph-viz" id="graphViz"><div class="placeholder">Select or create a graph to visualize its pods, contracts, and feedback loop.</div></div>
+            </div>
+            <form class="dream-card pl-editor-card" id="graphEditorForm">
+              <div class="dream-card-head">
+                <strong id="graphEditorTitle">Select or create a graph.yaml</strong>
+                <span class="mono caption muted" id="graphEditorFolder"></span>
+              </div>
+              <label class="sched-row">
+                <span>Graph Folder</span>
+                <input class="input mono" id="graphNameInput" type="text" placeholder="alpha-search-billionary-opt" required pattern="[A-Za-z0-9][A-Za-z0-9_-]{0,63}">
+              </label>
+              <div class="filter-row graph-file-tabs" id="graphFileTabs"></div>
+              <label class="sched-field pl-yaml-field">
+                <span class="caption mono" id="graphFileLabel">graph.yaml</span>
+                <textarea class="input mono pl-yaml" id="graphContentInput" rows="15" spellcheck="false" placeholder="name: my-graph&#10;nodes: ..."></textarea>
+              </label>
+              <div class="caption mono" id="graphStatusMsg"></div>
+              <div class="task-form-actions">
+                <button class="btn small" type="submit" id="graphSaveBtn">Validate &amp; Save</button>
+                <button class="btn secondary small" type="button" id="graphSyncBtn" hidden>Sync to Tasks ↻</button>
+                <button class="btn secondary small ctx-clear-all" type="button" id="graphDeleteBtn" hidden>Delete</button>
+              </div>
+            </form>
+          </div>
+        </div>
+      </div>
+    </div>
     <div class="dream-stage" id="dreamStage" hidden>
       <div class="studio-bar">
         <div class="studio-bar-meta">

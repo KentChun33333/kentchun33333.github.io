@@ -26,6 +26,7 @@ from kentc_agent.adapters.llm import LLMError
 from kentc_agent.skills import SkillError
 
 from . import focus_store
+from . import graphs as graph_store
 from . import workspace as wsfiles
 from .runtime import Chat, ChatBusy, Runtime, list_skills
 
@@ -213,6 +214,51 @@ def create_app(runtime: Runtime, token: str = "") -> FastAPI:
         except KeyError:
             raise HTTPException(404, f"no task {task_id}") from None
         return {"ok": True}
+
+    @app.get("/api/graphs")
+    def list_graphs() -> list[dict[str, Any]]:
+        return graph_store.list_graphs(ws_root)
+
+    @app.get("/api/graphs/{name}")
+    def get_graph(name: str) -> dict[str, Any]:
+        try:
+            return graph_store.get_graph(ws_root, name)
+        except KeyError as e:
+            raise HTTPException(404, str(e)) from None
+        except ValueError as e:
+            raise HTTPException(400, str(e)) from None
+
+    @app.put("/api/graphs/{name}")
+    def save_graph(name: str, body: dict[str, Any]) -> dict[str, Any]:
+        content = body.get("content")
+        prompts = body.get("prompts")
+        if not isinstance(content, str):
+            raise HTTPException(400, "content must be a YAML string")
+        if prompts is not None and not isinstance(prompts, dict):
+            raise HTTPException(400, "prompts must be an object of filename -> text")
+        try:
+            return graph_store.save_graph(ws_root, name, content, prompts=prompts)
+        except ValueError as e:
+            raise HTTPException(400, str(e)) from None
+
+    @app.delete("/api/graphs/{name}")
+    def delete_graph(name: str) -> dict[str, bool]:
+        try:
+            graph_store.delete_graph(ws_root, name)
+        except KeyError as e:
+            raise HTTPException(404, str(e)) from None
+        except ValueError as e:
+            raise HTTPException(400, str(e)) from None
+        return {"ok": True}
+
+    @app.post("/api/graphs/{name}/sync")
+    def sync_graph(name: str) -> dict[str, Any]:
+        try:
+            return graph_store.sync_graph_to_tasks(runtime, name)
+        except KeyError as e:
+            raise HTTPException(404, str(e)) from None
+        except ValueError as e:
+            raise HTTPException(400, str(e)) from None
 
     @app.get("/api/dream")
     def dream_status() -> dict[str, Any]:

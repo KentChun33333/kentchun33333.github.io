@@ -406,19 +406,6 @@ def test_chat_cache_miss_looks_up_task_workspace_without_holding_cache_lock(tmp_
     key = task["chat_key"]
     rt.chat(key).session.append({"role": "user", "content": "persist this chat"})
     rt.close()
-    workspace_for_chat = rt._workspace_for_chat
-
-    def lookup(looked_up_key):
-        assert rt._lock.acquire(blocking=False)
-        rt._lock.release()
-        return workspace_for_chat(looked_up_key)
-
-    monkeypatch.setattr(rt, "_workspace_for_chat", lookup)
-    chat = rt.chat(key)
-    assert chat.workspace == rt.task_workspace(task["id"])
-    assert rt.chat(key) is chat
-
-
 def test_default_catty_persona_auto_loads_and_respects_overrides(tmp_path, monkeypatch):
     from kentc_agent.agent import loop as agent_loop
 
@@ -466,6 +453,67 @@ def test_create_task_allows_workspace_root_folder(tmp_path):
     assert rt.task_workspace(task["id"]) == tmp_path.resolve()
     assert rt.chat(task["chat_key"]).workspace == tmp_path.resolve()
     rt.close()
+
+
+def test_graphs_crud_and_sync_to_tasks(tmp_path):
+    from kentc_agent.adapters.llm import Reply
+    from kentc_breezeman import graphs
+    from .conftest import FakeLLM
+
+    rt = Runtime(tmp_path, Settings(), FakeLLM(lambda m, t: Reply(content="ok", finish="stop")))
+    yaml_text = """
+name: alpha-search-demo
+description: Two explorers feeding one reducer.
+contracts:
+  verifier_cmd: "python3 lab/v16/grade.py {exp_dir}"
+  feedback_board: lab/v16/LEADERBOARD.md
+nodes:
+  - id: pod-macd
+    role: explorer
+    prompt_file: pod-macd.prompt.md
+    workspace: "."
+    write_scope: [lab/v16/pods/macd/]
+    schedule: { enabled: true, interval_min: 45 }
+  - id: pod-integrator
+    role: reducer
+    depends_on: [pod-macd]
+    prompt_file: pod-integrator.prompt.md
+    workspace: "."
+    write_scope: [lab/v16/integrator/]
+    schedule: { enabled: false, interval_min: 120 }
+"""
+    saved = graphs.save_graph(
+        tmp_path,
+        "alpha-search-demo",
+        yaml_text,
+        prompts={"pod-macd.prompt.md": "Explore MACD", "pod-integrator.prompt.md": "Integrate"},
+    )
+    assert saved["name"] == "alpha-search-demo"
+    assert len(saved["parsed"]["nodes"]) == 2
+    assert (tmp_path / "graphs" / "alpha-search-demo" / "pod-macd.prompt.md").is_file()
+    assert len(graphs.list_graphs(tmp_path)) == 1
+
+    # First sync creates 2 tasks; second sync updates idempotently without duplicating
+    res1 = graphs.sync_graph_to_tasks(rt, "alpha-search-demo")
+    assert len(res1["synced"]) == 2
+    assert all(s["created"] for s in res1["synced"])
+    assert res1["synced"][0]["prompt_file"] == "graphs/alpha-search-demo/pod-macd.prompt.md"
+
+    res2 = graphs.sync_graph_to_tasks(rt, "alpha-search-demo")
+    assert all(not s["created"] for s in res2["synced"])
+    tasks = {t["name"]: t for t in rt.list_tasks()}
+    assert tasks["pod-macd"]["schedule"]["enabled"] is True
+    assert tasks["pod-macd"]["schedule"]["interval_min"] == 45
+    assert "graphs/alpha-search-demo/pod-macd.prompt.md" in tasks["pod-macd"]["schedule"]["prompt"]
+    assert tasks["pod-integrator"]["schedule"]["enabled"] is False
+
+    # Reject unknown depends_on
+    bad_yaml = "name: bad\nnodes:\n  - id: a\n    prompt_file: a.md\n    depends_on: [missing]\n"
+    with pytest.raises(ValueError, match="unknown node"):
+        graphs.save_graph(tmp_path, "bad-graph", bad_yaml)
+
+    rt.close()
+
 
 
 

@@ -275,6 +275,7 @@
   }
   async function selectTask(task) {
     closeDreamStage();
+    closeGraphStage();
     const changed = S.activeTaskId !== task.id;
     S.activeTaskId = task.id;
     syncWorkspaceHeader(task);
@@ -340,9 +341,193 @@
     $('#schedMeta').textContent = parts.join(' · ') || 'Not scheduled yet';
   }
 
+  // ---------------------------------------------------------------- dataflow graph stage
+  let graphActiveName = '';
+  let graphActiveFile = 'graph.yaml';
+  let graphDraft = { yaml: '', prompts: {}, parsed: null };
+  const GRAPH_STARTER_YAML = `name: my-research-graph
+version: 1
+description: Multi-pod dataflow graph (explorers -> verifier -> reducer).
+
+contracts:
+  verifier_cmd: "python3 lab/v16/grade.py {exp_dir}"
+  feedback_board: lab/v16/LEADERBOARD.md
+
+nodes:
+  - id: pod-explorer-1
+    role: explorer
+    prompt_file: pod-explorer-1.prompt.md
+    workspace: "."
+    write_scope: [lab/pods/explorer_1/]
+    read_only_inputs: [lab/v16/LEADERBOARD.md]
+    outputs: [lab/pods/explorer_1/STATUS.md]
+    schedule: { enabled: true, interval_min: 45, skill: null }
+
+  - id: pod-integrator
+    role: reducer
+    depends_on: [pod-explorer-1]
+    prompt_file: pod-integrator.prompt.md
+    workspace: "."
+    write_scope: [lab/integrator/, lab/v16/LEADERBOARD.md]
+    read_only_inputs: [lab/pods/explorer_1/]
+    outputs: [lab/v16/LEADERBOARD.md]
+    schedule: { enabled: true, interval_min: 120, skill: null }
+`;
+
+  const inGraphMode = () => !$('#graphStage').hidden;
+  function openGraphStage() {
+    closeDreamStage();
+    $('#shell').classList.add('graph-mode');
+    $('#graphStage').hidden = false;
+    $('#messages').hidden = true;
+    $('#composer').hidden = true;
+    $('#graphBtn').setAttribute('aria-pressed', 'true');
+    loadGraphs().then(() => {
+      if (!graphActiveName && S.graphs?.length) selectGraph(S.graphs[0].name);
+      else if (!S.graphs?.length) startNewGraph();
+    });
+  }
+  function closeGraphStage() {
+    if ($('#graphStage').hidden) return;
+    $('#shell').classList.remove('graph-mode');
+    $('#graphStage').hidden = true;
+    $('#graphBtn').setAttribute('aria-pressed', 'false');
+    if ($('#dreamStage').hidden) {
+      $('#messages').hidden = false;
+      $('#composer').hidden = false;
+    }
+  }
+  async function loadGraphs() {
+    try { S.graphs = await api('api/graphs'); }
+    catch { S.graphs = S.graphs || []; }
+    renderGraphList();
+  }
+  function renderGraphList() {
+    const list = $('#graphList');
+    const items = S.graphs || [];
+    if (!items.length) {
+      list.innerHTML = '<div class="placeholder">No graphs found under graphs/*/graph.yaml. Click + New Graph.</div>';
+      return;
+    }
+    list.innerHTML = items.map(g => `
+      <button class="dream-node-row${g.name === graphActiveName ? ' pl-row-active' : ''}" type="button" data-graph="${esc(g.name)}">
+        <div class="dream-node-top">
+          <span class="dream-node-title"><strong class="mono">${esc(g.name)}</strong></span>
+          <span class="caption mono muted">${g.nodes.length} nodes</span>
+        </div>
+        <div class="caption mono muted">${esc(g.nodes.map(n => n.id).join(' · '))}</div>
+      </button>
+    `).join('');
+  }
+  function renderGraphViz(parsed) {
+    const viz = $('#graphViz');
+    if (!parsed || !parsed.nodes?.length) {
+      $('#graphVizTitle').textContent = 'Topology Visualizer';
+      $('#graphVizMeta').textContent = '';
+      viz.innerHTML = '<div class="placeholder">Save a valid graph.yaml to visualize nodes, dependencies, and schedules.</div>';
+      return;
+    }
+    $('#graphVizTitle').textContent = parsed.name || graphActiveName || 'Topology';
+    const verifier = parsed.contracts?.verifier_cmd || '';
+    const feedback = parsed.contracts?.feedback_board || '';
+    $('#graphVizMeta').textContent = `${parsed.nodes.length} nodes${parsed.bkm?.playbook ? ` · BKM: ${parsed.bkm.playbook}` : ''}`;
+
+    const explorers = parsed.nodes.filter(n => !(n.depends_on && n.depends_on.length) && n.role !== 'reducer');
+    const reducers = parsed.nodes.filter(n => (n.depends_on && n.depends_on.length) || n.role === 'reducer');
+    const renderNode = n => {
+      const on = !!n.schedule?.enabled;
+      const scope = (n.write_scope || []).join(', ') || n.workspace || '.';
+      return `<button class="graph-node${n.role === 'reducer' ? ' reducer' : ''}" type="button" data-open-prompt="${esc(n.prompt_file)}" title="Click to edit ${esc(n.prompt_file)}">
+        <div class="graph-node-head">
+          <strong class="mono">${esc(n.id)}</strong>
+          <span class="graph-sched-pill${on ? ' on' : ''}">⏱ ${esc(String(n.schedule?.interval_min || 60))}m ${on ? 'ON' : 'OFF'}</span>
+        </div>
+        <div class="graph-node-meta mono">
+          <span class="dream-type-badge ${n.role === 'reducer' ? 'fact' : 'pattern'}">${esc(n.role)}</span>
+          <span>${esc(n.prompt_file)}</span>
+        </div>
+        <div class="caption mono muted">write: ${esc(scope)}</div>
+        ${n.depends_on?.length ? `<div class="caption mono muted">← ${esc(n.depends_on.join(', '))}</div>` : ''}
+      </button>`;
+    };
+
+    let html = '<div class="graph-flow">';
+    if (explorers.length) {
+      html += `<div class="graph-col"><div class="graph-col-title">Explorers (${explorers.length})</div>${explorers.map(renderNode).join('')}</div>`;
+    }
+    if (explorers.length && reducers.length) {
+      html += `<div class="graph-gate-col">
+        <span>───►</span>
+        ${verifier ? `<div class="graph-gate-box mono" title="${esc(verifier)}">✓ Verifier Gate</div>` : ''}
+        <span>───►</span>
+      </div>`;
+    }
+    if (reducers.length) {
+      html += `<div class="graph-col"><div class="graph-col-title">Reducers / Integrators (${reducers.length})</div>${reducers.map(renderNode).join('')}</div>`;
+    }
+    html += '</div>';
+    if (feedback) {
+      html += `<div class="graph-feedback mono"><span>↺ Closed-loop steering feedback:</span><strong>${esc(feedback)}</strong><span>→ explorers</span></div>`;
+    }
+    viz.innerHTML = html;
+  }
+  function renderGraphFileTabs() {
+    const tabs = $('#graphFileTabs');
+    const files = ['graph.yaml', ...Object.keys(graphDraft.prompts || {}).sort()];
+    tabs.innerHTML = files.map(f =>
+      `<button class="seg${f === graphActiveFile ? ' active' : ''}" type="button" data-gfile="${esc(f)}">${esc(f)}</button>`
+    ).join('');
+    $('#graphFileLabel').textContent = graphActiveFile;
+    $('#graphContentInput').value = graphActiveFile === 'graph.yaml'
+      ? graphDraft.yaml
+      : (graphDraft.prompts[graphActiveFile] ?? '');
+  }
+  function stashGraphEditorBuffer() {
+    const val = $('#graphContentInput').value;
+    if (graphActiveFile === 'graph.yaml') graphDraft.yaml = val;
+    else graphDraft.prompts[graphActiveFile] = val;
+  }
+  async function selectGraph(name) {
+    graphActiveName = name;
+    graphActiveFile = 'graph.yaml';
+    renderGraphList();
+    $('#graphStatusMsg').textContent = 'Loading…';
+    try {
+      const g = await api(`api/graphs/${encodeURIComponent(name)}`);
+      graphDraft = { yaml: g.content, prompts: { ...(g.prompts || {}) }, parsed: g.parsed };
+      $('#graphEditorTitle').textContent = g.title || g.name;
+      $('#graphEditorFolder').textContent = g.folder;
+      $('#graphNameInput').value = g.name;
+      $('#graphSyncBtn').hidden = false;
+      $('#graphDeleteBtn').hidden = false;
+      renderGraphViz(g.parsed);
+      renderGraphFileTabs();
+      $('#graphStatusMsg').textContent = `Loaded ${g.folder}/graph.yaml + ${Object.keys(g.prompts || {}).length} prompt file(s).`;
+    } catch (err) {
+      $('#graphStatusMsg').textContent = err.message;
+      toast(err.message, true);
+    }
+  }
+  function startNewGraph() {
+    graphActiveName = '';
+    graphActiveFile = 'graph.yaml';
+    graphDraft = { yaml: GRAPH_STARTER_YAML, prompts: {}, parsed: null };
+    renderGraphList();
+    $('#graphEditorTitle').textContent = 'New Dataflow Graph';
+    $('#graphEditorFolder').textContent = 'graphs/<name>/graph.yaml';
+    $('#graphNameInput').value = 'my-research-graph';
+    $('#graphSyncBtn').hidden = true;
+    $('#graphDeleteBtn').hidden = true;
+    renderGraphViz(null);
+    renderGraphFileTabs();
+    $('#graphStatusMsg').textContent = 'Edit graph.yaml and click Validate & Save.';
+    $('#graphNameInput').focus();
+  }
+
   let dreamTrack = '';
   const inDreamMode = () => !$('#dreamStage').hidden;
   function openDreamStage() {
+    closeGraphStage();
     $('#shell').classList.add('dream-mode');
     $('#dreamStage').hidden = false;
     $('#messages').hidden = true;
@@ -357,8 +542,10 @@
     $('#shell').classList.remove('dream-mode');
     $('#dreamStage').hidden = true;
     $('#dreamBtn').setAttribute('aria-pressed', 'false');
-    $('#messages').hidden = false;
-    $('#composer').hidden = false;
+    if ($('#graphStage').hidden) {
+      $('#messages').hidden = false;
+      $('#composer').hidden = false;
+    }
     renderTree();
   }
   function renderDream(d) {
@@ -1364,11 +1551,89 @@
   }
   async function newChat() {
     closeDreamStage();
+    closeGraphStage();
     try {
       const { key } = await api('api/chats', { method: 'POST' });
       await openChat(key);
     } catch (e) { toast(e.message, true); }
   }
+  $('#graphBtn').onclick = () => navigateFromSidebar(inGraphMode() ? closeGraphStage : openGraphStage);
+  $('#graphBackChat').onclick = closeGraphStage;
+  $('#graphNewBtn').onclick = startNewGraph;
+  $('#graphRefreshBtn').onclick = () => loadGraphs();
+  $('#graphList').addEventListener('click', e => {
+    const row = e.target.closest('.dream-node-row');
+    if (row?.dataset.graph) selectGraph(row.dataset.graph);
+  });
+  $('#graphViz').addEventListener('click', e => {
+    const node = e.target.closest('[data-open-prompt]');
+    if (!node) return;
+    const pf = node.dataset.openPrompt;
+    stashGraphEditorBuffer();
+    if (!(pf in graphDraft.prompts)) graphDraft.prompts[pf] = '';
+    graphActiveFile = pf;
+    renderGraphFileTabs();
+    $('#graphContentInput').focus();
+  });
+  $('#graphFileTabs').addEventListener('click', e => {
+    const btn = e.target.closest('[data-gfile]');
+    if (!btn) return;
+    stashGraphEditorBuffer();
+    graphActiveFile = btn.dataset.gfile;
+    renderGraphFileTabs();
+  });
+  $('#graphEditorForm').onsubmit = async e => {
+    e.preventDefault();
+    stashGraphEditorBuffer();
+    const name = $('#graphNameInput').value.trim();
+    $('#graphStatusMsg').textContent = 'Validating & saving…';
+    try {
+      const saved = await api(`api/graphs/${encodeURIComponent(name)}`, {
+        method: 'PUT', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ content: graphDraft.yaml, prompts: graphDraft.prompts }),
+      });
+      graphActiveName = saved.name;
+      graphDraft = { yaml: saved.content, prompts: { ...(saved.prompts || {}) }, parsed: saved.parsed };
+      await loadGraphs();
+      renderGraphViz(saved.parsed);
+      renderGraphFileTabs();
+      $('#graphSyncBtn').hidden = false;
+      $('#graphDeleteBtn').hidden = false;
+      $('#graphStatusMsg').textContent = `Saved ${saved.folder}/graph.yaml (${saved.parsed.nodes.length} nodes).`;
+      toast(`Graph “${saved.name}” saved`);
+    } catch (err) {
+      $('#graphStatusMsg').textContent = `Validation error: ${err.message}`;
+      toast(err.message, true);
+    }
+  };
+  $('#graphSyncBtn').onclick = async () => {
+    const name = $('#graphNameInput').value.trim() || graphActiveName;
+    if (!name) return;
+    $('#graphStatusMsg').textContent = 'Syncing nodes to Breezeman tasks…';
+    try {
+      const res = await api(`api/graphs/${encodeURIComponent(name)}/sync`, { method: 'POST' });
+      await refreshTasks();
+      const created = res.synced.filter(s => s.created).length;
+      const updated = res.synced.length - created;
+      $('#graphStatusMsg').textContent = `Synced ${res.synced.length} task(s) (${created} created, ${updated} updated).`;
+      toast(`Synced “${res.graph}”: ${res.synced.length} scheduled task(s) ready`);
+    } catch (err) {
+      $('#graphStatusMsg').textContent = err.message;
+      toast(err.message, true);
+    }
+  };
+  $('#graphDeleteBtn').onclick = async () => {
+    const name = $('#graphNameInput').value.trim();
+    if (!name || !confirm(`Delete graph folder graphs/${name}/?`)) return;
+    try {
+      await api(`api/graphs/${encodeURIComponent(name)}`, { method: 'DELETE' });
+      graphActiveName = '';
+      await loadGraphs();
+      if (S.graphs?.length) selectGraph(S.graphs[0].name);
+      else startNewGraph();
+      toast(`Deleted graph “${name}”`);
+    } catch (err) { toast(err.message, true); }
+  };
   $('#dreamBtn').onclick = () => navigateFromSidebar($('#dreamStage').hidden ? openDreamStage : closeDreamStage);
   window.addEventListener('hashchange', () => {
     const key = decodeURIComponent(location.hash.slice(1));
