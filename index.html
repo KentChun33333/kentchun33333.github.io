@@ -4,16 +4,15 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Jin-Chun Chiu (Kent) — AI Engineering Executive · Singapore</title>
-  <meta name="description" content="VP &amp; Regional AI Engineering Leader in Singapore (12+ years across OCBC, Lam Research, TSMC, MIT CSAIL). Verifiable Agentic AI, VLMs, and production MLOps across APAC.">
+  <meta name="description" content="VP &amp; Regional AI Engineering Leader in Singapore. 12+ years shipping verifiable Agentic AI, Vision-Language Models, and production MLOps across APAC.">
   <link rel="canonical" href="https://kentchun33333.github.io/">
   <meta property="og:title" content="Jin-Chun Chiu (Kent) — AI Engineering Executive">
-  <meta property="og:description" content="12+ years shipping verifiable Agentic AI, VLMs, and production MLOps across APAC (>S$10M/yr impact).">
+  <meta property="og:description" content="12+ years shipping verifiable Agentic AI, VLMs, and production MLOps across APAC.">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://kentchun33333.github.io/">
   <meta name="theme-color" content="#f6f6f0">
   <style>
     :root {
-      /* Inkling Editorial Forest Palette — Minimalist Edition */
       --bg: #f6f6f0;
       --surface: #ffffff;
       --surface-mint: #eef6f2;
@@ -27,7 +26,6 @@
 
       --accent: #0b533f;
       --accent-hover: #084232;
-      --accent-soft: #e2f2eb;
 
       --serif: Georgia, "Iowan Old Style", "Palatino Linotype", "Times New Roman", serif;
       --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Monaco, Consolas, monospace;
@@ -57,7 +55,7 @@
 
     /* Minimal Top Bar */
     header {
-      padding: 26px 0;
+      padding: 24px 0;
       border-bottom: 1px solid var(--border);
     }
     .nav {
@@ -101,7 +99,7 @@
 
     /* Hero */
     .hero {
-      padding: 64px 0 48px;
+      padding: 58px 0 44px;
     }
     .eyebrow {
       font-family: var(--mono);
@@ -119,14 +117,14 @@
       letter-spacing: -0.025em;
       line-height: 1.12;
       color: var(--ink);
-      margin-bottom: 18px;
+      margin-bottom: 16px;
     }
     .lead {
-      font-size: 1.06rem;
+      font-size: 1.05rem;
       color: var(--ink-soft);
-      max-width: 650px;
-      line-height: 1.68;
-      margin-bottom: 28px;
+      max-width: 640px;
+      line-height: 1.66;
+      margin-bottom: 26px;
     }
     .lead strong {
       color: var(--ink);
@@ -136,9 +134,9 @@
       display: flex;
       flex-wrap: wrap;
       align-items: center;
-      gap: 12px;
+      gap: 14px;
     }
-    .btn {
+    .btn-primary {
       display: inline-flex;
       align-items: center;
       gap: 6px;
@@ -146,28 +144,16 @@
       border-radius: 7px;
       font-size: 0.88rem;
       font-weight: 600;
-      border: 1px solid var(--border-strong);
-      background: var(--surface);
-      color: var(--ink);
-      transition: all 0.15s ease;
-    }
-    .btn:hover {
-      border-color: var(--accent);
-      background: var(--surface-mint);
-    }
-    .btn-primary {
       background: var(--accent);
-      border-color: var(--accent);
+      border: 1px solid var(--accent);
       color: #ffffff;
+      transition: background 0.15s ease;
     }
-    .btn-primary:hover {
-      background: var(--accent-hover);
-      color: #ffffff;
-    }
+    .btn-primary:hover { background: var(--accent-hover); }
     .text-link {
       font-size: 0.88rem;
       color: var(--ink-soft);
-      padding: 6px 8px;
+      padding: 5px 4px;
       border-bottom: 1px solid transparent;
     }
     .text-link:hover {
@@ -175,18 +161,18 @@
       border-bottom-color: var(--accent);
     }
 
-    /* Quiet Metrics Strip */
+    /* Quiet Proof Strip */
     .metrics {
       display: grid;
       grid-template-columns: repeat(4, 1fr);
       gap: 20px;
-      padding: 26px 0;
+      padding: 24px 0;
       border-top: 1px solid var(--border);
       border-bottom: 1px solid var(--border);
     }
     .metric .num {
       font-family: var(--mono);
-      font-size: 1.25rem;
+      font-size: 1.24rem;
       font-weight: 700;
       color: var(--accent);
       margin-bottom: 3px;
@@ -194,19 +180,19 @@
     .metric .lbl {
       font-size: 0.78rem;
       color: var(--muted);
-      line-height: 1.4;
+      line-height: 1.38;
     }
 
     /* Sections */
     section.sec {
-      padding: 44px 0;
+      padding: 40px 0;
       border-bottom: 1px solid var(--border);
     }
     .sec-head {
       display: flex;
       align-items: baseline;
       justify-content: space-between;
-      margin-bottom: 22px;
+      margin-bottom: 20px;
       gap: 12px;
     }
     .sec-label {
@@ -225,17 +211,17 @@
     }
     .sec-more:hover { text-decoration: underline; }
 
-    /* Clean Editorial List (Work & Systems) */
+    /* Flagship Systems List */
     .work-list {
       display: flex;
       flex-direction: column;
     }
     .work-row {
       display: grid;
-      grid-template-columns: 36px 1fr auto;
+      grid-template-columns: 32px 1fr auto;
       align-items: baseline;
       gap: 16px;
-      padding: 16px 12px;
+      padding: 15px 12px;
       margin: 0 -12px;
       border-radius: 8px;
       border-bottom: 1px solid #e5ebe6;
@@ -250,10 +236,10 @@
     }
     .work-title {
       font-family: var(--serif);
-      font-size: 1.06rem;
+      font-size: 1.05rem;
       font-weight: 700;
       color: var(--ink);
-      margin-bottom: 3px;
+      margin-bottom: 2px;
     }
     .work-desc {
       font-size: 0.88rem;
@@ -268,7 +254,7 @@
       white-space: nowrap;
     }
 
-    /* Compact Career Table */
+    /* Compact Experience */
     .career-list {
       display: flex;
       flex-direction: column;
@@ -276,7 +262,7 @@
     }
     .career-row {
       display: grid;
-      grid-template-columns: 148px 1fr;
+      grid-template-columns: 140px 1fr;
       gap: 20px;
       align-items: baseline;
     }
@@ -286,7 +272,7 @@
       color: var(--muted);
     }
     .career-main {
-      font-size: 0.92rem;
+      font-size: 0.91rem;
       color: var(--ink-soft);
     }
     .career-main strong {
@@ -304,7 +290,7 @@
     .pub-list {
       display: flex;
       flex-direction: column;
-      gap: 14px;
+      gap: 13px;
     }
     .pub-row {
       display: grid;
@@ -338,7 +324,7 @@
 
     /* Footer */
     footer {
-      padding: 30px 0 48px;
+      padding: 28px 0 44px;
       font-size: 0.82rem;
       color: var(--muted);
       display: flex;
@@ -372,35 +358,34 @@
         <a class="brand" href="/">Kent Chiu</a>
         <div class="nav-links">
           <a href="/architecture/">Architecture</a>
-          <a href="#work">Work</a>
+          <a href="#work">Systems</a>
+          <a href="#experience">Experience</a>
           <a href="#publications">Publications</a>
-          <a href="https://www.linkedin.com/in/kent-c-93b745a2/" target="_blank" rel="noopener">LinkedIn</a>
           <a class="nav-resume" href="/resume/Jin-Chun_Chiu_Kent_Resume.pdf" target="_blank" rel="noopener">Resume PDF ↗</a>
         </div>
       </nav>
     </header>
 
     <main>
-      <!-- Hero -->
+      <!-- Hero: Pure Identity & Thesis -->
       <section class="hero">
         <div class="eyebrow">Singapore · APAC &nbsp;—&nbsp; Forward Deployed AI Executive</div>
         <h1>Jin-Chun Chiu (Kent)</h1>
         <p class="lead">
-          VP &amp; Regional AI Engineering Leader with <strong>12+ years</strong> shipping verifiable <strong>Agentic AI, Vision-Language Models, and production MLOps</strong> across <strong>OCBC, Lam Research (SG), TSMC, and MIT CSAIL</strong>. Focused on deterministic guardrails, high-ROI enterprise deployment, and regulatory-grade reliability.
+          VP &amp; Regional AI Engineering Leader with <strong>12+ years</strong> turning messy enterprise constraints into verifiable, production-grade <strong>Agentic AI, Vision-Language Models, and MLOps</strong>—anchored in deterministic guardrails and regulatory-grade reliability.
         </p>
         <div class="actions">
-          <a class="btn btn-primary" href="/architecture/">Architecture &amp; Deep Dive &rarr;</a>
-          <a class="btn" href="/resume/Jin-Chun_Chiu_Kent_Resume.pdf" target="_blank" rel="noopener">Resume PDF &nearr;</a>
+          <a class="btn-primary" href="/architecture/">Architecture &amp; Frontier Labs &rarr;</a>
           <a class="text-link" href="https://www.linkedin.com/in/kent-c-93b745a2/" target="_blank" rel="noopener">LinkedIn &nearr;</a>
           <a class="text-link" href="mailto:kentchun33333@gmail.com">kentchun33333@gmail.com</a>
         </div>
       </section>
 
-      <!-- Quiet Proof Numbers -->
+      <!-- Proof Numbers -->
       <div class="metrics tnum" aria-label="Impact Highlights">
         <div class="metric">
           <div class="num">&gt;S$10M/yr</div>
-          <div class="lbl">Verifiable enterprise AI impact (OCBC)</div>
+          <div class="lbl">Verifiable enterprise AI impact</div>
         </div>
         <div class="metric">
           <div class="num">4 APAC</div>
@@ -408,19 +393,19 @@
         </div>
         <div class="metric">
           <div class="num">-50%</div>
-          <div class="lbl">MLOps time-to-solution (Lam Research SG)</div>
+          <div class="lbl">MLOps time-to-solution</div>
         </div>
         <div class="metric">
           <div class="num">ACL 2026</div>
-          <div class="lbl">Published calibrated STP research</div>
+          <div class="lbl">Calibrated STP research</div>
         </div>
       </div>
 
-      <!-- Selected Work -->
+      <!-- Flagship Interactive Systems (3 distinct live items) -->
       <section id="work" class="sec">
         <div class="sec-head">
-          <span class="sec-label">Selected Live Systems &amp; Research</span>
-          <a class="sec-more" href="/architecture/">Interactive Topology &amp; Labs &rarr;</a>
+          <span class="sec-label">Selected Live Systems</span>
+          <a class="sec-more" href="/architecture/">Execution Topology &amp; Ablation Labs &rarr;</a>
         </div>
 
         <div class="work-list">
@@ -437,7 +422,7 @@
             <span class="work-idx">02</span>
             <div>
               <div class="work-title">Guarded Skill Evolution (GSE)</div>
-              <div class="work-desc">Original research proposal &amp; benchmark protocol on regression controls, failure attribution, and selective intervention for agents.</div>
+              <div class="work-desc">Original research proposal &amp; benchmark protocol on regression controls, failure attribution, and selective intervention.</div>
             </div>
             <span class="work-tag">Research &nearr;</span>
           </a>
@@ -446,27 +431,17 @@
             <span class="work-idx">03</span>
             <div>
               <div class="work-title">Wealth Intelligence Agent</div>
-              <div class="work-desc">Governed enterprise portfolio and knowledge-graph workflow demonstrating structured retrieval and explainable decision traces.</div>
+              <div class="work-desc">Governed enterprise portfolio and knowledge-graph workflow with structured retrieval and explainable decision traces.</div>
             </div>
             <span class="work-tag">Live Demo &nearr;</span>
-          </a>
-
-          <a class="work-row" href="/architecture/">
-            <span class="work-idx">04</span>
-            <div>
-              <div class="work-title">FDE Execution Topology &amp; Frontier Ablation Labs</div>
-              <div class="work-desc">Interactive 4-track deployment diagram plus visual labs on RLVR/GRPO, LLM-as-a-Verifier, and dynamic reasoning compute.</div>
-            </div>
-            <span class="work-tag">Deep Dive &rarr;</span>
           </a>
         </div>
       </section>
 
-      <!-- Experience Summary -->
+      <!-- Experience (concise, zero metric duplication) -->
       <section id="experience" class="sec">
         <div class="sec-head">
           <span class="sec-label">Experience</span>
-          <a class="sec-more" href="/resume/Jin-Chun_Chiu_Kent_Resume.pdf" target="_blank" rel="noopener">Full Resume PDF &nearr;</a>
         </div>
 
         <div class="career-list tnum">
@@ -474,7 +449,7 @@
             <span class="career-date">2021 &ndash; Present</span>
             <div class="career-main">
               <strong>OCBC</strong> &mdash; VP, Data Science &amp; Regional AI Lead <span class="career-loc">Singapore</span><br>
-              Regional AI roadmap (SG/MY/HK/MO), &gt;S$10M/yr impact, Agentic AI &amp; VLM production systems, internal executive pre-sales &amp; MAS/IMDA audit defense.
+              Lead regional AI roadmap and 5+ scientists/engineers across Compliance &amp; Ops; production Agentic AI &amp; VLM systems, internal executive pre-sales, vendor due diligence, and MAS/IMDA audit defense.
             </div>
           </div>
 
@@ -482,7 +457,7 @@
             <span class="career-date">2019 &ndash; 2021</span>
             <div class="career-main">
               <strong>Lam Research</strong> &mdash; Senior Data Scientist <span class="career-loc">Singapore</span><br>
-              Unified CV MLOps framework (-50% time-to-solution), &gt;$1M commercial metrology sales, A*STAR R&amp;D collaboration, Top 5% Special RSU Award.
+              Unified CV MLOps platform, automated electron-microscope metrology (&gt;$1M commercial sales), A*STAR R&amp;D collaboration, Top 5% Special RSU Award.
             </div>
           </div>
 
@@ -506,16 +481,16 @@
             <span class="career-date">2014 &ndash; 2017</span>
             <div class="career-main">
               <strong>Foxconn</strong> &mdash; Engineer to Tech Lead <span class="career-loc">Shenzhen</span><br>
-              Production BI web applications &amp; predictive ML inventory models; Annual Best Engineer Award (2017).
+              Production BI web applications &amp; predictive ML inventory models; Annual Best Engineer Award.
             </div>
           </div>
         </div>
       </section>
 
-      <!-- Publications & Recognition -->
+      <!-- Publications & Credentials -->
       <section id="publications" class="sec">
         <div class="sec-head">
-          <span class="sec-label">Publications &amp; Recognition</span>
+          <span class="sec-label">Publications &amp; Credentials</span>
         </div>
 
         <div class="pub-list tnum">
@@ -544,10 +519,10 @@
           </div>
 
           <div class="pub-row">
-            <span class="pub-yr">2013–21</span>
+            <span class="pub-yr">Education</span>
             <div>
               <strong>M.S. &amp; B.S. Materials Science &amp; Engineering, National Tsing Hua University (GPA 4.1)</strong>
-              <span class="pub-venue">Journal of Applied Physics (2014) · 2&times; Kaggle Bronze · Lam Top 5% RSU · TSMC &amp; Foxconn Excellence Awards</span>
+              <span class="pub-venue">Journal of Applied Physics (2014) · Former Associate Researcher, ITRI · 2&times; Kaggle Bronze</span>
             </div>
           </div>
         </div>
@@ -559,7 +534,6 @@
       <div class="foot-links">
         <a href="/architecture/">Architecture</a>
         <a href="/resume/Jin-Chun_Chiu_Kent_Resume.pdf" target="_blank" rel="noopener">Resume PDF</a>
-        <a href="https://www.linkedin.com/in/kent-c-93b745a2/" target="_blank" rel="noopener">LinkedIn</a>
         <a href="/library/">Archive &rarr;</a>
       </div>
     </footer>
