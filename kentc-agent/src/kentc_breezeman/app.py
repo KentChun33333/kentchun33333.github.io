@@ -26,6 +26,7 @@ from starlette._utils import get_route_path
 from kentc_agent.adapters.llm import LLMError
 from kentc_agent.skills import SkillError
 
+from . import focus_store
 from . import workspace as wsfiles
 from .runtime import Chat, ChatBusy, Runtime, list_skills
 from .studio import StudioRegistry
@@ -110,6 +111,19 @@ def create_app(runtime: Runtime, token: str = "") -> FastAPI:
     @app.get("/", response_class=HTMLResponse)
     def index() -> HTMLResponse:
         return HTMLResponse((WEB / "index.html").read_text(encoding="utf-8"))
+
+    @app.get("/focus", response_class=HTMLResponse)
+    def focus_page() -> HTMLResponse:
+        return HTMLResponse((WEB / "focus.html").read_text(encoding="utf-8"))
+
+    @app.get("/api/focus")
+    def get_focus() -> dict[str, Any]:
+        return bad_request(focus_store.load_focus, ws_root)
+
+    @app.put("/api/focus")
+    async def put_focus(request: Request) -> dict[str, Any]:
+        body = await request.json()
+        return bad_request(focus_store.save_focus, ws_root, body)
 
     @app.get("/api/health")
     def health() -> dict[str, Any]:

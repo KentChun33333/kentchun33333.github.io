@@ -1,0 +1,914 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Focus OS · Career &amp; Wealth — Breezeman</title>
+  <style>
+    :root {
+      --bg: #f6f6f0;
+      --surface: #ffffff;
+      --surface-alt: #eef2ee;
+      --surface-mint: #eef6f2;
+      --border: #cfd9d2;
+      --border-strong: #7b9187;
+      --border-mint: #a8c9ba;
+
+      --ink: #0f241d;
+      --ink-soft: #354c44;
+      --muted: #5a6e66;
+
+      --accent: #0b533f;
+      --accent-hover: #084232;
+      --accent-soft: #dcf0e7;
+
+      --work: #0b5c43;
+      --work-soft: #dff1e9;
+      --work-border: #78b99f;
+
+      --side: #22469c;
+      --side-soft: #e6eefc;
+      --side-border: #96b2eb;
+
+      --other: #8f5b00;
+      --other-soft: #fcf1d6;
+      --other-border: #ddb969;
+
+      --danger: #b52f24;
+      --danger-soft: #fce8e6;
+      --danger-border: #e19891;
+
+      --serif: Georgia, "Iowan Old Style", "Palatino Linotype", serif;
+      --mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --sans: -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI", Roboto, sans-serif;
+
+      --radius: 11px;
+      --ease: cubic-bezier(0.22, 1, 0.36, 1);
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      background: var(--bg);
+      color: var(--ink);
+      font-family: var(--sans);
+      font-size: 13.5px;
+      line-height: 1.5;
+      -webkit-font-smoothing: antialiased;
+    }
+    a { color: inherit; text-decoration: none; }
+    button, input, select, textarea { font: inherit; color: inherit; }
+    .tnum { font-variant-numeric: tabular-nums; }
+
+    /* Top Bar */
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 40;
+      height: 54px;
+      background: rgba(246, 246, 240, 0.94);
+      backdrop-filter: blur(10px);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 22px;
+      gap: 14px;
+    }
+    .tb-left { display: flex; align-items: center; gap: 14px; }
+    .back-link {
+      font-family: var(--mono);
+      font-size: 0.78rem;
+      font-weight: 700;
+      color: var(--ink-soft);
+      padding: 5px 10px;
+      border-radius: 7px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+    }
+    .back-link:hover { border-color: var(--accent); color: var(--accent); }
+    .brand {
+      font-family: var(--serif);
+      font-size: 1.12rem;
+      font-weight: 700;
+      color: var(--ink);
+    }
+    .brand-sub {
+      font-family: var(--mono);
+      font-size: 0.7rem;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+    .tb-right { display: flex; align-items: center; gap: 8px; }
+    .save-pill {
+      font-family: var(--mono);
+      font-size: 0.72rem;
+      font-weight: 600;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: var(--work-soft);
+      border: 1px solid var(--work-border);
+      color: var(--work);
+    }
+    .save-pill.saving {
+      background: var(--other-soft);
+      border-color: var(--other-border);
+      color: var(--other);
+    }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      font-family: var(--mono);
+      font-size: 0.74rem;
+      font-weight: 700;
+      padding: 6px 12px;
+      border-radius: 7px;
+      border: 1px solid var(--border-strong);
+      background: var(--surface);
+      color: var(--ink);
+      cursor: pointer;
+      transition: all 0.14s var(--ease);
+    }
+    .btn:hover { border-color: var(--accent); background: var(--surface-mint); }
+    .btn.primary { background: var(--accent); border-color: var(--accent); color: #ffffff; }
+    .btn.primary:hover { background: var(--accent-hover); }
+    .btn.danger { border-color: var(--danger-border); color: var(--danger); background: var(--danger-soft); }
+    .btn.danger:hover { background: var(--danger); color: #ffffff; }
+
+    /* Main Layout: Left Workspace + Right Inspector */
+    .workspace {
+      max-width: 1420px;
+      margin: 0 auto;
+      padding: 18px 22px 40px;
+      display: grid;
+      grid-template-columns: 1fr 370px;
+      gap: 18px;
+      align-items: start;
+    }
+
+    /* Telemetry & Allocation Strip */
+    .telemetry-bar {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 14px 18px;
+      margin-bottom: 14px;
+      display: grid;
+      grid-template-columns: 1.4fr 1fr;
+      gap: 18px;
+      align-items: center;
+    }
+    .alloc-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 7px;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .kicker {
+      font-family: var(--mono);
+      font-size: 0.72rem;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: var(--muted);
+    }
+    .alloc-inputs {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-family: var(--mono);
+      font-size: 0.74rem;
+    }
+    .alloc-inputs label { display: inline-flex; align-items: center; gap: 4px; font-weight: 600; }
+    .alloc-inputs input {
+      width: 44px;
+      padding: 2px 5px;
+      border-radius: 5px;
+      border: 1px solid var(--border-strong);
+      background: var(--bg);
+      text-align: right;
+      font-family: var(--mono);
+      font-size: 0.74rem;
+    }
+    .alloc-track {
+      height: 8px;
+      border-radius: 999px;
+      background: var(--surface-alt);
+      overflow: hidden;
+      display: flex;
+    }
+    .seg-work { background: var(--work); }
+    .seg-side { background: var(--side); }
+    .seg-other { background: var(--other); }
+
+    .wip-stats {
+      display: flex;
+      justify-content: flex-end;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .stat-box {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 7px 12px;
+      min-width: 96px;
+    }
+    .stat-box .v {
+      font-family: var(--mono);
+      font-size: 1.05rem;
+      font-weight: 700;
+      color: var(--ink);
+    }
+    .stat-box .l {
+      font-size: 0.7rem;
+      color: var(--muted);
+    }
+    .stat-box.warn .v { color: var(--other); }
+
+    /* Filter Bar */
+    .controls {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-bottom: 14px;
+    }
+    .seg-group {
+      display: inline-flex;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 3px;
+      gap: 2px;
+    }
+    .seg-btn {
+      font-family: var(--mono);
+      font-size: 0.74rem;
+      font-weight: 700;
+      padding: 5px 11px;
+      border-radius: 6px;
+      border: none;
+      background: transparent;
+      color: var(--ink-soft);
+      cursor: pointer;
+    }
+    .seg-btn:hover { color: var(--ink); background: var(--surface-alt); }
+    .seg-btn.active { background: var(--accent); color: #ffffff; }
+
+    /* Pillar Cards */
+    .pillars-stack { display: flex; flex-direction: column; gap: 14px; }
+    .pillar-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 16px 18px;
+    }
+    .pillar-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 10px;
+      margin-bottom: 10px;
+    }
+    .pillar-title-wrap { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .pillar-badge {
+      font-family: var(--mono);
+      font-size: 0.72rem;
+      font-weight: 700;
+      padding: 3px 9px;
+      border-radius: 6px;
+      border: 1px solid;
+    }
+    .pb-work { background: var(--work-soft); border-color: var(--work-border); color: var(--work); }
+    .pb-side_project { background: var(--side-soft); border-color: var(--side-border); color: var(--side); }
+    .pb-others { background: var(--other-soft); border-color: var(--other-border); color: var(--other); }
+
+    .pillar-sub { font-size: 0.8rem; color: var(--muted); }
+    .north-star-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-bottom: 12px;
+      background: var(--bg);
+      border: 1px solid #e2e8e4;
+      border-radius: 8px;
+      padding: 7px 10px;
+    }
+    .ns-tag {
+      font-family: var(--mono);
+      font-size: 0.68rem;
+      font-weight: 700;
+      color: var(--accent);
+      white-space: nowrap;
+    }
+    .ns-input {
+      flex: 1;
+      border: none;
+      background: transparent;
+      font-size: 0.84rem;
+      color: var(--ink);
+      outline: none;
+    }
+    .ns-input:focus { text-decoration: underline; text-underline-offset: 3px; }
+
+    /* Project Rows */
+    .item-list { display: flex; flex-direction: column; gap: 6px; }
+    .item-row {
+      display: grid;
+      grid-template-columns: 42px 1fr auto auto;
+      align-items: center;
+      gap: 10px;
+      padding: 9px 11px;
+      border-radius: 8px;
+      border: 1px solid #e4eae6;
+      background: #fcfcfa;
+      cursor: pointer;
+      transition: all 0.13s var(--ease);
+    }
+    .item-row:hover { border-color: var(--border-strong); background: var(--surface); }
+    .item-row.selected {
+      border-color: var(--accent);
+      background: var(--surface-mint);
+      box-shadow: 0 0 0 1px rgba(11, 83, 63, 0.14);
+    }
+    .prio {
+      font-family: var(--mono);
+      font-size: 0.7rem;
+      font-weight: 800;
+      text-align: center;
+      padding: 2px 5px;
+      border-radius: 5px;
+      border: 1px solid;
+    }
+    .prio-P0 { background: var(--accent); border-color: var(--accent); color: #ffffff; }
+    .prio-P1 { background: var(--surface); border-color: var(--border-strong); color: var(--ink); }
+    .prio-P2 { background: var(--bg); border-color: var(--border); color: var(--muted); }
+
+    .item-title { font-weight: 650; color: var(--ink); font-size: 0.9rem; }
+    .item-sub { font-size: 0.76rem; color: var(--muted); margin-top: 1px; }
+
+    .st-pill {
+      font-family: var(--mono);
+      font-size: 0.68rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      padding: 2px 8px;
+      border-radius: 999px;
+      border: 1px solid;
+      white-space: nowrap;
+    }
+    .st-focus { background: var(--work-soft); border-color: var(--work-border); color: var(--work); }
+    .st-active { background: var(--surface); border-color: var(--border); color: var(--ink-soft); }
+    .st-backlog { background: var(--bg); border-color: var(--border); color: var(--muted); }
+    .st-done { background: var(--side-soft); border-color: var(--side-border); color: var(--side); text-decoration: line-through; }
+
+    .vis-dot {
+      font-family: var(--mono);
+      font-size: 0.68rem;
+      color: var(--muted);
+      padding: 2px 6px;
+      border-radius: 5px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+    }
+    .vis-dot.pub {
+      color: var(--work);
+      background: var(--work-soft);
+      border-color: var(--work-border);
+      font-weight: 700;
+    }
+
+    /* Right Inspector Panel */
+    .inspector {
+      position: sticky;
+      top: 72px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 18px;
+    }
+    .insp-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding-bottom: 10px;
+      margin-bottom: 14px;
+      border-bottom: 1px solid #e6ece8;
+    }
+    .insp-title { font-family: var(--serif); font-size: 1.05rem; font-weight: 700; }
+    .field { margin-bottom: 12px; }
+    .field label {
+      display: block;
+      font-family: var(--mono);
+      font-size: 0.7rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--muted);
+      margin-bottom: 4px;
+    }
+    .field input[type="text"],
+    .field select,
+    .field textarea {
+      width: 100%;
+      padding: 7px 10px;
+      border-radius: 7px;
+      border: 1px solid var(--border-strong);
+      background: var(--bg);
+      font-size: 0.86rem;
+      color: var(--ink);
+      outline: none;
+    }
+    .field input:focus, .field select:focus, .field textarea:focus {
+      border-color: var(--accent);
+      background: #ffffff;
+    }
+    .field textarea { min-height: 92px; resize: vertical; line-height: 1.48; }
+    .row-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .toggle-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 9px 11px;
+      border-radius: 8px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      margin-bottom: 14px;
+    }
+    .toggle-row span { font-size: 0.8rem; color: var(--ink-soft); }
+    .insp-actions { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+    .empty-insp {
+      padding: 28px 12px;
+      text-align: center;
+      color: var(--muted);
+      font-size: 0.86rem;
+    }
+
+    /* Export Modal */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 36, 29, 0.48);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 100;
+      padding: 20px;
+    }
+    .modal-backdrop[hidden] { display: none; }
+    .modal {
+      background: var(--surface);
+      border: 1px solid var(--border-strong);
+      border-radius: var(--radius);
+      max-width: 680px;
+      width: 100%;
+      padding: 20px;
+    }
+    .modal h2 { font-family: var(--serif); font-size: 1.15rem; margin-bottom: 6px; }
+    .modal p { font-size: 0.84rem; color: var(--muted); margin-bottom: 12px; }
+    .modal pre {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 12px;
+      font-family: var(--mono);
+      font-size: 0.78rem;
+      max-height: 320px;
+      overflow: auto;
+      white-space: pre-wrap;
+      margin-bottom: 14px;
+    }
+
+    @media (max-width: 1040px) {
+      .workspace { grid-template-columns: 1fr; }
+      .inspector { position: static; }
+      .telemetry-bar { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+
+  <header class="topbar">
+    <div class="tb-left">
+      <a class="back-link" href="/">&larr; Breezeman</a>
+      <span class="brand">Focus OS</span>
+      <span class="brand-sub">Career &amp; Wealth · Local Private</span>
+    </div>
+    <div class="tb-right">
+      <span class="save-pill" id="saveStatus">Loaded</span>
+      <button class="btn" id="exportBtn" type="button">Export Public Brief</button>
+      <button class="btn primary" id="quickAddBtn" type="button">+ Add Item</button>
+    </div>
+  </header>
+
+  <main class="workspace">
+    <div>
+      <!-- Allocation & WIP Telemetry -->
+      <section class="telemetry-bar tnum">
+        <div>
+          <div class="alloc-head">
+            <span class="kicker">Weekly Energy Allocation</span>
+            <div class="alloc-inputs">
+              <label style="color:var(--work)">Work <input id="allocWork" type="number" min="0" max="100">%</label>
+              <label style="color:var(--side)">Side <input id="allocSide" type="number" min="0" max="100">%</label>
+              <label style="color:var(--other)">Others <input id="allocOther" type="number" min="0" max="100">%</label>
+            </div>
+          </div>
+          <div class="alloc-track" aria-label="Weekly allocation ratio">
+            <div class="seg-work" id="segWork" style="width:50%"></div>
+            <div class="seg-side" id="segSide" style="width:35%"></div>
+            <div class="seg-other" id="segOther" style="width:15%"></div>
+          </div>
+        </div>
+        <div class="wip-stats">
+          <div class="stat-box" id="wipBox">
+            <div class="v" id="statP0">0</div>
+            <div class="l">P0 Focus WIP</div>
+          </div>
+          <div class="stat-box">
+            <div class="v" id="statTotal">0</div>
+            <div class="l">Total Items</div>
+          </div>
+          <div class="stat-box">
+            <div class="v" id="statPub">0</div>
+            <div class="l">Publishable</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Pillar & Status Filters -->
+      <div class="controls">
+        <div class="seg-group" id="pillarTabs" role="tablist">
+          <button class="seg-btn active" data-pillar="all" type="button">All Pillars</button>
+          <button class="seg-btn" data-pillar="work" type="button">1. Work</button>
+          <button class="seg-btn" data-pillar="side_project" type="button">2. Side Project</button>
+          <button class="seg-btn" data-pillar="others" type="button">3. Others</button>
+        </div>
+        <div class="seg-group" id="statusTabs" role="tablist">
+          <button class="seg-btn active" data-status="all" type="button">All</button>
+          <button class="seg-btn" data-status="focus" type="button">Focus</button>
+          <button class="seg-btn" data-status="active" type="button">Active</button>
+          <button class="seg-btn" data-status="backlog" type="button">Backlog</button>
+          <button class="seg-btn" data-status="done" type="button">Done</button>
+          <button class="seg-btn" data-status="public" type="button">Publishable</button>
+        </div>
+      </div>
+
+      <!-- Pillars List -->
+      <div class="pillars-stack" id="pillarsContainer"></div>
+    </div>
+
+    <!-- Right Inspector -->
+    <aside class="inspector" id="inspector">
+      <div class="insp-head">
+        <span class="insp-title">Item Inspector</span>
+        <span class="kicker" id="inspId">SELECT ITEM</span>
+      </div>
+      <div id="inspBody" class="empty-insp">Click any project on the left to edit priority, metric, next action, notes, or publishability.</div>
+    </aside>
+  </main>
+
+  <!-- Export Public Brief Modal -->
+  <div class="modal-backdrop" id="exportModal" hidden>
+    <div class="modal">
+      <h2>Public Focus Brief (Safe for hugo)</h2>
+      <p>Only items explicitly marked <strong>Publishable</strong> are included. All Private items (Quant, Portfolio, internal Work) stay strictly local.</p>
+      <pre id="exportPreview"></pre>
+      <div class="insp-actions">
+        <button class="btn primary" id="copyExportBtn" type="button">Copy Markdown</button>
+        <button class="btn" id="closeExportBtn" type="button">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    let state = null;
+    let activePillarFilter = 'all';
+    let activeStatusFilter = 'all';
+    let selectedRef = null; // { pillarKey, itemId }
+    let saveTimer = null;
+
+    const PILLAR_ORDER = ['work', 'side_project', 'others'];
+
+    function setSaveStatus(text, isSaving = false) {
+      const el = document.getElementById('saveStatus');
+      el.textContent = text;
+      el.classList.toggle('saving', isSaving);
+    }
+
+    function scheduleSave() {
+      setSaveStatus('Saving…', true);
+      clearTimeout(saveTimer);
+      saveTimer = setTimeout(async () => {
+        try {
+          const res = await fetch('/api/focus', {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(state),
+          });
+          if (!res.ok) throw new Error('HTTP ' + res.status);
+          state = await res.json();
+          setSaveStatus('Saved ✓');
+        } catch (err) {
+          setSaveStatus('Save failed', true);
+          console.error(err);
+        }
+      }, 260);
+    }
+
+    function updateTelemetry() {
+      const a = state.weekly_allocation;
+      document.getElementById('allocWork').value = a.work;
+      document.getElementById('allocSide').value = a.side_project;
+      document.getElementById('allocOther').value = a.others;
+      const sum = Math.max(1, a.work + a.side_project + a.others);
+      document.getElementById('segWork').style.width = ((a.work / sum) * 100) + '%';
+      document.getElementById('segSide').style.width = ((a.side_project / sum) * 100) + '%';
+      document.getElementById('segOther').style.width = ((a.others / sum) * 100) + '%';
+
+      let p0 = 0, total = 0, pub = 0;
+      for (const k of PILLAR_ORDER) {
+        for (const it of state.pillars[k].items) {
+          total++;
+          if (it.status === 'focus' || it.priority === 'P0') p0++;
+          if (it.public_flag) pub++;
+        }
+      }
+      document.getElementById('statP0').textContent = p0;
+      document.getElementById('statTotal').textContent = total;
+      document.getElementById('statPub').textContent = pub;
+      document.getElementById('wipBox').classList.toggle('warn', p0 > 6);
+    }
+
+    function renderPillars() {
+      const container = document.getElementById('pillarsContainer');
+      container.innerHTML = '';
+
+      for (const key of PILLAR_ORDER) {
+        if (activePillarFilter !== 'all' && activePillarFilter !== key) continue;
+        const p = state.pillars[key];
+        const card = document.createElement('section');
+        card.className = 'pillar-card';
+
+        const filteredItems = p.items.filter(it => {
+          if (activeStatusFilter === 'all') return true;
+          if (activeStatusFilter === 'public') return !!it.public_flag;
+          return it.status === activeStatusFilter;
+        });
+
+        card.innerHTML = `
+          <div class="pillar-head">
+            <div class="pillar-title-wrap">
+              <span class="pillar-badge pb-${key}">${p.label} (${p.items.length})</span>
+              <span class="pillar-sub">${escapeHtml(p.subtitle)}</span>
+            </div>
+            <button class="btn" data-add="${key}" type="button">+ Add</button>
+          </div>
+          <div class="north-star-row">
+            <span class="ns-tag">NORTH STAR</span>
+            <input class="ns-input" data-ns="${key}" type="text" value="${escapeAttr(p.north_star)}" placeholder="One-sentence quarterly North Star...">
+          </div>
+          <div class="item-list" data-list="${key}"></div>
+        `;
+
+        const listEl = card.querySelector(`[data-list="${key}"]`);
+        if (filteredItems.length === 0) {
+          listEl.innerHTML = `<div style="padding:10px;color:var(--muted);font-size:0.82rem;">No items match this filter.</div>`;
+        } else {
+          for (const it of filteredItems) {
+            const row = document.createElement('div');
+            const isSel = selectedRef && selectedRef.pillarKey === key && selectedRef.itemId === it.id;
+            row.className = 'item-row' + (isSel ? ' selected' : '');
+            const subParts = [it.metric, it.next_action].filter(Boolean);
+            row.innerHTML = `
+              <span class="prio prio-${it.priority}">${it.priority}</span>
+              <div>
+                <div class="item-title">${escapeHtml(it.title)}</div>
+                ${subParts.length ? `<div class="item-sub">${escapeHtml(subParts.join(' · '))}</div>` : ''}
+              </div>
+              <span class="st-pill st-${it.status}">${it.status}</span>
+              <span class="vis-dot ${it.public_flag ? 'pub' : ''}">${it.public_flag ? 'Public' : 'Private'}</span>
+            `;
+            row.addEventListener('click', () => {
+              selectedRef = { pillarKey: key, itemId: it.id };
+              renderPillars();
+              renderInspector();
+            });
+            listEl.appendChild(row);
+          }
+        }
+
+        card.querySelector(`[data-ns="${key}"]`).addEventListener('input', (e) => {
+          state.pillars[key].north_star = e.target.value;
+          scheduleSave();
+        });
+        card.querySelector(`[data-add="${key}"]`).addEventListener('click', () => addItem(key));
+        container.appendChild(card);
+      }
+      updateTelemetry();
+    }
+
+    function renderInspector() {
+      const body = document.getElementById('inspBody');
+      const idEl = document.getElementById('inspId');
+      if (!selectedRef) {
+        idEl.textContent = 'SELECT ITEM';
+        body.className = 'empty-insp';
+        body.textContent = 'Click any project on the left to edit priority, metric, next action, notes, or publishability.';
+        return;
+      }
+      const pillar = state.pillars[selectedRef.pillarKey];
+      const item = pillar?.items.find(x => x.id === selectedRef.itemId);
+      if (!item) {
+        selectedRef = null;
+        renderInspector();
+        return;
+      }
+      idEl.textContent = pillar.label.toUpperCase();
+      body.className = '';
+      body.innerHTML = `
+        <div class="field">
+          <label for="fTitle">Project / Item Title</label>
+          <input id="fTitle" type="text" value="${escapeAttr(item.title)}">
+        </div>
+        <div class="row-2">
+          <div class="field">
+            <label for="fPillar">Pillar</label>
+            <select id="fPillar">
+              <option value="work" ${selectedRef.pillarKey === 'work' ? 'selected' : ''}>1. Work</option>
+              <option value="side_project" ${selectedRef.pillarKey === 'side_project' ? 'selected' : ''}>2. Side Project</option>
+              <option value="others" ${selectedRef.pillarKey === 'others' ? 'selected' : ''}>3. Others</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="fPriority">Priority</label>
+            <select id="fPriority">
+              <option value="P0" ${item.priority === 'P0' ? 'selected' : ''}>P0 (Top Focus)</option>
+              <option value="P1" ${item.priority === 'P1' ? 'selected' : ''}>P1 (Core)</option>
+              <option value="P2" ${item.priority === 'P2' ? 'selected' : ''}>P2 (Monitor)</option>
+            </select>
+          </div>
+        </div>
+        <div class="field">
+          <label for="fStatus">Status</label>
+          <select id="fStatus">
+            <option value="focus" ${item.status === 'focus' ? 'selected' : ''}>Focus (Active This Week)</option>
+            <option value="active" ${item.status === 'active' ? 'selected' : ''}>Active (BAU / Ongoing)</option>
+            <option value="backlog" ${item.status === 'backlog' ? 'selected' : ''}>Backlog</option>
+            <option value="done" ${item.status === 'done' ? 'selected' : ''}>Done</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="fMetric">Verifiable Metric / Gate</label>
+          <input id="fMetric" type="text" value="${escapeAttr(item.metric)}" placeholder="e.g. >S$10M impact, Live PID, Sharpe > 1.8">
+        </div>
+        <div class="field">
+          <label for="fNext">Next Concrete Action</label>
+          <input id="fNext" type="text" value="${escapeAttr(item.next_action)}" placeholder="Single next step...">
+        </div>
+        <div class="field">
+          <label for="fNotes">Notes</label>
+          <textarea id="fNotes" placeholder="Key decisions, links, blockers...">${escapeHtml(item.notes)}</textarea>
+        </div>
+        <label class="toggle-row">
+          <span>Publishable to public <code>hugo</code> site?</span>
+          <input id="fPublic" type="checkbox" ${item.public_flag ? 'checked' : ''}>
+        </label>
+        <div class="insp-actions">
+          <button class="btn danger" id="delItemBtn" type="button">Delete</button>
+          <span class="kicker" style="font-size:0.66rem;">Auto-saved to .kentc-agent/focus/</span>
+        </div>
+      `;
+
+      const bind = (id, fn) => document.getElementById(id).addEventListener('input', fn);
+      bind('fTitle', e => { item.title = e.target.value; renderPillars(); scheduleSave(); });
+      bind('fMetric', e => { item.metric = e.target.value; renderPillars(); scheduleSave(); });
+      bind('fNext', e => { item.next_action = e.target.value; renderPillars(); scheduleSave(); });
+      bind('fNotes', e => { item.notes = e.target.value; scheduleSave(); });
+      document.getElementById('fPriority').addEventListener('change', e => { item.priority = e.target.value; renderPillars(); scheduleSave(); });
+      document.getElementById('fStatus').addEventListener('change', e => { item.status = e.target.value; renderPillars(); scheduleSave(); });
+      document.getElementById('fPublic').addEventListener('change', e => { item.public_flag = e.target.checked; renderPillars(); scheduleSave(); });
+      document.getElementById('fPillar').addEventListener('change', e => {
+        const newKey = e.target.value;
+        if (newKey === selectedRef.pillarKey) return;
+        const oldList = state.pillars[selectedRef.pillarKey].items;
+        const idx = oldList.findIndex(x => x.id === item.id);
+        if (idx >= 0) oldList.splice(idx, 1);
+        state.pillars[newKey].items.unshift(item);
+        selectedRef = { pillarKey: newKey, itemId: item.id };
+        renderPillars();
+        renderInspector();
+        scheduleSave();
+      });
+      document.getElementById('delItemBtn').addEventListener('click', () => {
+        if (!confirm(`Delete "${item.title}"?`)) return;
+        const list = state.pillars[selectedRef.pillarKey].items;
+        const idx = list.findIndex(x => x.id === item.id);
+        if (idx >= 0) list.splice(idx, 1);
+        selectedRef = null;
+        renderPillars();
+        renderInspector();
+        scheduleSave();
+      });
+    }
+
+    function addItem(pillarKey) {
+      const target = pillarKey === 'all' ? 'work' : pillarKey;
+      const newItem = {
+        id: Math.random().toString(16).slice(2, 12),
+        title: 'New Focus Item',
+        status: 'focus',
+        priority: 'P1',
+        metric: '',
+        next_action: '',
+        notes: '',
+        public_flag: false,
+        updated_at: new Date().toISOString(),
+      };
+      state.pillars[target].items.unshift(newItem);
+      selectedRef = { pillarKey: target, itemId: newItem.id };
+      renderPillars();
+      renderInspector();
+      scheduleSave();
+      setTimeout(() => {
+        const inp = document.getElementById('fTitle');
+        if (inp) { inp.focus(); inp.select(); }
+      }, 20);
+    }
+
+    function escapeHtml(s) {
+      return String(s ?? '').replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
+    }
+    function escapeAttr(s) { return escapeHtml(s); }
+
+    async function init() {
+      const res = await fetch('/api/focus');
+      state = await res.json();
+      setSaveStatus('Saved ✓');
+      const firstWork = state.pillars.work.items[0];
+      if (firstWork) selectedRef = { pillarKey: 'work', itemId: firstWork.id };
+      renderPillars();
+      renderInspector();
+
+      document.querySelectorAll('#pillarTabs .seg-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          document.querySelectorAll('#pillarTabs .seg-btn').forEach(b => b.classList.remove('active'));
+          btn.classList.add('active');
+          activePillarFilter = btn.dataset.pillar;
+          renderPillars();
+        });
+      });
+      document.querySelectorAll('#statusTabs .seg-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          document.querySelectorAll('#statusTabs .seg-btn').forEach(b => b.classList.remove('active'));
+          btn.classList.add('active');
+          activeStatusFilter = btn.dataset.status;
+          renderPillars();
+        });
+      });
+
+      ['allocWork', 'allocSide', 'allocOther'].forEach((id, idx) => {
+        const key = PILLAR_ORDER[idx];
+        document.getElementById(id).addEventListener('input', e => {
+          state.weekly_allocation[key] = Math.max(0, Math.min(100, parseInt(e.target.value || '0', 10)));
+          updateTelemetry();
+          scheduleSave();
+        });
+      });
+
+      document.getElementById('quickAddBtn').addEventListener('click', () => addItem(activePillarFilter));
+
+      document.getElementById('exportBtn').addEventListener('click', () => {
+        const lines = ['# Public Focus Brief (Safe for hugo)', ''];
+        for (const k of PILLAR_ORDER) {
+          const pubItems = state.pillars[k].items.filter(it => it.public_flag);
+          if (!pubItems.length) continue;
+          lines.push(`## ${state.pillars[k].label}`);
+          for (const it of pubItems) {
+            lines.push(`- **${it.title}**${it.metric ? ` — ${it.metric}` : ''}`);
+          }
+          lines.push('');
+        }
+        if (lines.length <= 2) lines.push('_No items are currently marked Publishable._');
+        document.getElementById('exportPreview').textContent = lines.join('\n');
+        document.getElementById('exportModal').hidden = false;
+      });
+      document.getElementById('closeExportBtn').addEventListener('click', () => {
+        document.getElementById('exportModal').hidden = true;
+      });
+      document.getElementById('copyExportBtn').addEventListener('click', async () => {
+        await navigator.clipboard.writeText(document.getElementById('exportPreview').textContent);
+        document.getElementById('copyExportBtn').textContent = 'Copied ✓';
+        setTimeout(() => { document.getElementById('copyExportBtn').textContent = 'Copy Markdown'; }, 1200);
+      });
+    }
+
+    init();
+  </script>
+</body>
+</html>
