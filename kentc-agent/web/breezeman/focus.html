@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Focus OS · Career &amp; Wealth — Breezeman</title>
+  <title>Focus OS · Career &amp; Wealth Dashboard — Breezeman</title>
   <style>
     :root {
       --bg: #f6f6f0;
@@ -20,7 +20,6 @@
 
       --accent: #0b533f;
       --accent-hover: #084232;
-      --accent-soft: #dcf0e7;
 
       --work: #0b5c43;
       --work-soft: #dff1e9;
@@ -52,7 +51,7 @@
       color: var(--ink);
       font-family: var(--sans);
       font-size: 13.5px;
-      line-height: 1.5;
+      line-height: 1.48;
       -webkit-font-smoothing: antialiased;
     }
     a { color: inherit; text-decoration: none; }
@@ -74,10 +73,10 @@
       padding: 0 22px;
       gap: 14px;
     }
-    .tb-left { display: flex; align-items: center; gap: 14px; }
+    .tb-left { display: flex; align-items: center; gap: 12px; }
     .back-link {
       font-family: var(--mono);
-      font-size: 0.78rem;
+      font-size: 0.76rem;
       font-weight: 700;
       color: var(--ink-soft);
       padding: 5px 10px;
@@ -86,19 +85,8 @@
       background: var(--surface);
     }
     .back-link:hover { border-color: var(--accent); color: var(--accent); }
-    .brand {
-      font-family: var(--serif);
-      font-size: 1.12rem;
-      font-weight: 700;
-      color: var(--ink);
-    }
-    .brand-sub {
-      font-family: var(--mono);
-      font-size: 0.7rem;
-      letter-spacing: 0.08em;
-      text-transform: uppercase;
-      color: var(--muted);
-    }
+    .brand { font-family: var(--serif); font-size: 1.12rem; font-weight: 700; color: var(--ink); }
+    .brand-sub { font-family: var(--mono); font-size: 0.7rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
     .tb-right { display: flex; align-items: center; gap: 8px; }
     .save-pill {
       font-family: var(--mono);
@@ -110,11 +98,7 @@
       border: 1px solid var(--work-border);
       color: var(--work);
     }
-    .save-pill.saving {
-      background: var(--other-soft);
-      border-color: var(--other-border);
-      color: var(--other);
-    }
+    .save-pill.saving { background: var(--other-soft); border-color: var(--other-border); color: var(--other); }
     .btn {
       display: inline-flex;
       align-items: center;
@@ -136,55 +120,68 @@
     .btn.danger { border-color: var(--danger-border); color: var(--danger); background: var(--danger-soft); }
     .btn.danger:hover { background: var(--danger); color: #ffffff; }
 
-    /* Main Layout: Left Workspace + Right Inspector */
-    .workspace {
-      max-width: 1420px;
+    /* Shell */
+    .shell {
+      max-width: 1500px;
       margin: 0 auto;
-      padding: 18px 22px 40px;
+      padding: 16px 22px 42px;
       display: grid;
-      grid-template-columns: 1fr 370px;
-      gap: 18px;
+      grid-template-columns: 1fr 350px;
+      gap: 16px;
       align-items: start;
     }
 
-    /* Telemetry & Allocation Strip */
-    .telemetry-bar {
+    /* ==================== VISUAL OVERVIEW ROW (3 Executive Cards) ==================== */
+    .viz-grid {
+      display: grid;
+      grid-template-columns: 1.05fr 1.15fr 1.1fr;
+      gap: 12px;
+      margin-bottom: 14px;
+    }
+    .viz-card {
       background: var(--surface);
       border: 1px solid var(--border);
       border-radius: var(--radius);
-      padding: 14px 18px;
-      margin-bottom: 14px;
-      display: grid;
-      grid-template-columns: 1.4fr 1fr;
-      gap: 18px;
-      align-items: center;
-    }
-    .alloc-head {
+      padding: 14px 16px;
       display: flex;
-      align-items: center;
+      flex-direction: column;
       justify-content: space-between;
-      margin-bottom: 7px;
-      gap: 10px;
-      flex-wrap: wrap;
     }
     .kicker {
       font-family: var(--mono);
-      font-size: 0.72rem;
+      font-size: 0.7rem;
       font-weight: 700;
       letter-spacing: 0.08em;
       text-transform: uppercase;
       color: var(--muted);
     }
-    .alloc-inputs {
+    .viz-head {
       display: flex;
       align-items: center;
-      gap: 10px;
+      justify-content: space-between;
+      margin-bottom: 10px;
+    }
+
+    /* Card 1: Energy Donut */
+    .donut-wrap {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+    .donut-svg { width: 88px; height: 88px; flex: none; }
+    .alloc-legend { flex: 1; display: flex; flex-direction: column; gap: 6px; }
+    .alloc-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
       font-family: var(--mono);
       font-size: 0.74rem;
+      gap: 6px;
     }
-    .alloc-inputs label { display: inline-flex; align-items: center; gap: 4px; font-weight: 600; }
-    .alloc-inputs input {
-      width: 44px;
+    .alloc-lbl { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; }
+    .swatch { width: 8px; height: 8px; border-radius: 3px; }
+    .alloc-row input {
+      width: 46px;
       padding: 2px 5px;
       border-radius: 5px;
       border: 1px solid var(--border-strong);
@@ -193,50 +190,68 @@
       font-family: var(--mono);
       font-size: 0.74rem;
     }
-    .alloc-track {
-      height: 8px;
+
+    /* Card 2: Stacked Pillar Workload Bars */
+    .bar-stack-list { display: flex; flex-direction: column; gap: 9px; }
+    .bs-row-top {
+      display: flex;
+      justify-content: space-between;
+      font-family: var(--mono);
+      font-size: 0.72rem;
+      margin-bottom: 4px;
+    }
+    .bs-row-top .name { font-weight: 700; color: var(--ink); }
+    .bs-row-top .cnt { color: var(--muted); }
+    .bs-track {
+      height: 9px;
       border-radius: 999px;
       background: var(--surface-alt);
       overflow: hidden;
       display: flex;
+      gap: 1px;
     }
-    .seg-work { background: var(--work); }
-    .seg-side { background: var(--side); }
-    .seg-other { background: var(--other); }
+    .bs-seg-focus { opacity: 1; }
+    .bs-seg-active { opacity: 0.45; }
+    .bs-seg-backlog { background: #cbd5cf; }
+    .bs-seg-done { background: #94a3b8; }
 
-    .wip-stats {
-      display: flex;
-      justify-content: flex-end;
-      gap: 10px;
-      flex-wrap: wrap;
+    /* Card 3: P0 Spotlight */
+    .spot-metrics {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 8px;
+      margin-bottom: 10px;
     }
-    .stat-box {
+    .mini-stat {
       background: var(--bg);
       border: 1px solid var(--border);
       border-radius: 8px;
-      padding: 7px 12px;
-      min-width: 96px;
+      padding: 6px 8px;
     }
-    .stat-box .v {
+    .mini-stat .v { font-family: var(--mono); font-size: 1.05rem; font-weight: 700; color: var(--ink); }
+    .mini-stat .l { font-size: 0.68rem; color: var(--muted); }
+    .mini-stat.warn .v { color: var(--other); }
+    .p0-chips { display: flex; flex-wrap: wrap; gap: 5px; }
+    .p0-chip {
       font-family: var(--mono);
-      font-size: 1.05rem;
-      font-weight: 700;
-      color: var(--ink);
-    }
-    .stat-box .l {
       font-size: 0.7rem;
-      color: var(--muted);
+      font-weight: 600;
+      padding: 3px 8px;
+      border-radius: 6px;
+      border: 1px solid;
+      cursor: pointer;
+      transition: transform 0.12s ease;
     }
-    .stat-box.warn .v { color: var(--other); }
+    .p0-chip:hover { transform: translateY(-1px); }
 
-    /* Filter Bar */
+    /* Controls Bar */
     .controls {
       display: flex;
       align-items: center;
       justify-content: space-between;
       flex-wrap: wrap;
       gap: 10px;
-      margin-bottom: 14px;
+      margin-bottom: 12px;
     }
     .seg-group {
       display: inline-flex;
@@ -248,9 +263,9 @@
     }
     .seg-btn {
       font-family: var(--mono);
-      font-size: 0.74rem;
+      font-size: 0.73rem;
       font-weight: 700;
-      padding: 5px 11px;
+      padding: 5px 10px;
       border-radius: 6px;
       border: none;
       background: transparent;
@@ -260,22 +275,31 @@
     .seg-btn:hover { color: var(--ink); background: var(--surface-alt); }
     .seg-btn.active { background: var(--accent); color: #ffffff; }
 
-    /* Pillar Cards */
-    .pillars-stack { display: flex; flex-direction: column; gap: 14px; }
-    .pillar-card {
+    /* Board View (3-Column Visual Dashboard) vs List View */
+    .pillars-board {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 12px;
+      align-items: start;
+    }
+    .pillars-board.list-mode {
+      grid-template-columns: 1fr;
+    }
+    .pillar-col {
       background: var(--surface);
       border: 1px solid var(--border);
       border-radius: var(--radius);
-      padding: 16px 18px;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
     }
     .pillar-head {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      gap: 10px;
-      margin-bottom: 10px;
+      gap: 8px;
     }
-    .pillar-title-wrap { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
     .pillar-badge {
       font-family: var(--mono);
       font-size: 0.72rem;
@@ -288,79 +312,67 @@
     .pb-side_project { background: var(--side-soft); border-color: var(--side-border); color: var(--side); }
     .pb-others { background: var(--other-soft); border-color: var(--other-border); color: var(--other); }
 
-    .pillar-sub { font-size: 0.8rem; color: var(--muted); }
-    .north-star-row {
-      display: flex;
-      align-items: center;
-      gap: 8px;
-      margin-bottom: 12px;
+    .ns-box {
       background: var(--bg);
       border: 1px solid #e2e8e4;
       border-radius: 8px;
-      padding: 7px 10px;
+      padding: 6px 9px;
     }
-    .ns-tag {
-      font-family: var(--mono);
-      font-size: 0.68rem;
-      font-weight: 700;
-      color: var(--accent);
-      white-space: nowrap;
-    }
+    .ns-lbl { font-family: var(--mono); font-size: 0.64rem; font-weight: 700; color: var(--accent); letter-spacing: 0.06em; }
     .ns-input {
-      flex: 1;
+      width: 100%;
       border: none;
       background: transparent;
-      font-size: 0.84rem;
-      color: var(--ink);
+      font-size: 0.79rem;
+      color: var(--ink-soft);
       outline: none;
+      margin-top: 2px;
     }
-    .ns-input:focus { text-decoration: underline; text-underline-offset: 3px; }
+    .ns-input:focus { color: var(--ink); }
 
-    /* Project Rows */
-    .item-list { display: flex; flex-direction: column; gap: 6px; }
-    .item-row {
-      display: grid;
-      grid-template-columns: 42px 1fr auto auto;
-      align-items: center;
-      gap: 10px;
-      padding: 9px 11px;
-      border-radius: 8px;
-      border: 1px solid #e4eae6;
+    .card-stack { display: flex; flex-direction: column; gap: 7px; }
+    .p-card {
+      border: 1px solid #e2e8e4;
       background: #fcfcfa;
+      border-radius: 8px;
+      padding: 9px 10px;
       cursor: pointer;
       transition: all 0.13s var(--ease);
     }
-    .item-row:hover { border-color: var(--border-strong); background: var(--surface); }
-    .item-row.selected {
+    .p-card:hover { border-color: var(--border-strong); background: var(--surface); }
+    .p-card.selected {
       border-color: var(--accent);
       background: var(--surface-mint);
       box-shadow: 0 0 0 1px rgba(11, 83, 63, 0.14);
     }
+    .p-card-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      margin-bottom: 4px;
+    }
+    .p-card-badges { display: flex; align-items: center; gap: 5px; }
     .prio {
       font-family: var(--mono);
-      font-size: 0.7rem;
+      font-size: 0.66rem;
       font-weight: 800;
-      text-align: center;
-      padding: 2px 5px;
-      border-radius: 5px;
+      padding: 1px 5px;
+      border-radius: 4px;
       border: 1px solid;
     }
     .prio-P0 { background: var(--accent); border-color: var(--accent); color: #ffffff; }
     .prio-P1 { background: var(--surface); border-color: var(--border-strong); color: var(--ink); }
     .prio-P2 { background: var(--bg); border-color: var(--border); color: var(--muted); }
 
-    .item-title { font-weight: 650; color: var(--ink); font-size: 0.9rem; }
-    .item-sub { font-size: 0.76rem; color: var(--muted); margin-top: 1px; }
-
     .st-pill {
       font-family: var(--mono);
-      font-size: 0.68rem;
+      font-size: 0.65rem;
       font-weight: 700;
       text-transform: uppercase;
-      padding: 2px 8px;
+      padding: 1px 6px;
       border-radius: 999px;
       border: 1px solid;
-      white-space: nowrap;
     }
     .st-focus { background: var(--work-soft); border-color: var(--work-border); color: var(--work); }
     .st-active { background: var(--surface); border-color: var(--border); color: var(--ink-soft); }
@@ -369,87 +381,75 @@
 
     .vis-dot {
       font-family: var(--mono);
-      font-size: 0.68rem;
-      color: var(--muted);
-      padding: 2px 6px;
-      border-radius: 5px;
-      border: 1px solid var(--border);
-      background: var(--surface);
-    }
-    .vis-dot.pub {
+      font-size: 0.64rem;
       color: var(--work);
       background: var(--work-soft);
-      border-color: var(--work-border);
+      border: 1px solid var(--work-border);
+      padding: 1px 5px;
+      border-radius: 4px;
       font-weight: 700;
     }
+    .p-title { font-weight: 650; font-size: 0.87rem; color: var(--ink); line-height: 1.35; }
+    .p-meta { font-size: 0.75rem; color: var(--muted); margin-top: 3px; line-height: 1.35; }
 
-    /* Right Inspector Panel */
+    /* Right Inspector */
     .inspector {
       position: sticky;
-      top: 72px;
+      top: 70px;
       background: var(--surface);
       border: 1px solid var(--border);
       border-radius: var(--radius);
-      padding: 18px;
+      padding: 16px;
     }
     .insp-head {
       display: flex;
       align-items: center;
       justify-content: space-between;
       padding-bottom: 10px;
-      margin-bottom: 14px;
+      margin-bottom: 12px;
       border-bottom: 1px solid #e6ece8;
     }
-    .insp-title { font-family: var(--serif); font-size: 1.05rem; font-weight: 700; }
-    .field { margin-bottom: 12px; }
+    .insp-title { font-family: var(--serif); font-size: 1.02rem; font-weight: 700; }
+    .field { margin-bottom: 11px; }
     .field label {
       display: block;
       font-family: var(--mono);
-      font-size: 0.7rem;
+      font-size: 0.68rem;
       font-weight: 700;
       text-transform: uppercase;
       letter-spacing: 0.06em;
       color: var(--muted);
       margin-bottom: 4px;
     }
-    .field input[type="text"],
-    .field select,
-    .field textarea {
+    .field input[type="text"], .field select, .field textarea {
       width: 100%;
-      padding: 7px 10px;
+      padding: 6px 9px;
       border-radius: 7px;
       border: 1px solid var(--border-strong);
       background: var(--bg);
-      font-size: 0.86rem;
+      font-size: 0.84rem;
       color: var(--ink);
       outline: none;
     }
-    .field input:focus, .field select:focus, .field textarea:focus {
-      border-color: var(--accent);
-      background: #ffffff;
-    }
-    .field textarea { min-height: 92px; resize: vertical; line-height: 1.48; }
-    .row-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .field input:focus, .field select:focus, .field textarea:focus { border-color: var(--accent); background: #ffffff; }
+    .field textarea { min-height: 82px; resize: vertical; }
+    .row-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
     .toggle-row {
       display: flex;
       align-items: center;
       justify-content: space-between;
-      padding: 9px 11px;
+      padding: 8px 10px;
       border-radius: 8px;
       background: var(--bg);
       border: 1px solid var(--border);
-      margin-bottom: 14px;
+      margin-bottom: 12px;
+      font-size: 0.78rem;
+      color: var(--ink-soft);
     }
-    .toggle-row span { font-size: 0.8rem; color: var(--ink-soft); }
     .insp-actions { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
-    .empty-insp {
-      padding: 28px 12px;
-      text-align: center;
-      color: var(--muted);
-      font-size: 0.86rem;
-    }
+    .empty-insp { padding: 26px 10px; text-align: center; color: var(--muted); font-size: 0.84rem; }
 
-    /* Export Modal */
+    /* Modal */
     .modal-backdrop {
       position: fixed;
       inset: 0;
@@ -465,12 +465,12 @@
       background: var(--surface);
       border: 1px solid var(--border-strong);
       border-radius: var(--radius);
-      max-width: 680px;
+      max-width: 660px;
       width: 100%;
       padding: 20px;
     }
-    .modal h2 { font-family: var(--serif); font-size: 1.15rem; margin-bottom: 6px; }
-    .modal p { font-size: 0.84rem; color: var(--muted); margin-bottom: 12px; }
+    .modal h2 { font-family: var(--serif); font-size: 1.12rem; margin-bottom: 6px; }
+    .modal p { font-size: 0.82rem; color: var(--muted); margin-bottom: 12px; }
     .modal pre {
       background: var(--bg);
       border: 1px solid var(--border);
@@ -478,16 +478,17 @@
       padding: 12px;
       font-family: var(--mono);
       font-size: 0.78rem;
-      max-height: 320px;
+      max-height: 300px;
       overflow: auto;
       white-space: pre-wrap;
       margin-bottom: 14px;
     }
 
-    @media (max-width: 1040px) {
-      .workspace { grid-template-columns: 1fr; }
+    @media (max-width: 1220px) {
+      .shell { grid-template-columns: 1fr; }
       .inspector { position: static; }
-      .telemetry-bar { grid-template-columns: 1fr; }
+      .viz-grid { grid-template-columns: 1fr; }
+      .pillars-board { grid-template-columns: 1fr; }
     }
   </style>
 </head>
@@ -497,7 +498,7 @@
     <div class="tb-left">
       <a class="back-link" href="/">&larr; Breezeman</a>
       <span class="brand">Focus OS</span>
-      <span class="brand-sub">Career &amp; Wealth · Local Private</span>
+      <span class="brand-sub">Visual Career &amp; Wealth Dashboard</span>
     </div>
     <div class="tb-right">
       <span class="save-pill" id="saveStatus">Loaded</span>
@@ -506,48 +507,70 @@
     </div>
   </header>
 
-  <main class="workspace">
+  <main class="shell">
     <div>
-      <!-- Allocation & WIP Telemetry -->
-      <section class="telemetry-bar tnum">
-        <div>
-          <div class="alloc-head">
-            <span class="kicker">Weekly Energy Allocation</span>
-            <div class="alloc-inputs">
-              <label style="color:var(--work)">Work <input id="allocWork" type="number" min="0" max="100">%</label>
-              <label style="color:var(--side)">Side <input id="allocSide" type="number" min="0" max="100">%</label>
-              <label style="color:var(--other)">Others <input id="allocOther" type="number" min="0" max="100">%</label>
+      <!-- Visual Executive Overview Row -->
+      <section class="viz-grid tnum">
+        <!-- 1. Weekly Energy Donut -->
+        <div class="viz-card">
+          <div class="viz-head">
+            <span class="kicker">Weekly Energy Split</span>
+            <span class="kicker" id="allocSumLabel">100%</span>
+          </div>
+          <div class="donut-wrap">
+            <svg class="donut-svg" viewBox="0 0 42 42" aria-label="Energy allocation donut">
+              <circle cx="21" cy="21" r="15.915" fill="transparent" stroke="#eef2ee" stroke-width="5.2"/>
+              <circle id="ringWork" cx="21" cy="21" r="15.915" fill="transparent" stroke="#0b5c43" stroke-width="5.2" stroke-dasharray="50 50" stroke-dashoffset="25"/>
+              <circle id="ringSide" cx="21" cy="21" r="15.915" fill="transparent" stroke="#22469c" stroke-width="5.2" stroke-dasharray="35 65" stroke-dashoffset="-25"/>
+              <circle id="ringOther" cx="21" cy="21" r="15.915" fill="transparent" stroke="#8f5b00" stroke-width="5.2" stroke-dasharray="15 85" stroke-dashoffset="-60"/>
+              <text x="21" y="22.5" text-anchor="middle" font-size="6.5" font-weight="700" fill="#0f241d" font-family="ui-monospace, monospace" id="ringCenter">100%</text>
+            </svg>
+            <div class="alloc-legend">
+              <div class="alloc-row">
+                <span class="alloc-lbl"><span class="swatch" style="background:var(--work)"></span>1. Work</span>
+                <span><input id="allocWork" type="number" min="0" max="100"> %</span>
+              </div>
+              <div class="alloc-row">
+                <span class="alloc-lbl"><span class="swatch" style="background:var(--side)"></span>2. Side</span>
+                <span><input id="allocSide" type="number" min="0" max="100"> %</span>
+              </div>
+              <div class="alloc-row">
+                <span class="alloc-lbl"><span class="swatch" style="background:var(--other)"></span>3. Others</span>
+                <span><input id="allocOther" type="number" min="0" max="100"> %</span>
+              </div>
             </div>
           </div>
-          <div class="alloc-track" aria-label="Weekly allocation ratio">
-            <div class="seg-work" id="segWork" style="width:50%"></div>
-            <div class="seg-side" id="segSide" style="width:35%"></div>
-            <div class="seg-other" id="segOther" style="width:15%"></div>
-          </div>
         </div>
-        <div class="wip-stats">
-          <div class="stat-box" id="wipBox">
-            <div class="v" id="statP0">0</div>
-            <div class="l">P0 Focus WIP</div>
+
+        <!-- 2. Pillar Workload Breakdown -->
+        <div class="viz-card">
+          <div class="viz-head">
+            <span class="kicker">Pillar Load (Focus vs Active)</span>
+            <span class="kicker">Visual Mix</span>
           </div>
-          <div class="stat-box">
-            <div class="v" id="statTotal">0</div>
-            <div class="l">Total Items</div>
+          <div class="bar-stack-list" id="workloadBars"></div>
+        </div>
+
+        <!-- 3. P0 Focus Spotlight -->
+        <div class="viz-card">
+          <div class="viz-head">
+            <span class="kicker">P0 Focus Spotlight</span>
+            <span class="kicker">Click to Inspect</span>
           </div>
-          <div class="stat-box">
-            <div class="v" id="statPub">0</div>
-            <div class="l">Publishable</div>
+          <div class="spot-metrics">
+            <div class="mini-stat" id="wipBox"><div class="v" id="statP0">0</div><div class="l">P0 Focus</div></div>
+            <div class="mini-stat"><div class="v" id="statTotal">0</div><div class="l">Total</div></div>
+            <div class="mini-stat"><div class="v" id="statPub">0</div><div class="l">Public</div></div>
           </div>
+          <div class="p0-chips" id="p0Chips"></div>
         </div>
       </section>
 
-      <!-- Pillar & Status Filters -->
+      <!-- View & Filter Controls -->
       <div class="controls">
-        <div class="seg-group" id="pillarTabs" role="tablist">
-          <button class="seg-btn active" data-pillar="all" type="button">All Pillars</button>
-          <button class="seg-btn" data-pillar="work" type="button">1. Work</button>
-          <button class="seg-btn" data-pillar="side_project" type="button">2. Side Project</button>
-          <button class="seg-btn" data-pillar="others" type="button">3. Others</button>
+        <div class="seg-group" id="viewTabs" role="tablist">
+          <button class="seg-btn active" data-view="board" type="button">3-Pillar Board</button>
+          <button class="seg-btn" data-view="list" type="button">List View</button>
         </div>
         <div class="seg-group" id="statusTabs" role="tablist">
           <button class="seg-btn active" data-status="all" type="button">All</button>
@@ -559,17 +582,17 @@
         </div>
       </div>
 
-      <!-- Pillars List -->
-      <div class="pillars-stack" id="pillarsContainer"></div>
+      <!-- 3-Column Visual Board -->
+      <div class="pillars-board" id="pillarsContainer"></div>
     </div>
 
     <!-- Right Inspector -->
-    <aside class="inspector" id="inspector">
+    <aside class="inspector">
       <div class="insp-head">
         <span class="insp-title">Item Inspector</span>
         <span class="kicker" id="inspId">SELECT ITEM</span>
       </div>
-      <div id="inspBody" class="empty-insp">Click any project on the left to edit priority, metric, next action, notes, or publishability.</div>
+      <div id="inspBody" class="empty-insp">Click any card on the board to edit priority, metric, next action, notes, or publishability.</div>
     </aside>
   </main>
 
@@ -577,7 +600,7 @@
   <div class="modal-backdrop" id="exportModal" hidden>
     <div class="modal">
       <h2>Public Focus Brief (Safe for hugo)</h2>
-      <p>Only items explicitly marked <strong>Publishable</strong> are included. All Private items (Quant, Portfolio, internal Work) stay strictly local.</p>
+      <p>Only items explicitly marked <strong>Publishable</strong> are included. Private Quant, Portfolio, and internal Work items stay local.</p>
       <pre id="exportPreview"></pre>
       <div class="insp-actions">
         <button class="btn primary" id="copyExportBtn" type="button">Copy Markdown</button>
@@ -588,12 +611,13 @@
 
   <script>
     let state = null;
-    let activePillarFilter = 'all';
+    let activeView = 'board';
     let activeStatusFilter = 'all';
-    let selectedRef = null; // { pillarKey, itemId }
+    let selectedRef = null;
     let saveTimer = null;
 
     const PILLAR_ORDER = ['work', 'side_project', 'others'];
+    const PILLAR_COLORS = { work: '#0b5c43', side_project: '#22469c', others: '#8f5b00' };
 
     function setSaveStatus(text, isSaving = false) {
       const el = document.getElementById('saveStatus');
@@ -621,96 +645,148 @@
       }, 260);
     }
 
-    function updateTelemetry() {
+    function renderVisuals() {
       const a = state.weekly_allocation;
       document.getElementById('allocWork').value = a.work;
       document.getElementById('allocSide').value = a.side_project;
       document.getElementById('allocOther').value = a.others;
-      const sum = Math.max(1, a.work + a.side_project + a.others);
-      document.getElementById('segWork').style.width = ((a.work / sum) * 100) + '%';
-      document.getElementById('segSide').style.width = ((a.side_project / sum) * 100) + '%';
-      document.getElementById('segOther').style.width = ((a.others / sum) * 100) + '%';
+      const totalAlloc = a.work + a.side_project + a.others;
+      const norm = Math.max(1, totalAlloc);
+      const pw = (a.work / norm) * 100;
+      const ps = (a.side_project / norm) * 100;
+      const po = (a.others / norm) * 100;
 
-      let p0 = 0, total = 0, pub = 0;
+      document.getElementById('allocSumLabel').textContent = totalAlloc + '%';
+      document.getElementById('ringCenter').textContent = totalAlloc + '%';
+      document.getElementById('ringWork').setAttribute('stroke-dasharray', `${pw} ${100 - pw}`);
+      document.getElementById('ringWork').setAttribute('stroke-dashoffset', '25');
+      document.getElementById('ringSide').setAttribute('stroke-dasharray', `${ps} ${100 - ps}`);
+      document.getElementById('ringSide').setAttribute('stroke-dashoffset', String(25 - pw));
+      document.getElementById('ringOther').setAttribute('stroke-dasharray', `${po} ${100 - po}`);
+      document.getElementById('ringOther').setAttribute('stroke-dashoffset', String(25 - pw - ps));
+
+      // Stacked workload bars + P0 chips
+      const barsEl = document.getElementById('workloadBars');
+      const chipsEl = document.getElementById('p0Chips');
+      barsEl.innerHTML = '';
+      chipsEl.innerHTML = '';
+
+      let p0Total = 0, allTotal = 0, pubTotal = 0;
+      const maxCount = Math.max(1, ...PILLAR_ORDER.map(k => state.pillars[k].items.length));
+
       for (const k of PILLAR_ORDER) {
-        for (const it of state.pillars[k].items) {
-          total++;
-          if (it.status === 'focus' || it.priority === 'P0') p0++;
-          if (it.public_flag) pub++;
+        const p = state.pillars[k];
+        const items = p.items;
+        const cFocus = items.filter(x => x.status === 'focus').length;
+        const cActive = items.filter(x => x.status === 'active').length;
+        const cBacklog = items.filter(x => x.status === 'backlog').length;
+        const cDone = items.filter(x => x.status === 'done').length;
+
+        for (const it of items) {
+          allTotal++;
+          if (it.public_flag) pubTotal++;
+          if (it.status === 'focus' || it.priority === 'P0') {
+            p0Total++;
+            const chip = document.createElement('button');
+            chip.type = 'button';
+            chip.className = `p0-chip pb-${k}`;
+            chip.textContent = it.title.length > 22 ? it.title.slice(0, 21) + '…' : it.title;
+            chip.addEventListener('click', () => {
+              selectedRef = { pillarKey: k, itemId: it.id };
+              renderBoard();
+              renderInspector();
+            });
+            chipsEl.appendChild(chip);
+          }
         }
+
+        const row = document.createElement('div');
+        row.innerHTML = `
+          <div class="bs-row-top">
+            <span class="name">${escapeHtml(p.label)}</span>
+            <span class="cnt">${cFocus} focus · ${cActive} active · ${items.length} total</span>
+          </div>
+          <div class="bs-track">
+            <div class="bs-seg-focus" style="width:${(cFocus / maxCount) * 100}%;background:${PILLAR_COLORS[k]}"></div>
+            <div class="bs-seg-active" style="width:${(cActive / maxCount) * 100}%;background:${PILLAR_COLORS[k]}"></div>
+            <div class="bs-seg-backlog" style="width:${(cBacklog / maxCount) * 100}%"></div>
+            <div class="bs-seg-done" style="width:${(cDone / maxCount) * 100}%"></div>
+          </div>
+        `;
+        barsEl.appendChild(row);
       }
-      document.getElementById('statP0').textContent = p0;
-      document.getElementById('statTotal').textContent = total;
-      document.getElementById('statPub').textContent = pub;
-      document.getElementById('wipBox').classList.toggle('warn', p0 > 6);
+
+      document.getElementById('statP0').textContent = p0Total;
+      document.getElementById('statTotal').textContent = allTotal;
+      document.getElementById('statPub').textContent = pubTotal;
+      document.getElementById('wipBox').classList.toggle('warn', p0Total > 6);
     }
 
-    function renderPillars() {
+    function renderBoard() {
       const container = document.getElementById('pillarsContainer');
+      container.className = 'pillars-board' + (activeView === 'list' ? ' list-mode' : '');
       container.innerHTML = '';
 
       for (const key of PILLAR_ORDER) {
-        if (activePillarFilter !== 'all' && activePillarFilter !== key) continue;
         const p = state.pillars[key];
-        const card = document.createElement('section');
-        card.className = 'pillar-card';
+        const col = document.createElement('section');
+        col.className = 'pillar-col';
 
-        const filteredItems = p.items.filter(it => {
+        const filtered = p.items.filter(it => {
           if (activeStatusFilter === 'all') return true;
           if (activeStatusFilter === 'public') return !!it.public_flag;
           return it.status === activeStatusFilter;
         });
 
-        card.innerHTML = `
+        col.innerHTML = `
           <div class="pillar-head">
-            <div class="pillar-title-wrap">
-              <span class="pillar-badge pb-${key}">${p.label} (${p.items.length})</span>
-              <span class="pillar-sub">${escapeHtml(p.subtitle)}</span>
-            </div>
+            <span class="pillar-badge pb-${key}">${escapeHtml(p.label)} (${p.items.length})</span>
             <button class="btn" data-add="${key}" type="button">+ Add</button>
           </div>
-          <div class="north-star-row">
-            <span class="ns-tag">NORTH STAR</span>
-            <input class="ns-input" data-ns="${key}" type="text" value="${escapeAttr(p.north_star)}" placeholder="One-sentence quarterly North Star...">
+          <div class="ns-box">
+            <div class="ns-lbl">NORTH STAR</div>
+            <input class="ns-input" data-ns="${key}" type="text" value="${escapeAttr(p.north_star)}" placeholder="Quarterly North Star...">
           </div>
-          <div class="item-list" data-list="${key}"></div>
+          <div class="card-stack" data-list="${key}"></div>
         `;
 
-        const listEl = card.querySelector(`[data-list="${key}"]`);
-        if (filteredItems.length === 0) {
-          listEl.innerHTML = `<div style="padding:10px;color:var(--muted);font-size:0.82rem;">No items match this filter.</div>`;
+        const listEl = col.querySelector(`[data-list="${key}"]`);
+        if (filtered.length === 0) {
+          listEl.innerHTML = `<div style="padding:10px;color:var(--muted);font-size:0.8rem;">No items in this filter.</div>`;
         } else {
-          for (const it of filteredItems) {
-            const row = document.createElement('div');
+          for (const it of filtered) {
+            const card = document.createElement('div');
             const isSel = selectedRef && selectedRef.pillarKey === key && selectedRef.itemId === it.id;
-            row.className = 'item-row' + (isSel ? ' selected' : '');
-            const subParts = [it.metric, it.next_action].filter(Boolean);
-            row.innerHTML = `
-              <span class="prio prio-${it.priority}">${it.priority}</span>
-              <div>
-                <div class="item-title">${escapeHtml(it.title)}</div>
-                ${subParts.length ? `<div class="item-sub">${escapeHtml(subParts.join(' · '))}</div>` : ''}
+            card.className = 'p-card' + (isSel ? ' selected' : '');
+            const metaParts = [it.metric, it.next_action].filter(Boolean);
+            card.innerHTML = `
+              <div class="p-card-top">
+                <div class="p-card-badges">
+                  <span class="prio prio-${it.priority}">${it.priority}</span>
+                  <span class="st-pill st-${it.status}">${it.status}</span>
+                </div>
+                ${it.public_flag ? '<span class="vis-dot">Public</span>' : ''}
               </div>
-              <span class="st-pill st-${it.status}">${it.status}</span>
-              <span class="vis-dot ${it.public_flag ? 'pub' : ''}">${it.public_flag ? 'Public' : 'Private'}</span>
+              <div class="p-title">${escapeHtml(it.title)}</div>
+              ${metaParts.length ? `<div class="p-meta">${escapeHtml(metaParts.join(' · '))}</div>` : ''}
             `;
-            row.addEventListener('click', () => {
+            card.addEventListener('click', () => {
               selectedRef = { pillarKey: key, itemId: it.id };
-              renderPillars();
+              renderBoard();
               renderInspector();
             });
-            listEl.appendChild(row);
+            listEl.appendChild(card);
           }
         }
 
-        card.querySelector(`[data-ns="${key}"]`).addEventListener('input', (e) => {
+        col.querySelector(`[data-ns="${key}"]`).addEventListener('input', e => {
           state.pillars[key].north_star = e.target.value;
           scheduleSave();
         });
-        card.querySelector(`[data-add="${key}"]`).addEventListener('click', () => addItem(key));
-        container.appendChild(card);
+        col.querySelector(`[data-add="${key}"]`).addEventListener('click', () => addItem(key));
+        container.appendChild(col);
       }
-      updateTelemetry();
+      renderVisuals();
     }
 
     function renderInspector() {
@@ -719,16 +795,13 @@
       if (!selectedRef) {
         idEl.textContent = 'SELECT ITEM';
         body.className = 'empty-insp';
-        body.textContent = 'Click any project on the left to edit priority, metric, next action, notes, or publishability.';
+        body.textContent = 'Click any card on the board to edit priority, metric, next action, notes, or publishability.';
         return;
       }
       const pillar = state.pillars[selectedRef.pillarKey];
       const item = pillar?.items.find(x => x.id === selectedRef.itemId);
-      if (!item) {
-        selectedRef = null;
-        renderInspector();
-        return;
-      }
+      if (!item) { selectedRef = null; renderInspector(); return; }
+
       idEl.textContent = pillar.label.toUpperCase();
       body.className = '';
       body.innerHTML = `
@@ -765,7 +838,7 @@
         </div>
         <div class="field">
           <label for="fMetric">Verifiable Metric / Gate</label>
-          <input id="fMetric" type="text" value="${escapeAttr(item.metric)}" placeholder="e.g. >S$10M impact, Live PID, Sharpe > 1.8">
+          <input id="fMetric" type="text" value="${escapeAttr(item.metric)}" placeholder="e.g. >S$10M impact, Live PID">
         </div>
         <div class="field">
           <label for="fNext">Next Concrete Action</label>
@@ -781,18 +854,18 @@
         </label>
         <div class="insp-actions">
           <button class="btn danger" id="delItemBtn" type="button">Delete</button>
-          <span class="kicker" style="font-size:0.66rem;">Auto-saved to .kentc-agent/focus/</span>
+          <span class="kicker" style="font-size:0.64rem;">Auto-saved locally</span>
         </div>
       `;
 
       const bind = (id, fn) => document.getElementById(id).addEventListener('input', fn);
-      bind('fTitle', e => { item.title = e.target.value; renderPillars(); scheduleSave(); });
-      bind('fMetric', e => { item.metric = e.target.value; renderPillars(); scheduleSave(); });
-      bind('fNext', e => { item.next_action = e.target.value; renderPillars(); scheduleSave(); });
+      bind('fTitle', e => { item.title = e.target.value; renderBoard(); scheduleSave(); });
+      bind('fMetric', e => { item.metric = e.target.value; renderBoard(); scheduleSave(); });
+      bind('fNext', e => { item.next_action = e.target.value; renderBoard(); scheduleSave(); });
       bind('fNotes', e => { item.notes = e.target.value; scheduleSave(); });
-      document.getElementById('fPriority').addEventListener('change', e => { item.priority = e.target.value; renderPillars(); scheduleSave(); });
-      document.getElementById('fStatus').addEventListener('change', e => { item.status = e.target.value; renderPillars(); scheduleSave(); });
-      document.getElementById('fPublic').addEventListener('change', e => { item.public_flag = e.target.checked; renderPillars(); scheduleSave(); });
+      document.getElementById('fPriority').addEventListener('change', e => { item.priority = e.target.value; renderBoard(); scheduleSave(); });
+      document.getElementById('fStatus').addEventListener('change', e => { item.status = e.target.value; renderBoard(); scheduleSave(); });
+      document.getElementById('fPublic').addEventListener('change', e => { item.public_flag = e.target.checked; renderBoard(); scheduleSave(); });
       document.getElementById('fPillar').addEventListener('change', e => {
         const newKey = e.target.value;
         if (newKey === selectedRef.pillarKey) return;
@@ -801,7 +874,7 @@
         if (idx >= 0) oldList.splice(idx, 1);
         state.pillars[newKey].items.unshift(item);
         selectedRef = { pillarKey: newKey, itemId: item.id };
-        renderPillars();
+        renderBoard();
         renderInspector();
         scheduleSave();
       });
@@ -811,14 +884,14 @@
         const idx = list.findIndex(x => x.id === item.id);
         if (idx >= 0) list.splice(idx, 1);
         selectedRef = null;
-        renderPillars();
+        renderBoard();
         renderInspector();
         scheduleSave();
       });
     }
 
     function addItem(pillarKey) {
-      const target = pillarKey === 'all' ? 'work' : pillarKey;
+      const target = PILLAR_ORDER.includes(pillarKey) ? pillarKey : 'work';
       const newItem = {
         id: Math.random().toString(16).slice(2, 12),
         title: 'New Focus Item',
@@ -832,7 +905,7 @@
       };
       state.pillars[target].items.unshift(newItem);
       selectedRef = { pillarKey: target, itemId: newItem.id };
-      renderPillars();
+      renderBoard();
       renderInspector();
       scheduleSave();
       setTimeout(() => {
@@ -852,15 +925,15 @@
       setSaveStatus('Saved ✓');
       const firstWork = state.pillars.work.items[0];
       if (firstWork) selectedRef = { pillarKey: 'work', itemId: firstWork.id };
-      renderPillars();
+      renderBoard();
       renderInspector();
 
-      document.querySelectorAll('#pillarTabs .seg-btn').forEach(btn => {
+      document.querySelectorAll('#viewTabs .seg-btn').forEach(btn => {
         btn.addEventListener('click', () => {
-          document.querySelectorAll('#pillarTabs .seg-btn').forEach(b => b.classList.remove('active'));
+          document.querySelectorAll('#viewTabs .seg-btn').forEach(b => b.classList.remove('active'));
           btn.classList.add('active');
-          activePillarFilter = btn.dataset.pillar;
-          renderPillars();
+          activeView = btn.dataset.view;
+          renderBoard();
         });
       });
       document.querySelectorAll('#statusTabs .seg-btn').forEach(btn => {
@@ -868,7 +941,7 @@
           document.querySelectorAll('#statusTabs .seg-btn').forEach(b => b.classList.remove('active'));
           btn.classList.add('active');
           activeStatusFilter = btn.dataset.status;
-          renderPillars();
+          renderBoard();
         });
       });
 
@@ -876,13 +949,12 @@
         const key = PILLAR_ORDER[idx];
         document.getElementById(id).addEventListener('input', e => {
           state.weekly_allocation[key] = Math.max(0, Math.min(100, parseInt(e.target.value || '0', 10)));
-          updateTelemetry();
+          renderVisuals();
           scheduleSave();
         });
       });
 
-      document.getElementById('quickAddBtn').addEventListener('click', () => addItem(activePillarFilter));
-
+      document.getElementById('quickAddBtn').addEventListener('click', () => addItem('work'));
       document.getElementById('exportBtn').addEventListener('click', () => {
         const lines = ['# Public Focus Brief (Safe for hugo)', ''];
         for (const k of PILLAR_ORDER) {

@@ -49,8 +49,8 @@ a { color: var(--blue-text) }
 .pill.ok .dot, .conn.ok .dot { background: var(--green); box-shadow: 0 0 0 3px var(--greensoft) }
 .pill.bad .dot, .conn.bad .dot { background: var(--red); box-shadow: 0 0 0 3px var(--redsoft) }
 .pill.busy .dot, .conn.busy .dot { background: var(--amber); animation: pulse 1.2s infinite }
-.left-actions { display: flex; gap: 5px; padding: 6px 12px 8px; border-bottom: 1px solid var(--line); overflow-x: auto }
-.left-actions .btn.small { flex: none; min-height: 28px; gap: 3px; padding: 4px 6px; font-size: 11px; white-space: nowrap }
+.left-actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(84px, 1fr)); gap: 6px; padding: 8px 12px; border-bottom: 1px solid var(--line) }
+.left-actions .btn.small { width: 100%; min-width: 0; min-height: 28px; gap: 4px; padding: 4px 6px; font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
 .left-actions .btn:focus-visible { outline-offset: -2px }
 
 .left-actions .btn.secondary { box-shadow: inset 0 0 0 1px var(--line-strong) }
@@ -366,8 +366,8 @@ mark.cur { background: var(--amberline); color: var(--ink) }
 
 @media (max-width: 1150px) {
   :root { --left: 280px; --right: 360px }
-  .left-actions { gap: 3px; padding-inline: 6px }
-  .left-actions .btn.small { padding-inline: 3px; font-size: 10px }
+  .left-actions { grid-template-columns: repeat(auto-fit, minmax(76px, 1fr)); gap: 5px; padding: 7px 8px }
+  .left-actions .btn.small { padding-inline: 4px; font-size: 10.5px }
 }
 @media (max-width: 860px) {
   .shell, .shell.left-closed, .shell.right-closed, .shell.left-closed.right-closed { grid-template-columns: var(--rail) minmax(0, 1fr) var(--rail) }
