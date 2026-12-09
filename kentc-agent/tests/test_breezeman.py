@@ -532,5 +532,105 @@ nodes:
     rt.close()
 
 
+def test_graph_fresh_context_upstream_trigger_budget_cooldown_and_audit(tmp_path):
+    import json
+    import subprocess
+    import time
+    from kentc_agent.adapters.llm import Reply
+    from kentc_breezeman import graphs
+    from .conftest import FakeLLM
+
+    # Initialize a real git repo to test post-run write_scope audit + auto-revert
+    subprocess.run(["git", "init"], cwd=tmp_path, check=True, capture_output=True)
+    subprocess.run(["git", "config", "user.email", "test@example.com"], cwd=tmp_path, check=True, capture_output=True)
+    subprocess.run(["git", "config", "user.name", "Test"], cwd=tmp_path, check=True, capture_output=True)
+    (tmp_path / "config.yaml").write_text("playbook: bear_tree_v15\n", encoding="utf-8")
+    subprocess.run(["git", "add", "config.yaml"], cwd=tmp_path, check=True, capture_output=True)
+    subprocess.run(["git", "commit", "-m", "init"], cwd=tmp_path, check=True, capture_output=True)
+
+    calls: list[list[dict]] = []
+
+    def fake_reply(messages, tools):
+        calls.append(messages)
+        return Reply(content="done", finish="stop")
+
+    rt = Runtime(tmp_path, Settings(), FakeLLM(fake_reply))
+    yaml_text = """
+name: evo-graph
+contracts:
+  verifier_cmd: "python3 lab/v16/grade.py {exp_dir}"
+  auto_revert_violations: true
+nodes:
+  - id: exp-pod
+    role: explorer
+    prompt_file: exp.prompt.md
+    workspace: "."
+    write_scope: [lab/pods/exp/]
+    outputs: [lab/pods/exp/EXP-*/result.json]
+    budget: { max_daily_runs: 1, stale_cooldown_after: 1 }
+    schedule: { enabled: true, interval_min: 30, context_mode: fresh, trigger: interval }
+  - id: red-pod
+    role: reducer
+    depends_on: [exp-pod]
+    prompt_file: red.prompt.md
+    workspace: "."
+    write_scope: [lab/integrator/]
+    schedule: { enabled: true, interval_min: 10, context_mode: fresh, trigger: on_upstream_change }
+"""
+    graphs.save_graph(tmp_path, "evo-graph", yaml_text, prompts={"exp.prompt.md": "run", "red.prompt.md": "reduce"})
+    graphs.sync_graph_to_tasks(rt, "evo-graph")
+    tasks = {t["name"]: t for t in rt.list_tasks()}
+
+    # 1. on_upstream_change: red-pod has no upstream output yet -> skipped_idle (0 LLM calls)
+    red_due = tasks["red-pod"]["schedule"]["next_run"] + 1
+    assert rt.tick_schedules(now=red_due) == []
+    assert len(calls) == 0
+    assert {t["name"]: t for t in rt.list_tasks()}["red-pod"]["schedule"]["last_status"] == "skipped_idle"
+
+    # 2. fresh context + daily budget: seed stale history on exp-pod, then trigger it
+    exp_chat = rt.chat(tasks["exp-pod"]["chat_key"])
+    exp_chat.session.append({"role": "user", "content": "OLD_STALE_CONTEXT"})
+    exp_due = tasks["exp-pod"]["schedule"]["next_run"] + 1
+    assert rt.tick_schedules(now=exp_due) == [tasks["exp-pod"]["id"]]
+    deadline = time.time() + 5.0
+    while time.time() < deadline:
+        st = {t["name"]: t for t in rt.list_tasks()}["exp-pod"]["schedule"]
+        if not st.get("active_run_id"):
+            break
+        time.sleep(0.02)
+    assert len(calls) == 1
+    assert "OLD_STALE_CONTEXT" not in json.dumps(calls[0])  # fresh context wiped stale messages
+
+    # Daily budget (max_daily_runs=1) blocks a second run on the same UTC day
+    exp_due2 = {t["name"]: t for t in rt.list_tasks()}["exp-pod"]["schedule"]["next_run"] + 1
+    assert rt.tick_schedules(now=exp_due2) == []
+    assert {t["name"]: t for t in rt.list_tasks()}["exp-pod"]["schedule"]["last_status"] == "budget_reached"
+
+    # 3. Upstream output appears -> red-pod wakes up on_upstream_change!
+    out_dir = tmp_path / "lab" / "pods" / "exp" / "EXP-001"
+    out_dir.mkdir(parents=True)
+    (out_dir / "result.json").write_text(json.dumps({"verdict": "REJECT"}), encoding="utf-8")
+    red_due2 = {t["name"]: t for t in rt.list_tasks()}["red-pod"]["schedule"]["next_run"] + 1
+    assert rt.tick_schedules(now=red_due2) == [tasks["red-pod"]["id"]]
+    deadline = time.time() + 5.0
+    while time.time() < deadline:
+        st = {t["name"]: t for t in rt.list_tasks()}["red-pod"]["schedule"]
+        if not st.get("active_run_id"):
+            break
+        time.sleep(0.02)
+    assert len(calls) == 2
+
+    # 4. Adaptive cooldown + Post-run write_scope audit (auto-revert tracked violation)
+    assert graphs.detect_run_verdict(tmp_path, ["lab/pods/exp/"], time.time() - 5.0) == "REJECT"
+    pre_dirty = graphs.git_dirty_paths(tmp_path)
+    (tmp_path / "config.yaml").write_text("playbook: HACKED\n", encoding="utf-8")
+    violations = graphs.audit_write_scope(tmp_path, ["lab/pods/exp/"], pre_dirty, auto_revert=True)
+    assert violations == ["config.yaml"]
+    assert (tmp_path / "config.yaml").read_text(encoding="utf-8") == "playbook: bear_tree_v15\n"
+
+    rt.close()
+
+
+
 
 

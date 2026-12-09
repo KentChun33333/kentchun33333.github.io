@@ -33,6 +33,7 @@ from kentc_agent.ports import LLM
 from kentc_agent.skills import FRONT_RE, NAME_RE, load_skills
 
 from .dream import DREAM_MAX_CONSECUTIVE_ERRORS, DREAM_RETRY_SEC, apply_dream_error, run_dream
+from .graphs import audit_write_scope, detect_run_verdict, git_dirty_paths, upstream_changed
 from .memory_store import MemoryStore, memory_hint
 from .workspace import inside
 
@@ -654,21 +655,50 @@ class Runtime:
             skill = skill.strip() or None
             if skill:
                 load_skills(self.skills, [skill])
+        context_mode = str(raw.get("context_mode") or "continuous").strip().lower()
+        if context_mode not in ("continuous", "fresh"):
+            raise ValueError("schedule context_mode must be 'continuous' or 'fresh'")
+        trigger = str(raw.get("trigger") or "interval").strip().lower()
+        if trigger not in ("interval", "on_upstream_change"):
+            raise ValueError("schedule trigger must be 'interval' or 'on_upstream_change'")
+        watch_globs = [str(x).strip() for x in (raw.get("watch_globs") or []) if str(x).strip()]
+        max_daily_runs = raw.get("max_daily_runs")
+        if max_daily_runs is not None:
+            max_daily_runs = int(max_daily_runs)
+            if max_daily_runs < 1:
+                raise ValueError("max_daily_runs must be >= 1")
+        stale_cooldown_after = raw.get("stale_cooldown_after")
+        if stale_cooldown_after is not None:
+            stale_cooldown_after = int(stale_cooldown_after)
+            if stale_cooldown_after < 1:
+                raise ValueError("stale_cooldown_after must be >= 1")
+        auto_revert_violations = bool(raw.get("auto_revert_violations", True))
         last_run = prev.get("last_run") if isinstance(prev, dict) else None
         next_run = None
         if enabled:
-            same_cfg = isinstance(prev, dict) and prev.get("enabled") and prev.get("interval_min") == interval_min
+            same_cfg = isinstance(prev, dict) and prev.get("enabled") and prev.get("base_interval_min", prev.get("interval_min")) == interval_min
             next_run = prev.get("next_run") if same_cfg and isinstance(prev.get("next_run"), (int, float)) else now + interval_min * 60
         return {
             "enabled": enabled,
             "interval_min": interval_min,
+            "base_interval_min": interval_min,
             "prompt": prompt,
             "skill": skill,
+            "context_mode": context_mode,
+            "trigger": trigger,
+            "watch_globs": watch_globs,
+            "max_daily_runs": max_daily_runs,
+            "stale_cooldown_after": stale_cooldown_after,
+            "auto_revert_violations": auto_revert_violations,
+            "daily_run_date": prev.get("daily_run_date") if isinstance(prev, dict) else None,
+            "daily_runs": int(prev.get("daily_runs") or 0) if isinstance(prev, dict) else 0,
+            "stale_streak": int(prev.get("stale_streak") or 0) if isinstance(prev, dict) else 0,
             "last_run": last_run,
             "next_run": next_run,
             "consecutive_errors": 0,
             "last_status": None,
             "last_error": None,
+            "last_audit_violations": [],
             "active_run_id": None,
             "scheduled_for": None,
             "settled_run_id": None,
@@ -801,6 +831,8 @@ class Runtime:
         retry_sec: float = 60.0,
         max_consecutive_errors: int = SCHEDULE_MAX_CONSECUTIVE_ERRORS,
         before_dispatch: dict[str, Any] | None = None,
+        pre_dirty: set[str] | None = None,
+        run_started_at: float | None = None,
     ) -> None:
         """Settle only the occurrence that still owns the persisted schedule claim."""
         ts = time.time() if now is None else now
@@ -820,6 +852,37 @@ class Runtime:
                 if before_dispatch is not None:
                     sched["last_run"] = before_dispatch.get("last_run")
                 self._settle_schedule(target, sched, outcome, ts, retry_sec, max_consecutive_errors)
+                write_scope = target.get("write_scope") if isinstance(target.get("write_scope"), list) else []
+                try:
+                    task_ws = inside(self.workspace, target["folder"])
+                except ValueError:
+                    task_ws = self.workspace
+                if pre_dirty is not None and write_scope:
+                    violations = audit_write_scope(
+                        task_ws, write_scope, pre_dirty,
+                        auto_revert=bool(sched.get("auto_revert_violations", True)),
+                    )
+                    sched["last_audit_violations"] = violations
+                    if violations:
+                        sched["last_status"] = "scope_violation"
+                        sched["last_error"] = f"write_scope violation: {', '.join(violations[:3])}"
+                stale_limit = sched.get("stale_cooldown_after")
+                if kind == "done" and stale_limit and write_scope and run_started_at is not None:
+                    verdict = detect_run_verdict(task_ws, write_scope, run_started_at)
+                    base_iv = float(sched.get("base_interval_min") or sched.get("interval_min") or 60)
+                    if verdict == "KEEP":
+                        sched["stale_streak"] = 0
+                        sched["interval_min"] = base_iv
+                        if sched.get("enabled"):
+                            sched["next_run"] = ts + base_iv * 60
+                    elif verdict == "REJECT":
+                        streak = int(sched.get("stale_streak") or 0) + 1
+                        sched["stale_streak"] = streak
+                        if streak >= int(stale_limit):
+                            cooled = min(base_iv * 4.0, float(sched.get("interval_min") or base_iv) * 2.0)
+                            sched["interval_min"] = cooled
+                            if sched.get("enabled"):
+                                sched["next_run"] = ts + cooled * 60
             self._write_tasks(tasks)
 
     def tick_schedules(self, now: float | None = None, stagger_sec: float = 300.0,
@@ -828,19 +891,44 @@ class Runtime:
         """Trigger at most one due task now and stagger remaining overdue tasks by `stagger_sec`."""
         explicit_now = now is not None
         now = time.time() if now is None else now
+        today_utc = time.strftime("%Y-%m-%d", time.gmtime(now))
         with self._tasks_lock:
             tasks = self._read_tasks()
             due: list[dict[str, Any]] = []
+            skipped_changed = False
             for t in tasks:
                 sched = t.get("schedule")
                 if not isinstance(sched, dict) or not sched.get("enabled") or sched.get("active_run_id"):
                     continue
                 prompt = str(sched.get("prompt") or "").strip()
-                workflow = str(sched.get("workflow") or "").strip()
                 next_run = sched.get("next_run")
-                if (prompt or workflow) and isinstance(next_run, (int, float)) and next_run <= now:
-                    due.append(t)
+                if not (prompt and isinstance(next_run, (int, float)) and next_run <= now):
+                    continue
+                # 1. Daily run budget guard
+                max_daily = sched.get("max_daily_runs")
+                runs_today = int(sched.get("daily_runs") or 0) if sched.get("daily_run_date") == today_utc else 0
+                if isinstance(max_daily, int) and max_daily > 0 and runs_today >= max_daily:
+                    sched["last_status"] = "budget_reached"
+                    sched["next_run"] = now + float(sched.get("interval_min") or 60) * 60
+                    t["updated"] = max(float(t.get("updated") or 0), now)
+                    skipped_changed = True
+                    continue
+                # 2. Event-driven upstream freshness guard (zero-token skip when nothing changed)
+                if sched.get("trigger") == "on_upstream_change" and sched.get("watch_globs"):
+                    try:
+                        tws = inside(self.workspace, t["folder"])
+                    except ValueError:
+                        tws = self.workspace
+                    if not upstream_changed(tws, sched["watch_globs"], sched.get("last_run")):
+                        sched["last_status"] = "skipped_idle"
+                        sched["next_run"] = now + float(sched.get("interval_min") or 60) * 60
+                        t["updated"] = max(float(t.get("updated") or 0), now)
+                        skipped_changed = True
+                        continue
+                due.append(t)
             if not due:
+                if skipped_changed:
+                    self._write_tasks(tasks)
                 return []
             due.sort(key=lambda t: float(t["schedule"]["next_run"]))
             first = due[0]
@@ -848,18 +936,29 @@ class Runtime:
             task_id = first["id"]
             run_id = uuid.uuid4().hex
             previous = dict(sched0)
+            runs_today = int(sched0.get("daily_runs") or 0) if sched0.get("daily_run_date") == today_utc else 0
             sched0.update(
                 active_run_id=run_id, scheduled_for=sched0["next_run"], last_status="running",
                 next_run=now + float(sched0.get("interval_min") or 60) * 60, last_run=now,
+                daily_run_date=today_utc, daily_runs=runs_today + 1,
                 last_run_dir=None, settled_run_id=None, resumable_run_id=None,
             )
             first["updated"] = max(float(first.get("updated") or 0), now)
             self._write_tasks(tasks)
 
+        write_scope = first.get("write_scope") if isinstance(first.get("write_scope"), list) else []
+        try:
+            task_ws = inside(self.workspace, first["folder"])
+        except ValueError:
+            task_ws = self.workspace
+        pre_dirty = git_dirty_paths(task_ws) if write_scope else None
+        run_started_at = time.time()
+
         def on_done(outcome: dict[str, Any]) -> None:
             self._on_schedule_complete(
                 task_id, outcome, run_id=run_id, now=now if explicit_now else None,
                 retry_sec=retry_sec, max_consecutive_errors=max_consecutive_errors,
+                pre_dirty=pre_dirty, run_started_at=run_started_at,
             )
 
         outcome: dict[str, Any]
@@ -873,8 +972,10 @@ class Runtime:
             reqs = first.get("requirements")
             if isinstance(reqs, list) and chat.session.requirements != reqs:
                 chat.sync_requirements(reqs)
-            if isinstance(first.get("write_scope"), list):
-                chat.set_write_scope(first["write_scope"])
+            if write_scope:
+                chat.set_write_scope(write_scope)
+            if sched0.get("context_mode") == "fresh":
+                chat.clear_context("all")
             prompt = str(sched0.get("prompt") or "").strip()
             with self._tasks_lock:
                 tasks = self._read_tasks()

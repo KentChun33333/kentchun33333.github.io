@@ -6,8 +6,10 @@ into native Breezeman Tasks and Schedules.
 
 from __future__ import annotations
 
+import json
 import re
 import shutil
+import subprocess
 from pathlib import Path
 from typing import Any
 
@@ -15,6 +17,7 @@ import yaml
 
 GRAPH_NAME_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,63}")
 PROMPT_FILE_RE = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,127}\.md")
+AUDIT_IGNORE_PREFIXES = (".kentc-agent/", "data/trader/logs/")
 
 
 def _clean_graph_name(name: str) -> str:
@@ -67,6 +70,29 @@ def parse_graph_yaml(content: str) -> dict[str, Any]:
             raise ValueError(f"node {nid!r}: schedule.interval_min must be a number") from None
         if interval_min < 1:
             raise ValueError(f"node {nid!r}: schedule.interval_min must be >= 1")
+        ctx_mode = str(sched.get("context_mode") or "fresh").strip().lower()
+        if ctx_mode not in ("fresh", "continuous"):
+            raise ValueError(f"node {nid!r}: schedule.context_mode must be 'fresh' or 'continuous'")
+        trigger = str(sched.get("trigger") or "interval").strip().lower()
+        if trigger not in ("interval", "on_upstream_change"):
+            raise ValueError(f"node {nid!r}: schedule.trigger must be 'interval' or 'on_upstream_change'")
+        budget = raw.get("budget") if isinstance(raw.get("budget"), dict) else {}
+        max_daily = budget.get("max_daily_runs")
+        if max_daily is not None:
+            try:
+                max_daily = int(max_daily)
+            except (TypeError, ValueError):
+                raise ValueError(f"node {nid!r}: budget.max_daily_runs must be an integer") from None
+            if max_daily < 1:
+                raise ValueError(f"node {nid!r}: budget.max_daily_runs must be >= 1")
+        stale_after = budget.get("stale_cooldown_after")
+        if stale_after is not None:
+            try:
+                stale_after = int(stale_after)
+            except (TypeError, ValueError):
+                raise ValueError(f"node {nid!r}: budget.stale_cooldown_after must be an integer") from None
+            if stale_after < 1:
+                raise ValueError(f"node {nid!r}: budget.stale_cooldown_after must be >= 1")
         normalized_nodes.append({
             "id": nid,
             "role": str(raw.get("role") or "explorer").strip() or "explorer",
@@ -76,10 +102,16 @@ def parse_graph_yaml(content: str) -> dict[str, Any]:
             "read_only_inputs": [str(x) for x in (raw.get("read_only_inputs") or [])],
             "outputs": [str(x) for x in (raw.get("outputs") or [])],
             "depends_on": [str(x) for x in (raw.get("depends_on") or [])],
+            "budget": {
+                "max_daily_runs": max_daily,
+                "stale_cooldown_after": stale_after,
+            },
             "schedule": {
                 "enabled": bool(sched.get("enabled", True)),
                 "interval_min": interval_min,
                 "skill": str(sched["skill"]).strip() if sched.get("skill") else None,
+                "context_mode": ctx_mode,
+                "trigger": trigger,
             },
         })
 
@@ -203,22 +235,143 @@ def delete_graph(workspace: Path, name: str) -> None:
     shutil.rmtree(folder)
 
 
+def upstream_changed(workspace: Path, watch_globs: list[str], since_ts: float | None) -> bool:
+    """Return True iff any file matching `watch_globs` exists and is newer than `since_ts` (0 if None)."""
+    cutoff = float(since_ts) if since_ts is not None else 0.0
+    ws = workspace.resolve()
+    for pattern in watch_globs:
+        clean = str(pattern).strip()
+        if not clean:
+            continue
+        try:
+            for match in ws.glob(clean):
+                if match.is_file() and match.stat().st_mtime > cutoff:
+                    return True
+        except OSError:
+            continue
+    return False
+
+
+def git_dirty_paths(workspace: Path) -> set[str]:
+    """Return relative POSIX paths currently modified or untracked in git (empty set if not a git repo)."""
+    try:
+        proc = subprocess.run(
+            ["git", "status", "--porcelain", "-uall"],
+            cwd=str(workspace),
+            capture_output=True,
+            text=True,
+            timeout=5,
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return set()
+    if proc.returncode != 0:
+        return set()
+    out: set[str] = set()
+    for line in proc.stdout.splitlines():
+        if len(line) < 4:
+            continue
+        raw = line[3:].strip()
+        if " -> " in raw:
+            raw = raw.split(" -> ", 1)[1].strip()
+        if raw.startswith('"') and raw.endswith('"'):
+            raw = raw[1:-1]
+        if raw:
+            out.add(raw)
+    return out
+
+
+def audit_write_scope(
+    workspace: Path,
+    write_scope: list[str],
+    pre_dirty: set[str],
+    *,
+    auto_revert: bool = True,
+) -> list[str]:
+    """Check newly dirty git paths against `write_scope`; optionally revert tracked violations."""
+    if not write_scope:
+        return []
+    ws = workspace.resolve()
+    roots = [(ws / s).resolve() for s in write_scope if str(s).strip()]
+    new_dirty = git_dirty_paths(ws) - pre_dirty
+    violations: list[str] = []
+    for rel_path in sorted(new_dirty):
+        if any(rel_path.startswith(pfx) for pfx in AUDIT_IGNORE_PREFIXES):
+            continue
+        full = (ws / rel_path).resolve()
+        if not any(full == r or full.is_relative_to(r) for r in roots):
+            violations.append(rel_path)
+    if violations and auto_revert:
+        try:
+            subprocess.run(
+                ["git", "checkout", "--", *violations],
+                cwd=str(ws),
+                capture_output=True,
+                text=True,
+                timeout=5,
+                check=False,
+            )
+        except (OSError, subprocess.SubprocessError):
+            pass
+    return violations
+
+
+def detect_run_verdict(workspace: Path, write_scope: list[str], started_at: float) -> str | None:
+    """Inspect `result.json` files updated during this run inside `write_scope` for KEEP/REJECT."""
+    ws = workspace.resolve()
+    saw_reject = False
+    for scope in write_scope:
+        base = (ws / scope).resolve()
+        if not base.exists():
+            continue
+        candidates = [base] if base.is_file() and base.name == "result.json" else list(base.rglob("result.json"))
+        for path in candidates:
+            try:
+                if path.stat().st_mtime < started_at - 1.0:
+                    continue
+                data = json.loads(path.read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                continue
+            verdict = str(data.get("verdict") or "").strip().upper()
+            if verdict == "KEEP":
+                return "KEEP"
+            if verdict == "REJECT":
+                saw_reject = True
+    return "REJECT" if saw_reject else None
+
+
 def sync_graph_to_tasks(runtime: Any, name: str) -> dict[str, Any]:
     """Sync every node in `graphs/<name>/graph.yaml` into native Breezeman Tasks & Schedules."""
     graph = get_graph(runtime.workspace, name)
     folder = _graphs_root(runtime.workspace) / graph["name"]
     existing = {t["name"]: t for t in runtime.list_tasks()}
+    nodes_by_id = {n["id"]: n for n in graph["parsed"]["nodes"]}
+    contracts = graph["parsed"].get("contracts") or {}
+    auto_revert = bool(contracts.get("auto_revert_violations", True))
     synced: list[dict[str, Any]] = []
 
     for node in graph["parsed"]["nodes"]:
         nid = node["id"]
         rel_prompt = _resolve_prompt_rel(runtime.workspace, folder, node["prompt_file"])
         sched_prompt = f"Read and follow {rel_prompt} strictly, and execute 1 cycle."
+        watch_globs: list[str] = []
+        if node["schedule"].get("trigger") == "on_upstream_change":
+            for dep_id in node.get("depends_on") or []:
+                dep = nodes_by_id.get(dep_id)
+                if dep:
+                    watch_globs.extend(dep.get("outputs") or [])
+        budget = node.get("budget") or {}
         sched_cfg = {
             "enabled": bool(node["schedule"]["enabled"]),
             "interval_min": float(node["schedule"]["interval_min"]),
             "prompt": sched_prompt,
             "skill": node["schedule"].get("skill"),
+            "context_mode": node["schedule"].get("context_mode", "fresh"),
+            "trigger": node["schedule"].get("trigger", "interval"),
+            "watch_globs": watch_globs,
+            "max_daily_runs": budget.get("max_daily_runs"),
+            "stale_cooldown_after": budget.get("stale_cooldown_after"),
+            "auto_revert_violations": auto_revert,
         }
         task = existing.get(nid)
         created = False
