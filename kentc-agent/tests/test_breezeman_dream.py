@@ -325,9 +325,7 @@ def test_dream_api_and_scheduler(tmp_path: Path) -> None:
         assert rt.tick_dream(now=due_now) is True
 
 
-def test_task_chat_and_studio_receive_root_memory_hint(tmp_path: Path) -> None:
-    from kentc_breezeman.studio import StudioRegistry
-
+def test_task_chat_receives_root_memory_hint(tmp_path: Path) -> None:
     rt = Runtime(tmp_path, Settings(), _FakeLLM())
     task = rt.create_task("Subfolder Task")
     chat = rt.chat(task["chat_key"])
@@ -338,20 +336,6 @@ def test_task_chat_and_studio_receive_root_memory_hint(tmp_path: Path) -> None:
     chat.set_skill(None)
     assert expected_index in chat.agent.system
     assert chat.skill is None
-
-    reg = StudioRegistry(tmp_path, rt.skills)
-    try:
-        desc = reg.create_studio("TER Memory Check", template="ter")
-        mounted = reg.mount(desc["id"])
-        skills_seen = [
-            p.skills
-            for app in mounted.service.config.apps.values()
-            for p in (*(a.provider for a in app.agents.values()), *app.extras.values(), app.report.provider)
-            if hasattr(p, "skills")
-        ]
-        assert skills_seen and all(expected_index in s for s in skills_seen)
-    finally:
-        reg.close()
 
 
 def test_tick_schedules_pre_compacts_above_half_window(tmp_path: Path, monkeypatch) -> None:
@@ -465,11 +449,10 @@ def test_collect_session_delta_reads_nested_generation_topics_from_task_subfolde
     assert delta2 is None
 
 
-def test_studio_allowed_read_roots_permits_global_memory_read_only(tmp_path: Path) -> None:
+def test_allowed_read_roots_permits_global_memory_read_only(tmp_path: Path) -> None:
     from kentc_agent.adapters.tools import ToolContext, _read, _write
     from kentc_agent.errors import ToolError
     from kentc_agent.ports import Events
-    from kentc_breezeman.studio import StudioRegistry
 
     mem_dir = tmp_path / "memory"
     mem_dir.mkdir(parents=True, exist_ok=True)
@@ -478,34 +461,19 @@ def test_studio_allowed_read_roots_permits_global_memory_read_only(tmp_path: Pat
     secret_file = tmp_path / "outside.txt"
     secret_file.write_text("do not read", encoding="utf-8")
 
-    rt = Runtime(tmp_path, Settings(), _FakeLLM())
-    reg = StudioRegistry(tmp_path, rt.skills)
-    try:
-        desc = reg.create_studio("TER Read Root Check", template="ter")
-        mounted = reg.mount(desc["id"])
-        providers = [
-            p
-            for app in mounted.service.config.apps.values()
-            for p in (*(a.provider for a in app.agents.values()), *app.extras.values(), app.report.provider)
-            if hasattr(p, "allowed_read_roots")
-        ]
-        assert providers and all(mem_dir.resolve() in p.allowed_read_roots for p in providers)
+    case_dir = tmp_path / "tasks" / "subtask"
+    case_dir.mkdir(parents=True, exist_ok=True)
+    ctx = ToolContext(case_dir, Settings(), _FakeLLM(), Events(), confine_reads=True,
+                      allowed_read_roots=(mem_dir.resolve(),))
 
-        case_dir = tmp_path / "tasks" / "ter-read-root-check" / "cases" / "C1"
-        case_dir.mkdir(parents=True, exist_ok=True)
-        ctx = ToolContext(case_dir, Settings(), _FakeLLM(), Events(), confine_reads=True,
-                          allowed_read_roots=providers[0].allowed_read_roots)
-
-        # Allowed: read global memory INDEX.md
-        assert "Global Memory Index" in _read(ctx, {"path": str(index_file)})
-        # Denied: write to global memory (read-only!)
-        with pytest.raises(ToolError):
-            _write(ctx, {"path": str(index_file), "content": "hacked"})
-        # Denied: read arbitrary file outside case_dir and memory/
-        with pytest.raises(ToolError):
-            _read(ctx, {"path": str(secret_file)})
-    finally:
-        reg.close()
+    # Allowed: read global memory INDEX.md
+    assert "Global Memory Index" in _read(ctx, {"path": str(index_file)})
+    # Denied: write to global memory (read-only!)
+    with pytest.raises(ToolError):
+        _write(ctx, {"path": str(index_file), "content": "hacked"})
+    # Denied: read arbitrary file outside case_dir and memory/
+    with pytest.raises(ToolError):
+        _read(ctx, {"path": str(secret_file)})
 
 
 def test_clear_context_messages_checkpoint_and_all(tmp_path: Path) -> None:
@@ -903,63 +871,6 @@ def test_dream_scheduler_backoff_circuit_breaker_and_stat_fast_path(tmp_path: Pa
     assert st3["enabled"] is False
     assert st3["next_run"] is None
     assert st3["last_status"] == "paused_error"
-
-
-def test_root_saved_workflow_is_visible_schedulable_and_receives_task_requirements(tmp_path: Path) -> None:
-    import time
-    from kentc_agent.adapters.llm import Reply
-
-    class _CapturingLLM(_FakeLLM):
-        def __init__(self) -> None:
-            super().__init__()
-            self.seen_messages: list[list[dict]] = []
-
-        def chat(self, messages, tools=None, **kwargs):
-            self.seen_messages.append(messages)
-            return Reply(content="workflow step complete", finish="stop")
-
-    llm = _CapturingLLM()
-    rt = Runtime(tmp_path, Settings(), llm)
-    wf_yaml = (
-        "name: custom-audit\n"
-        "description: Root-saved custom FSM workflow\n"
-        "entry: run_check\n"
-        "states:\n"
-        "  run_check:\n"
-        "    prompt: \"Do check: {{ prompt }}\"\n"
-        "    tools: []\n"
-        "    routes:\n"
-        "      default: DONE\n"
-    )
-    saved = rt.save_workflow("custom-audit", wf_yaml)
-    assert saved["source"] == "workspace"
-
-    task = rt.create_task("Subfolder Audit Task")
-    task_ws = rt.task_workspace(task["id"])
-    # Root-saved workflow must be discoverable from the task subfolder
-    assert any(w["name"] == "custom-audit" for w in rt.list_workflows(task_ws))
-    assert rt.get_workflow("custom-audit", task_ws)["name"] == "custom-audit"
-
-    # Scheduling the root-saved workflow on the task succeeds and forwards pinned requirements
-    rt.update_task(
-        task["id"],
-        requirements=["NEVER touch production tables.", "Cite exact line numbers."],
-        schedule={"enabled": True, "interval_min": 30, "workflow": "custom-audit", "prompt": "nightly check"},
-    )
-    due = rt.list_tasks()[0]["schedule"]["next_run"] + 1
-    assert rt.tick_schedules(now=due) == [task["id"]]
-
-    deadline = time.time() + 5.0
-    while time.time() < deadline:
-        sched = rt.list_tasks()[0]["schedule"]
-        if sched.get("last_status") == "ok":
-            break
-        time.sleep(0.02)
-    assert rt.list_tasks()[0]["schedule"]["last_status"] == "ok"
-    assert llm.seen_messages
-    joined = "\n".join(str(m.get("content") or "") for m in llm.seen_messages[0])
-    assert "NEVER touch production tables." in joined
-    assert "Cite exact line numbers." in joined
 
 
 def test_dreaming_distills_settled_fsm_workflow_runs_and_skips_unchanged(tmp_path: Path) -> None:

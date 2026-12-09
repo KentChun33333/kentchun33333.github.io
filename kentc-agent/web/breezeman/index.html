@@ -17,10 +17,8 @@
     </header>
     <div class="left-actions" id="leftActions" role="group" aria-label="Workspace actions">
       <button class="btn secondary small" id="newTaskBtn" type="button" title="Create a new task with its own folder">+ Task</button>
-      <button class="btn secondary small" id="newStudioBtn" type="button" title="Create a 3-step Studio folder with control table">+ Studio</button>
       <button class="btn secondary small dream-top-btn" id="dreamBtn" type="button" aria-pressed="false" title="Dreaming"><span class="dot" id="dreamTopDot" aria-hidden="true"></span>+ Dream</button>
       <button class="btn secondary small" id="toggleFilesBtn" type="button" aria-controls="filesView" aria-expanded="false">+ Files</button>
-      <button class="btn secondary small" id="promptloopBtn" type="button" aria-pressed="false" title="Finite-State Workflow YAML Settings">+ Workflow</button>
       <a class="btn secondary small" href="/focus" title="Personal Career &amp; Wealth Focus OS">◎ Focus OS</a>
     </div>
     <section class="left-view" id="tasksView" aria-label="Tasks">
@@ -30,19 +28,6 @@
         <div class="task-form-actions">
           <button class="btn small" type="submit">Create</button>
           <button class="btn secondary small" id="taskCancelBtn" type="button">Cancel</button>
-        </div>
-      </form>
-      <form class="task-form" id="studioForm" hidden>
-        <input class="input" id="studioNameInput" type="text" placeholder="Studio name (e.g. TER KYC Batch)" required maxlength="120">
-        <input class="input mono" id="studioFolderInput" type="text" placeholder="Folder (optional, default tasks/<name>)">
-        <select class="input" id="studioTemplateSelect" aria-label="Studio template">
-          <option value="ter">TER review (3-step KYC)</option>
-          <option value="rm">RM insight</option>
-          <option value="blank">Blank 3-step Studio</option>
-        </select>
-        <div class="task-form-actions">
-          <button class="btn small" type="submit">Create Studio</button>
-          <button class="btn secondary small" id="studioCancelBtn" type="button">Cancel</button>
         </div>
       </form>
       <div class="task-table-wrap" role="region" aria-label="Task list" tabindex="0">
@@ -76,64 +61,6 @@
 
   <!-- ============================================================ chat -->
   <section class="chat" aria-label="Chat">
-    <div class="studio-stage" id="studioStage" hidden>
-      <div class="studio-bar">
-        <div class="studio-bar-meta">
-          <span class="studio-pill">STUDIO</span>
-          <strong id="studioStageName">Studio</strong>
-          <small id="studioStageFolder" class="mono muted"></small>
-        </div>
-        <div class="studio-bar-actions">
-          <a class="btn secondary small" id="studioOpenTab" href="#" target="_blank" rel="noopener">Open in tab ↗</a>
-          <button class="btn small" id="studioBackChat" type="button">← Chat</button>
-        </div>
-      </div>
-      <iframe class="studio-frame" id="studioFrame" title="Agentic Studio"></iframe>
-    </div>
-    <div class="promptloop-stage" id="promptloopStage" hidden>
-      <div class="studio-bar">
-        <div class="studio-bar-meta">
-          <span class="promptloop-pill">FSM WORKFLOW</span>
-          <strong>Finite-State Workflows</strong>
-          <small class="mono muted">workflows/*.yaml + bundled</small>
-        </div>
-        <div class="studio-bar-actions">
-          <button class="btn secondary small" id="plNewBtn" type="button">+ New Workflow</button>
-          <button class="btn small" id="plBackChat" type="button">← Chat</button>
-        </div>
-      </div>
-      <div class="pl-stage-body">
-        <div class="pl-grid">
-          <div class="dream-card pl-list-card">
-            <div class="dream-card-head">
-              <strong>Available YAML Workflows</strong>
-              <button class="icon-btn" id="plRefreshBtn" type="button" title="Refresh list">↻</button>
-            </div>
-            <div class="dream-node-list" id="plList"></div>
-          </div>
-          <form class="dream-card pl-editor-card" id="plEditorForm">
-            <div class="dream-card-head">
-              <strong id="plEditorTitle">Select or create a Finite-State Workflow YAML</strong>
-              <span class="mono caption muted" id="plEditorSource"></span>
-            </div>
-            <label class="sched-row">
-              <span>Name</span>
-              <input class="input mono" id="plNameInput" type="text" placeholder="my-fsm-workflow" required pattern="[A-Za-z0-9][A-Za-z0-9_-]{0,63}">
-            </label>
-            <div class="caption mono muted" id="plStatesPreview"></div>
-            <label class="sched-field pl-yaml-field">
-              <span class="caption">YAML Definition (validated by Finite-State Workflow engine on save)</span>
-              <textarea class="input mono pl-yaml" id="plYamlInput" rows="18" spellcheck="false" placeholder="name: my-workflow&#10;entry: plan&#10;states: ..."></textarea>
-            </label>
-            <div class="caption mono" id="plStatusMsg"></div>
-            <div class="task-form-actions">
-              <button class="btn small" type="submit" id="plSaveBtn">Validate &amp; Save</button>
-              <button class="btn secondary small ctx-clear-all" type="button" id="plDeleteBtn" hidden>Delete</button>
-            </div>
-          </form>
-        </div>
-      </div>
-    </div>
     <div class="dream-stage" id="dreamStage" hidden>
       <div class="studio-bar">
         <div class="studio-bar-meta">
@@ -261,45 +188,22 @@
       <div class="skill-list" id="skillList" role="radiogroup" aria-label="Skill for this chat"></div>
     </div>
     <div class="tab-body" id="scheduleTab" hidden>
-      <div class="caption skill-note">Run a free-form prompt or a deterministic Finite-State Workflow YAML on an interval inside the active task's workspace.</div>
+      <div class="caption skill-note">Run a prompt on an interval inside the active task's workspace.</div>
       <div class="placeholder" id="schedEmpty">Select or create a task on the left to configure its schedule.</div>
       <form class="sched-panel" id="taskSchedForm" hidden>
         <div class="sched-head">
           <div><strong id="schedTitle"></strong><div class="mono caption" id="schedFolder"></div></div>
           <label class="sched-toggle"><input type="checkbox" id="schedEnabled"> Enabled</label>
         </div>
-        <div class="filter-row sched-mode-row" id="schedModeRow">
-          <button class="seg active" type="button" data-mode="prompt">Prompt</button>
-          <button class="seg" type="button" data-mode="workflow">Finite-State Workflow</button>
-        </div>
         <label class="sched-row"><span>Every (minutes)</span><input class="input mono" id="schedInterval" type="number" min="1" step="1" value="60" required></label>
-        <div id="schedPromptBox">
-          <label class="sched-row"><span>Skill</span><select class="input" id="schedSkill"><option value="">(keep chat skill)</option></select></label>
-        </div>
-        <div id="schedWorkflowBox" hidden>
-          <label class="sched-row">
-            <span>Workflow</span>
-            <select class="input mono" id="schedWorkflow"><option value="">(select Finite-State Workflow)</option></select>
-          </label>
-          <div class="sched-wf-meta">
-            <span class="caption mono muted" id="schedWorkflowStates"></span>
-            <button class="btn secondary small" type="button" id="schedManageWfBtn">Manage YAMLs ↗</button>
-          </div>
-          <div class="sched-wf-inputs" id="schedWorkflowInputs"></div>
-        </div>
+        <label class="sched-row"><span>Skill</span><select class="input" id="schedSkill"><option value="">(keep chat skill)</option></select></label>
         <label class="sched-field">
           <span class="caption" id="schedPromptLabel">Prompt for this task</span>
           <textarea class="input" id="schedPrompt" rows="4" placeholder="What should the agent do on each scheduled run in this task's workspace?"></textarea>
         </label>
         <div class="caption mono" id="schedMeta"></div>
-        <div class="sched-resume-box" id="schedResumeBox" hidden>
-          <div class="caption">Paused / waiting for human input — enter answers as <code>step=value</code> (one per line) and resume:</div>
-          <textarea class="input mono" id="schedResumeAnswers" rows="2" placeholder="approval=Approve"></textarea>
-          <button class="btn small" type="button" id="schedResumeBtn">Resume workflow</button>
-        </div>
         <div class="task-form-actions">
           <button class="btn small" type="submit">Save schedule</button>
-          <button class="btn secondary small" type="button" id="schedRunWfBtn" hidden>Run now</button>
         </div>
       </form>
     </div>

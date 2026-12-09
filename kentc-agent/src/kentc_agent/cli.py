@@ -4,20 +4,16 @@
     kentc-agent --workspace ~/cases/review             use an explicit workspace
     kentc-agent -w ~/cases/review "inspect the evidence folder"
     kentc-agent --persona personas/assistant.md --continue
-    kentc-agent --workflow case-review -i case_id=CASE-1
-    kentc-agent --list-workflows | --validate <workflow> | --info
+    kentc-agent --info
 """
 
 from __future__ import annotations
 
 import argparse
 import getpass
-import json
 import sys
-import time
 import warnings
 from pathlib import Path
-from typing import Any
 
 from .adapters.documents import attach_document
 from .adapters.llm import LLMError, create_llm
@@ -29,7 +25,6 @@ from .config import STATE_DIR, load_settings
 from .context.compaction import CompactionError
 from .ports import Events
 from .ui import ConsoleUI, fmt_tokens
-from .fsm_workflow import Runner, WorkflowError, find_workflow, load, resolve_inputs, workflow_dirs
 
 CHAT_HELP = """Commands:
   /attach <file> [question]  add a file to your next message (PDFs/images/large documents via the parsing sub-agent)
@@ -91,29 +86,8 @@ def parser() -> argparse.ArgumentParser:
     g.add_argument("-a", "--attach", action="append", default=[], help="file to add to the first message")
     g.add_argument("-s", "--instructions", help="extra system instructions (text or @file)")
     g.add_argument("--persona", help="persona file kept in the main agent's protected system context")
-
-    g = ap.add_argument_group("workflow")
-    g.add_argument("--workflow", nargs="?", const="", metavar="NAME|PATH",
-                   help=f"run a workflow (a path, or a name in {STATE_DIR}/workflows/, workflows/ or bundled)")
-    g.add_argument("-i", "--input", action="append", default=[], metavar="KEY=VALUE", help="workflow input")
-    g.add_argument("--answer", action="append", default=[], metavar="STEP=VALUE",
-                   help="answer a human gate up front (needed when not in a terminal)")
-    g.add_argument("--resume", metavar="RUN_DIR|latest", help="continue a workflow run at its first unfinished step "
-                   "(-i KEY=VALUE overrides a saved input for the steps still to run)")
-    g.add_argument("--validate", metavar="NAME|PATH", help="check a workflow and list its steps")
-    g.add_argument("--list-workflows", action="store_true", help="list available workflows")
     g.add_argument("--info", action="store_true", help="show the model, context window and settings")
     return ap
-
-
-def pairs(values: list[str], flag: str) -> dict[str, str]:
-    out = {}
-    for v in values:
-        key, sep, value = v.partition("=")
-        if not sep:
-            raise SystemExit(f"{flag} {v!r}: expected KEY=VALUE")
-        out[key.strip()] = value
-    return out
 
 
 # ---------------------------------------------------------------------- setup
@@ -298,88 +272,6 @@ def run_chat(args: argparse.Namespace) -> int:
     return 0
 
 
-def run_workflow(args: argparse.Namespace) -> int:
-    ui = ConsoleUI(stream_content=sys.stdout.isatty())
-    ctx = make_context(args, ui)
-    runs = ctx.state_dir / "runs"
-    if args.resume:
-        run_dir = max(runs.iterdir(), key=lambda p: p.stat().st_mtime) if args.resume == "latest" \
-            else resolve(ctx, args.resume)
-        state = json.loads((run_dir / "state.json").read_text(encoding="utf-8"))
-        wf = load(Path(state["workflow"]))
-        inputs: dict[str, Any] = state["inputs"]
-        overrides = pairs(args.input, "--input")
-        unknown = sorted(set(overrides) - set(wf.inputs))
-        if unknown:
-            raise SystemExit(f"unknown input(s): {', '.join(unknown)}; declared: {', '.join(wf.inputs) or '-'}")
-        inputs = {**inputs, **overrides}           # fix an input and continue; finished steps keep their results
-    else:
-        if not args.workflow:
-            raise SystemExit("--workflow needs a name or path (or use --resume)")
-        wf = load(find_workflow(ctx.workspace, args.workflow))
-        inputs = resolve_inputs(wf, pairs(args.input, "--input"))
-        run_dir = runs / f"{time.strftime('%Y%m%d-%H%M%S')}-{wf.name}"
-    ui.status("workflow", f"{wf.name}: {len(wf.states)} states (entry={wf.entry}) → {run_dir}")
-    prompt_text = " ".join(args.prompt).strip() if getattr(args, "prompt", None) else ""
-    runner = Runner(wf, ctx, inputs, run_dir, prompt=prompt_text, answers=pairs(args.answer, "--answer"),
-                    ask_user=ui.ask if sys.stdin.isatty() else None)
-    try:
-        state = runner.run()
-    finally:
-        runner.close()
-    ui.finish()
-    last_id = state["history"][-1]["from"] if state.get("history") else wf.steps[-1].id
-    last_step = wf.states.get(last_id)
-    if last_step and (not ui.stream_content or last_step.kind != "prompt"):
-        print(state["steps"].get(last_id, {}).get("output", ""))
-    status = state["status"]
-    ui.status("workflow", f"{status}; run state in {run_dir}")
-    return 0 if status == "DONE" else 1
-
-
-def validate(args: argparse.Namespace) -> int:
-    wf = load(find_workflow(workspace(args), args.validate))
-    print(f"{wf.name}: {len(wf.states)} states (entry={wf.entry}), valid")
-    for st in wf.steps:
-        tools = st.spec.get("tools", wf.tools) if st.kind == "prompt" else None
-        if st.kind == "ask":
-            detail = "human gate"
-        elif st.kind == "gate":
-            n_val = len(st.spec.get("validators") or [])
-            detail = f"deterministic gate ({n_val} validator(s))"
-        elif st.kind == "web":
-            mode = "plans its tasks" if str(st.spec["web"]).strip() == "plan" else \
-                f"foreach {st.spec['foreach']}" if "foreach" in st.spec else "one task"
-            detail = f"web agent ({mode}) -> {st.spec.get('output', 'research/')}" + \
-                ("  [approve]" if st.spec.get("approve") else "")
-        else:
-            skills = f"  skills: {','.join(st.spec['skills'])}" if st.spec.get("skills") else ""
-            detail = f"tools: {(', '.join(tools) or 'none') if tools is not None else 'all'}{skills}"
-        routes = "  routes: " + ", ".join(f"{k}->{v}" for k, v in (st.spec.get("routes") or {}).items())
-        when = f"  when {st.spec['when']}" if "when" in st.spec else ""
-        print(f"  {st.id:24} {detail}{routes}{when}")
-    if wf.inputs:
-        print("inputs: " + ", ".join(k + ("" if "default" in v else " (required)") for k, v in wf.inputs.items()))
-    return 0
-
-
-def list_workflows(args: argparse.Namespace) -> int:
-    ws = workspace(args)
-    seen: set[Path] = set()
-    for d in workflow_dirs(ws):
-        for f in sorted([*d.glob("*.yaml"), *d.glob("*.yml")]):
-            if f.resolve() in seen:
-                continue
-            seen.add(f.resolve())
-            where = f.relative_to(ws) if f.is_relative_to(ws) else f
-            try:
-                wf = load(f)
-                print(f"{wf.name:22} {where}\n{'':22} {wf.description.strip().splitlines()[0] if wf.description else ''}")
-            except WorkflowError as e:
-                print(f"{f.stem:22} {where}  INVALID: {e}")
-    return 0
-
-
 def show_info(args: argparse.Namespace) -> int:
     ctx = make_context(args, ConsoleUI())
     info, s = ctx.llm.info(), ctx.settings
@@ -404,27 +296,19 @@ def main(argv: list[str] | None = None) -> int:
             login_chatgpt()
             return 0
         if args.acp:
-            if args.prompt or args.info or args.list_workflows or args.validate or args.workflow is not None or args.resume:
+            if args.prompt or args.info:
                 raise ValueError("--acp serves chat sessions and cannot be combined with other command modes")
             from .acp import serve
             return serve(args)
         if args.info:
             return show_info(args)
-        if args.list_workflows:
-            return list_workflows(args)
-        if args.validate:
-            return validate(args)
-        if args.workflow is not None or args.resume:
-            if args.requirement:
-                raise ValueError("--requirement is for chat; put workflow requirements in the workflow instructions")
-            return run_workflow(args)
         if args.prompt:
             return run_prompt(args)
         return run_chat(args)
     except Aborted:
         print("\n[stopped]", file=sys.stderr)
         return 130
-    except (LLMError, WorkflowError, ToolError, CompactionError, ValueError) as e:
+    except (LLMError, ToolError, CompactionError, ValueError) as e:
         print(f"\nerror: {e}", file=sys.stderr)
         return 1
 

@@ -143,7 +143,7 @@
   const S = {
     key: null, ws: null, wsWanted: false, retry: 0, busy: null, seq: 0, tokens: 0, window: 0,
     attachments: [], selectedDir: '', openDirs: new Set(JSON.parse(localStorage.getItem('breezeman-open-dirs') || '[]')),
-    block: null, lastUserText: null, tasks: [], studios: [], activeTaskId: null, activeStudioId: null, ctx: null, ctxStale: true, unread: 0,
+    block: null, lastUserText: null, tasks: [], activeTaskId: null, ctx: null, ctxStale: true, unread: 0,
     pending: {}, lastFeed: null, liveFilter: 'all', ctxFilter: 'all', runStart: 0, skill: null, skills: null,
   };
 
@@ -235,8 +235,7 @@
 
   // ---------------------------------------------------------------- task manager
   const taskQuery = (prefix = '?') => (
-    S.activeStudioId ? `${prefix}task=${encodeURIComponent('studio:' + S.activeStudioId)}`
-    : S.activeTaskId ? `${prefix}task=${encodeURIComponent(S.activeTaskId)}` : ''
+    S.activeTaskId ? `${prefix}task=${encodeURIComponent(S.activeTaskId)}` : ''
   );
   function syncWorkspaceHeader(task) {
     const label = $('#wsLabel');
@@ -244,20 +243,12 @@
   }
   function renderTasks() {
     const tbody = $('#taskList');
-    if (!S.tasks.length && !S.studios.length) {
-      tbody.innerHTML = '<tr><td colspan="3" class="task-empty">No tasks yet. Click <b>+ Task</b> or <b>+ Studio</b> to start.</td></tr>';
+    if (!S.tasks.length) {
+      tbody.innerHTML = '<tr><td colspan="3" class="task-empty">No tasks yet. Click <b>+ Task</b> to start.</td></tr>';
       return;
     }
-    const studioRows = S.studios.map(st => {
-      const current = st.id === S.activeStudioId;
-      return `<tr class="studio-row${current ? ' current' : ''}" data-studio-id="${esc(st.id)}" title="${esc(st.name)} (${esc(st.folder)})">
-        <td><div class="task-name"><span class="studio-pill">STUDIO</span><span>${esc(st.name)}</span></div></td>
-        <td><span class="studio-count">${st.cases} case${st.cases === 1 ? '' : 's'}</span></td>
-        <td></td>
-      </tr>`;
-    }).join('');
-    const taskRows = S.tasks.map(t => {
-      const current = !S.activeStudioId && (t.id === S.activeTaskId || t.chat_key === S.key);
+    tbody.innerHTML = S.tasks.map(t => {
+      const current = t.id === S.activeTaskId || t.chat_key === S.key;
       const schedOn = !!t.schedule?.enabled;
       const status = schedOn ? 'active' : t.status;
       const schedTitle = schedOn ? `Scheduled every ${t.schedule.interval_min}m` : 'Set schedule for this task';
@@ -271,45 +262,6 @@
         <td><button class="task-sched${schedOn ? ' on' : ''}" type="button" data-id="${esc(t.id)}" title="${esc(schedTitle)}">⏱</button><button class="task-del" type="button" data-id="${esc(t.id)}" title="Remove task from list (keeps folder)">×</button></td>
       </tr>`;
     }).join('');
-    tbody.innerHTML = studioRows + taskRows;
-  }
-  function openStudio(st) {
-    closeDreamStage();
-    closePromptLoopStage();
-    $('#shell').classList.add('studio-mode');
-    const changed = S.activeStudioId !== st.id;
-    S.activeStudioId = st.id;
-    S.activeTaskId = null;
-    syncWorkspaceHeader({ folder: st.folder });
-    if (changed) {
-      setTarget('');
-      renderTree();
-    }
-    $('#studioStageName').textContent = st.name;
-    $('#studioStageFolder').textContent = st.folder;
-    $('#studioOpenTab').href = st.url;
-    if ($('#studioFrame').getAttribute('src') !== st.url) $('#studioFrame').setAttribute('src', st.url);
-    $('#studioStage').hidden = false;
-    $('#messages').hidden = true;
-    $('#composer').hidden = true;
-    renderTasks();
-  }
-  function closeStudio() {
-    if (!S.activeStudioId && $('#studioStage').hidden) return;
-    S.activeStudioId = null;
-    $('#shell').classList.remove('studio-mode');
-    $('#studioStage').hidden = true;
-    $('#messages').hidden = false;
-    $('#composer').hidden = false;
-    const match = S.tasks.find(t => t.chat_key === S.key);
-    S.activeTaskId = match ? match.id : null;
-    syncWorkspaceHeader(match || null);
-    setTarget('');
-    renderTree();
-  }
-  async function refreshStudios() {
-    try { S.studios = await api('api/studios'); } catch { return; }
-    renderTasks();
   }
   async function refreshTasks() {
     try { S.tasks = await api('api/tasks'); } catch { return; }
@@ -322,9 +274,7 @@
     renderSchedule();
   }
   async function selectTask(task) {
-    closeStudio();
     closeDreamStage();
-    closePromptLoopStage();
     const changed = S.activeTaskId !== task.id;
     S.activeTaskId = task.id;
     syncWorkspaceHeader(task);
@@ -339,46 +289,11 @@
     if (task.chat_key && task.chat_key !== S.key) await openChat(task.chat_key);
   }
   $('#newTaskBtn').onclick = () => {
-    $('#studioForm').hidden = true;
     const form = $('#taskForm');
     form.hidden = filesView.hidden && !form.hidden;
     showFiles(false);
     if (!form.hidden) $('#taskNameInput').focus();
   };
-  $('#newStudioBtn').onclick = async () => {
-    $('#taskForm').hidden = true;
-    const form = $('#studioForm');
-    form.hidden = filesView.hidden && !form.hidden;
-    showFiles(false);
-    if (!form.hidden) {
-      $('#studioNameInput').focus();
-      try {
-        const list = await api('api/studios/templates');
-        $('#studioTemplateSelect').innerHTML = list.map(t => `<option value="${esc(t.id)}">${esc(t.title)}</option>`).join('');
-      } catch { /* keep defaults */ }
-    }
-  };
-  $('#studioCancelBtn').onclick = () => { $('#studioForm').reset(); $('#studioForm').hidden = true; };
-  $('#studioForm').onsubmit = async e => {
-    e.preventDefault();
-    const name = $('#studioNameInput').value.trim();
-    const folder = $('#studioFolderInput').value.trim();
-    const template = $('#studioTemplateSelect').value;
-    if (!name) return;
-    try {
-      const st = await api('api/studios', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name, folder, template }),
-      });
-      $('#studioForm').reset();
-      $('#studioForm').hidden = true;
-      await refreshStudios();
-      renderTree();
-      openStudio(st);
-      toast(`Studio “${st.name}” created (${st.folder})`);
-    } catch (err) { toast(err.message, true); }
-  };
-  $('#studioBackChat').onclick = () => { closeStudio(); renderTasks(); };
   $('#taskCancelBtn').onclick = () => { $('#taskForm').reset(); $('#taskForm').hidden = true; };
   $('#taskForm').onsubmit = async e => {
     e.preventDefault();
@@ -397,105 +312,6 @@
       toast(`Task “${task.name}” created (${task.folder})`);
     } catch (err) { toast(err.message, true); }
   };
-  let schedMode = 'prompt';
-  let plActiveName = '';
-  const PL_STARTER_YAML = `name: custom-workflow
-version: 2
-description: Custom Finite-State Workflow (100% fresh agent per state, zero caller assumptions).
-
-runtime:
-  max_cycles: 10
-  max_retries_per_state: 3
-  no_progress_limit: 2
-
-tools: [read, write, edit, bash]
-entry: plan
-
-states:
-  plan:
-    macro_phase: PLAN
-    tools: [read, bash]
-    prompt: "Plan the work for: {{ prompt }}"
-    routes:
-      default: execute
-
-  execute:
-    macro_phase: EXECUTE
-    prompt: |
-      Task: {{ prompt }}
-
-      Plan:
-      {{ steps.plan.output }}
-      Execute the plan and save key output to reports/result.md.
-    output: reports/result.md
-    routes:
-      default: exit_gate
-
-  exit_gate:
-    macro_phase: EXIT
-    gate: true
-    validators:
-      - name: result_written
-        file_exists: reports/result.md
-    routes:
-      passed: DONE
-      failed: execute
-`;
-
-  async function loadWorkflows() {
-    try {
-      S.workflows = await api('api/workflows');
-    } catch {
-      S.workflows = S.workflows || [];
-    }
-    if (!$('#scheduleTab').hidden) renderSchedule();
-    if (!$('#promptloopStage').hidden) renderPromptLoopList();
-  }
-
-  function setSchedMode(mode) {
-    schedMode = mode === 'workflow' ? 'workflow' : 'prompt';
-    $$('#schedModeRow .seg').forEach(b => b.classList.toggle('active', b.dataset.mode === schedMode));
-    $('#schedPromptBox').hidden = schedMode !== 'prompt';
-    $('#schedWorkflowBox').hidden = schedMode !== 'workflow';
-    $('#schedRunWfBtn').hidden = schedMode !== 'workflow';
-    $('#schedPromptLabel').textContent = schedMode === 'workflow'
-      ? 'Task prompt (available as {{ prompt }} in workflow)'
-      : 'Prompt for this task';
-    $('#schedPrompt').placeholder = schedMode === 'workflow'
-      ? 'Describe the task goal for this workflow (injected as {{ prompt }})…'
-      : "What should the agent do on each scheduled run in this task's workspace?";
-  }
-
-  function renderScheduleWorkflowInputs(ref, savedInputs = {}) {
-    const wf = (S.workflows || []).find(w => w.resolved_path === ref || w.name === ref);
-    const statesEl = $('#schedWorkflowStates');
-    const box = $('#schedWorkflowInputs');
-    statesEl.textContent = wf ? `${wf.states.join(' → ')} (${wf.source})`
-      : ref ? `Custom path: ${ref}` : 'Pick a Finite-State Workflow YAML';
-    const entries = Object.entries(wf?.inputs || (ref ? Object.fromEntries(Object.keys(savedInputs).map(k => [k, {}])) : {}));
-    if (!entries.length) {
-      box.innerHTML = '';
-      return;
-    }
-    box.innerHTML = entries.map(([k, spec]) => {
-      const val = savedInputs && savedInputs[k] !== undefined ? savedInputs[k] : (spec.default ?? '');
-      const req = spec.required ? ' *' : '';
-      const ph = spec.description || (spec.default != null ? `default: ${spec.default}` : '');
-      return `<label class="sched-field">
-        <span class="caption mono">${esc(k)}${req}</span>
-        <input class="input mono" data-wf-input="${esc(k)}" type="text" value="${esc(String(val))}" placeholder="${esc(ph)}"${spec.required ? ' data-req="1"' : ''}>
-      </label>`;
-    }).join('');
-  }
-
-  function readScheduleWorkflowInputs() {
-    const out = {};
-    $$('#schedWorkflowInputs [data-wf-input]').forEach(el => {
-      const val = el.value.trim();
-      if (val !== '') out[el.dataset.wfInput] = val;
-    });
-    return out;
-  }
 
   function renderSchedule() {
     const task = S.tasks.find(t => t.id === S.activeTaskId);
@@ -504,25 +320,11 @@ states:
     $('#taskSchedForm').hidden = !task;
     if (!task) return;
     if (!S.skills) loadSkills();
-    if (!S.workflows) loadWorkflows();
     const sel = $('#schedSkill');
     const wanted = task.schedule?.skill || '';
     sel.innerHTML = '<option value="">(keep chat skill)</option>' +
       (S.skills || []).map(s => `<option value="${esc(s.name)}" title="${esc(s.description || '')}">${esc(s.name)}</option>`).join('');
     sel.value = wanted;
-
-    const wfSel = $('#schedWorkflow');
-    const wantedWf = task.schedule?.workflow || '';
-    const wfs = S.workflows || [];
-    wfSel.innerHTML = '<option value="">(select Finite-State Workflow)</option>' +
-      wfs.map(w => `<option value="${esc(w.name === wantedWf ? w.name : w.resolved_path)}">${esc(w.name)} (${w.states.length} states · ${w.source})</option>`).join('');
-    if (wantedWf && !wfs.some(w => w.name === wantedWf || w.resolved_path === wantedWf)) {
-      wfSel.insertAdjacentHTML('beforeend', `<option value="${esc(wantedWf)}">${esc(wantedWf)}</option>`);
-    }
-    wfSel.value = wantedWf;
-
-    setSchedMode(wantedWf ? 'workflow' : 'prompt');
-    renderScheduleWorkflowInputs(wantedWf, task.schedule?.inputs || {});
 
     $('#schedTitle').textContent = task.name;
     $('#schedFolder').textContent = task.folder;
@@ -533,95 +335,14 @@ states:
     if (task.schedule?.last_status) parts.push(`status: ${task.schedule.last_status}`);
     if (task.schedule?.last_run) parts.push(`last: ${clock(task.schedule.last_run)}`);
     if (task.schedule?.enabled && task.schedule?.next_run) parts.push(`next: ${clock(task.schedule.next_run)}`);
-    if (task.schedule?.resumable_run_id) parts.push(`resume: ${task.schedule.resumable_run_id}`);
     if (task.schedule?.consecutive_errors) parts.push(`errors: ${task.schedule.consecutive_errors}`);
     if (task.schedule?.last_error) parts.push(`err: ${task.schedule.last_error}`);
     $('#schedMeta').textContent = parts.join(' · ') || 'Not scheduled yet';
-
-    $('#schedResumeBox').hidden = !task.schedule?.resumable_run_id;
-  }
-
-  const inPromptLoopMode = () => !$('#promptloopStage').hidden;
-  function openPromptLoopStage() {
-    closeStudio();
-    closeDreamStage();
-    $('#shell').classList.add('promptloop-mode');
-    $('#promptloopStage').hidden = false;
-    $('#messages').hidden = true;
-    $('#composer').hidden = true;
-    $('#promptloopBtn').setAttribute('aria-pressed', 'true');
-    loadWorkflows().then(() => {
-      if (!plActiveName && S.workflows?.length) selectPromptLoop(S.workflows[0].name);
-    });
-  }
-  function closePromptLoopStage() {
-    if ($('#promptloopStage').hidden) return;
-    $('#shell').classList.remove('promptloop-mode');
-    $('#promptloopStage').hidden = true;
-    $('#promptloopBtn').setAttribute('aria-pressed', 'false');
-    if ($('#studioStage').hidden && $('#dreamStage').hidden) {
-      $('#messages').hidden = false;
-      $('#composer').hidden = false;
-    }
-  }
-  function renderPromptLoopList() {
-    const list = $('#plList');
-    const wfs = S.workflows || [];
-    if (!wfs.length) {
-      list.innerHTML = '<div class="placeholder">No Finite-State Workflow YAMLs found. Click + New Workflow.</div>';
-      return;
-    }
-    list.innerHTML = wfs.map(w => `
-      <button class="dream-node-row${w.name === plActiveName ? ' pl-row-active' : ''}" type="button" data-wf="${esc(w.name)}">
-        <div class="dream-node-top">
-          <span class="dream-node-title">
-            <span class="dream-type-badge ${w.source === 'workspace' ? 'pattern' : 'fact'}">${esc(w.source)}</span>
-            <strong class="mono">${esc(w.name)}</strong>
-          </span>
-          <span class="caption mono muted">${w.states.length} states</span>
-        </div>
-        <div class="caption mono muted">${esc(w.states.join(' → '))}</div>
-      </button>
-    `).join('');
-  }
-  async function selectPromptLoop(name) {
-    plActiveName = name;
-    renderPromptLoopList();
-    $('#plStatusMsg').textContent = 'Loading…';
-    try {
-      const wf = await api(`api/workflows/${encodeURIComponent(name)}`);
-      $('#plEditorTitle').textContent = wf.name;
-      $('#plEditorSource').textContent = `${wf.source} · ${wf.path}`;
-      $('#plNameInput').value = wf.name;
-      $('#plYamlInput').value = wf.content;
-      $('#plStatesPreview').textContent = `entry: ${wf.entry} · states: ${wf.states.join(' → ')}`;
-      $('#plDeleteBtn').hidden = wf.source !== 'workspace';
-      $('#plStatusMsg').textContent = wf.source === 'bundled'
-        ? 'Bundled default (saving creates a workspace override in workflows/)'
-        : 'Workspace workflow (editable)';
-    } catch (err) {
-      $('#plStatusMsg').textContent = err.message;
-      toast(err.message, true);
-    }
-  }
-  function startNewPromptLoop() {
-    plActiveName = '';
-    renderPromptLoopList();
-    $('#plEditorTitle').textContent = 'New Finite-State Workflow YAML';
-    $('#plEditorSource').textContent = 'workflows/<name>.yaml';
-    $('#plNameInput').value = 'custom-workflow';
-    $('#plYamlInput').value = PL_STARTER_YAML;
-    $('#plStatesPreview').textContent = 'entry: plan · states: plan → execute → exit_gate';
-    $('#plDeleteBtn').hidden = true;
-    $('#plStatusMsg').textContent = 'Edit YAML and click Validate & Save.';
-    $('#plNameInput').focus();
   }
 
   let dreamTrack = '';
   const inDreamMode = () => !$('#dreamStage').hidden;
   function openDreamStage() {
-    closeStudio();
-    closePromptLoopStage();
     $('#shell').classList.add('dream-mode');
     $('#dreamStage').hidden = false;
     $('#messages').hidden = true;
@@ -636,10 +357,8 @@ states:
     $('#shell').classList.remove('dream-mode');
     $('#dreamStage').hidden = true;
     $('#dreamBtn').setAttribute('aria-pressed', 'false');
-    if ($('#studioStage').hidden) {
-      $('#messages').hidden = false;
-      $('#composer').hidden = false;
-    }
+    $('#messages').hidden = false;
+    $('#composer').hidden = false;
     renderTree();
   }
   function renderDream(d) {
@@ -753,102 +472,13 @@ states:
     const row = e.target.closest('.dream-node-row');
     if (row) openPreview(`memory/${row.dataset.path}`, true);
   });
-  $('#promptloopBtn').onclick = () => navigateFromSidebar(inPromptLoopMode() ? closePromptLoopStage : openPromptLoopStage);
-  $('#plBackChat').onclick = closePromptLoopStage;
-  $('#plNewBtn').onclick = startNewPromptLoop;
-  $('#plRefreshBtn').onclick = () => loadWorkflows();
-  $('#plList').addEventListener('click', e => {
-    const row = e.target.closest('.dream-node-row');
-    if (row?.dataset.wf) selectPromptLoop(row.dataset.wf);
-  });
-  $('#plEditorForm').onsubmit = async e => {
-    e.preventDefault();
-    const name = $('#plNameInput').value.trim();
-    const content = $('#plYamlInput').value;
-    $('#plStatusMsg').textContent = 'Validating…';
-    try {
-      const saved = await api(`api/workflows/${encodeURIComponent(name)}`, {
-        method: 'PUT', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ content }),
-      });
-      plActiveName = saved.name;
-      await loadWorkflows();
-      await selectPromptLoop(saved.name);
-      toast(`Workflow “${saved.name}” validated & saved`);
-    } catch (err) {
-      $('#plStatusMsg').textContent = `Validation error: ${err.message}`;
-      toast(err.message, true);
-    }
-  };
-  $('#plDeleteBtn').onclick = async () => {
-    const name = $('#plNameInput').value.trim();
-    if (!name) return;
-    try {
-      await api(`api/workflows/${encodeURIComponent(name)}`, { method: 'DELETE' });
-      plActiveName = '';
-      await loadWorkflows();
-      if (S.workflows?.length) selectPromptLoop(S.workflows[0].name);
-      else startNewPromptLoop();
-      toast(`Deleted workspace workflow “${name}”`);
-    } catch (err) { toast(err.message, true); }
-  };
-
-  $('#schedModeRow').addEventListener('click', e => {
-    const btn = e.target.closest('.seg');
-    if (!btn) return;
-    setSchedMode(btn.dataset.mode);
-  });
-  $('#schedWorkflow').onchange = () => {
-    const task = S.tasks.find(t => t.id === S.activeTaskId);
-    renderScheduleWorkflowInputs($('#schedWorkflow').value, task?.schedule?.inputs || {});
-  };
-  $('#schedManageWfBtn').onclick = () => openPromptLoopStage();
-
-  $('#schedRunWfBtn').onclick = async () => {
-    if (!S.activeTaskId) return;
-    const workflow = $('#schedWorkflow').value;
-    if (!workflow) { toast('Select a PromptLoop workflow first', true); return; }
-    const inputs = readScheduleWorkflowInputs();
-    const prompt = $('#schedPrompt').value.trim();
-    try {
-      await api(`api/tasks/${encodeURIComponent(S.activeTaskId)}/workflow/run`, {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ workflow, inputs, prompt }),
-      });
-      showTab('live');
-      const name = (S.workflows || []).find(w => w.resolved_path === workflow || w.name === workflow)?.name;
-      toast(`Started workflow “${name || workflow}”`);
-    } catch (err) { toast(err.message, true); }
-  };
-
-  $('#schedResumeBtn').onclick = async () => {
-    const task = S.tasks.find(t => t.id === S.activeTaskId);
-    const resume = task?.schedule?.resumable_run_id;
-    if (!resume) return;
-    const answers = {};
-    ($('#schedResumeAnswers').value || '').split('\n').forEach(line => {
-      const idx = line.indexOf('=');
-      if (idx > 0) answers[line.slice(0, idx).trim()] = line.slice(idx + 1).trim();
-    });
-    try {
-      await api(`api/tasks/${encodeURIComponent(task.id)}/workflow/run`, {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ resume, answers }),
-      });
-      $('#schedResumeAnswers').value = '';
-      showTab('live');
-      toast('Resumed workflow');
-    } catch (err) { toast(err.message, true); }
-  };
 
   $('#taskSchedForm').onsubmit = async e => {
     e.preventDefault();
     if (!S.activeTaskId) return;
     const enabled = $('#schedEnabled').checked;
     const interval_min = Number($('#schedInterval').value);
-    const payload = schedMode === 'workflow'
-      ? { enabled, interval_min, prompt: $('#schedPrompt').value.trim(), workflow: $('#schedWorkflow').value || null, inputs: readScheduleWorkflowInputs() }
-      : { enabled, interval_min, prompt: $('#schedPrompt').value.trim(), workflow: null, inputs: {}, skill: $('#schedSkill').value || null };
+    const payload = { enabled, interval_min, prompt: $('#schedPrompt').value.trim(), skill: $('#schedSkill').value || null };
     try {
       const updated = await api(`api/tasks/${encodeURIComponent(S.activeTaskId)}`, {
         method: 'PATCH', headers: { 'Content-Type': 'application/json' },
@@ -882,12 +512,6 @@ states:
         if (S.activeTaskId === del.dataset.id) S.activeTaskId = null;
         await refreshTasks();
       } catch (err) { toast(err.message, true); }
-      return;
-    }
-    const srow = e.target.closest('.studio-row');
-    if (srow) {
-      const st = S.studios.find(x => x.id === srow.dataset.studioId);
-      if (st) openStudio(st);
       return;
     }
     const row = e.target.closest('.task-row');
@@ -954,8 +578,7 @@ states:
       return renderDir('memory', $('#tree'));
     }
     const task = S.tasks.find(t => t.id === S.activeTaskId);
-    const st = S.studios.find(s => s.id === S.activeStudioId);
-    if (label) label.textContent = st ? `WORKSPACE · ${st.folder}` : (task ? `WORKSPACE · ${task.folder}` : 'WORKSPACE');
+    if (label) label.textContent = task ? `WORKSPACE · ${task.folder}` : 'WORKSPACE';
     return renderDir('', $('#tree'));
   };
   function setTarget(dir) {
@@ -1241,7 +864,7 @@ states:
     b.answer.innerHTML = '';
   }
 
-  // events of a live run, in the chat (main agent only; sub-agents show on the right)
+  // events of a live run, in the chat (final LLM output only; thinking, tools, and sub-agents live in the right panel)
   function chatEvent(ev) {
     if (ev.type === 'run_start') {
       // replaying a running chat: the transcript may already hold this prompt (it ends the journaled user message)
@@ -1262,9 +885,9 @@ states:
     const elapsed = () => (ev.t && S.runStart ? ` · ${(ev.t - S.runStart).toFixed(1)}s` : '');
     switch (ev.type) {
       case 'delta':
-        if (ev.agent !== 'main') { setState(b, `<span class="spinner"></span> ${esc(ev.agent)} sub-agent working…`); break; }
-        if (ev.kind === 'reasoning') setState(b, '<span class="spinner"></span> thinking…');   // the text itself is on the Live panel
-        else if (ev.kind === 'content') {
+        if (ev.agent !== 'main') { setState(b, '<span class="spinner"></span> working…'); break; }
+        if (ev.kind === 'reasoning') { setState(b, '<span class="spinner"></span> working…'); break; }
+        if (ev.kind === 'content') {
           b.text += ev.text;
           setState(b, '<span class="spinner"></span> writing…');
           if (!b.raf) b.raf = requestAnimationFrame(() => renderAnswer(b));
@@ -1273,13 +896,13 @@ states:
         break;
       case 'tool_start':
         if (ev.agent !== 'main') break;
-        flushNote(b);
-        b.pending = addChip(b, ev.name, ev.args);
-        setState(b, `<span class="spinner"></span> running ${esc(ev.name)}…`);
-        scrollChat();
+        // Tool calls and results are shown in the Live panel; drop any pre-tool preamble from main chat.
+        if (b.raf) { cancelAnimationFrame(b.raf); b.raf = 0; }
+        b.text = '';
+        b.answer.innerHTML = '';
+        setState(b, '<span class="spinner"></span> working…');
         break;
       case 'tool_end':
-        if (ev.agent === 'main' && b.pending) { endChip(b.pending, ev.result + (ev.chars > ev.result.length ? `\n… (${ev.chars} characters; preview cut)` : ''), ev.error); b.pending = null; }
         break;
       case 'done':
         if (b.raf) cancelAnimationFrame(b.raf);
@@ -1304,17 +927,11 @@ states:
         if (b.raf) cancelAnimationFrame(b.raf);
         if (b.text) renderAnswer(b, true);
         setState(b, `stopped by you${elapsed()}`, true);
-        b.chips.filter(c => c.result === null).forEach(c => endChip(c, 'Aborted by the user.', true));
         S.block = null;
         break;
       case 'status':
         if (ev.agent === 'fsm' && ev.text) {
           setState(b, `<span class="spinner"></span> ${esc(ev.text)}`);
-          const line = document.createElement('div');
-          line.className = 'note mono caption';
-          line.textContent = ev.text;
-          b.work.append(line);
-          scrollChat();
         }
         break;
       case 'error':
@@ -1333,7 +950,7 @@ states:
     }
   }
 
-  // the journal as a conversation
+  // the journal as a conversation (final assistant outputs only; tools & thinking are in the Live/Context panels)
   function renderTranscript(items) {
     clearChat();
     let b = null;
@@ -1341,37 +958,36 @@ states:
       if (m.role === 'user') { addUser(m.content, m.attachments || []); b = null; }
       else if (m.role === 'compaction') { addDivider('CONTEXT COMPACTED · EARLIER TURNS NOW IN TOPIC NOTES'); }
       else if (m.role === 'assistant') {
-        b = b || newBlock(false);
-        if (m.tool_calls?.length) {
-          if (m.content) { b.text = m.content; flushNote(b); }
-          m.tool_calls.forEach(c => addChip(b, c.name, c.arguments, c.id));
-        } else if (m.content) { b.text = m.content; renderAnswer(b, true); }
-      } else if (m.role === 'tool' && b) {
-        const rec = b.byId[m.tool_call_id];
-        if (rec) endChip(rec, m.content, /^(Error|\[Aborted)/.test(m.content) || m.content.startsWith('Aborted by the user'));
+        if (m.tool_calls?.length) continue;
+        if (m.content) {
+          b = b || newBlock(false);
+          b.text = m.content;
+          renderAnswer(b, true);
+          b = null;
+        }
       }
     }
-    if (b) b.chips.filter(c => c.result === null).forEach(c => endChip(c, '(no result recorded)', true));
     scrollChat(true);
     return items.filter(m => m.role === 'user').pop()?.content ?? null;
   }
 
-  // ---------------------------------------------------------------- live panel
+  // ---------------------------------------------------------------- live panel (reverse chronological: newest on top)
   const feed = $('#feed');
   const liveBody = $('#liveTab');
   const KIND = { thinking: 'thinking', writing: 'thinking', tool: 'tool', big: 'tool', status: 'status', compaction: 'status', error: 'status', run: 'status', done: 'status' };
+  const nearTop = el => el.scrollTop <= 40;
   function feedCard(cls, ev, what, inner = '') {
     $('#feedEmpty')?.remove();
-    const pin = nearBottom(liveBody);
+    const pin = nearTop(liveBody);
     const el = document.createElement('div');
     el.className = `ev ${cls}`;
     el.dataset.k = KIND[cls] || 'status';
     const who = ev.agent ? `<span class="who${SUB_AGENTS.includes(ev.agent) ? ' sub' : ''}">${esc(ev.agent)}</span>` : '';
     el.innerHTML = `<div class="ev-head"><time>${ev.t ? clock(ev.t) : ''}</time>${who}<span class="what">${what}</span><span class="dur"></span></div>${inner}`;
     applyFilter(el);
-    feed.append(el);
-    while (feed.children.length > 1500) feed.firstElementChild.remove();
-    if (pin) liveBody.scrollTop = liveBody.scrollHeight;
+    feed.prepend(el);
+    while (feed.children.length > 1500) feed.lastElementChild.remove();
+    if (pin) liveBody.scrollTop = 0;
     if (cls === 'tool' || cls === 'thinking' || cls === 'error') bumpUnread();
     return el;
   }
@@ -1382,6 +998,7 @@ states:
     S.liveFilter = b.dataset.f;
     $$('#liveFilters .seg').forEach(s => s.classList.toggle('active', s === b));
     $$('.ev', feed).forEach(applyFilter);
+    liveBody.scrollTop = 0;
   };
   $('#liveClear').onclick = () => { feed.innerHTML = ''; S.lastFeed = null; };
 
@@ -1395,7 +1012,7 @@ states:
         t.textContent += ev.text;
         if (t.textContent.length > 60000) t.textContent = `…${t.textContent.slice(-50000)}`;
         t.scrollTop = t.scrollHeight;
-        if (nearBottom(liveBody)) liveBody.scrollTop = liveBody.scrollHeight;
+        if (nearTop(liveBody)) liveBody.scrollTop = 0;
         return;
       }
       const el = feedCard(cls, ev, cls === 'thinking' ? 'THINKING' : 'WRITING', '<div class="txt"></div>');
@@ -1416,6 +1033,7 @@ states:
         break;
       }
       case 'tool_end': {
+        const pin = nearTop(liveBody);
         const list = S.pending[ev.agent] || [];
         const i = list.findIndex(p => p.name === ev.name);
         const p = i >= 0 ? list.splice(i, 1)[0] : { el: feedCard('tool', ev, esc(ev.name)), t: ev.t };
@@ -1426,6 +1044,8 @@ states:
         det.open = ev.error;
         det.innerHTML = `<summary>RESULT${ev.chars > ev.result.length ? ` (first ${ev.result.length} of ${ev.chars} characters)` : ''}</summary><pre>${esc(ev.result)}</pre>`;
         p.el.append(det);
+        feed.prepend(p.el);
+        if (pin) liveBody.scrollTop = 0;
         break;
       }
       case 'compaction':
@@ -1682,6 +1302,7 @@ states:
     S.replaying = false;
     S.lastUserText = null;
     if (!h.activity.length) feed.innerHTML = '<div class="placeholder" id="feedEmpty">Agent activity appears here: thinking, tool calls, compaction, sub-agents.</div>';
+    liveBody.scrollTop = 0;
     S.unread = 0;
     $('#liveBadge').hidden = true;
     setBusy(h.busy);
@@ -1695,10 +1316,8 @@ states:
       if (ev.tokens != null) { S.tokens = ev.tokens; meter(); }
       contextChanged();
       renderTree();      // the agent may have created or changed files
-  refreshTasks();
-  loadDream();
-  refreshStudios();
       refreshTasks();
+      loadDream();
     }
     if (ev.type === 'error' && !ev.run) toast(ev.message, true);
     if (ev.type === 'error' && ev.run) toast(`Agent error: ${ev.message}`, true);
@@ -1744,9 +1363,7 @@ states:
     if (!reconnect) prompt_.focus();
   }
   async function newChat() {
-    closeStudio();
     closeDreamStage();
-    closePromptLoopStage();
     try {
       const { key } = await api('api/chats', { method: 'POST' });
       await openChat(key);
@@ -1765,7 +1382,6 @@ states:
   setInterval(health, 30000);
   refreshTasks();
   loadDream();
-  refreshStudios();
   const initial = decodeURIComponent(location.hash.slice(1)) || localStorage.getItem('breezeman-chat');
   if (initial) openChat(initial); else newChat();
 })();

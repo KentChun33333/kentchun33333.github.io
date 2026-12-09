@@ -15,11 +15,10 @@ import secrets
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
-from urllib.parse import quote
 
 from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile, WebSocket, WebSocketDisconnect
 from fastapi.concurrency import run_in_threadpool
-from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse, Response
+from fastapi.responses import HTMLResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from starlette._utils import get_route_path
 
@@ -29,7 +28,6 @@ from kentc_agent.skills import SkillError
 from . import focus_store
 from . import workspace as wsfiles
 from .runtime import Chat, ChatBusy, Runtime, list_skills
-from .studio import StudioRegistry
 
 ROOT = Path(__file__).resolve().parents[2]
 WEB = ROOT / "web" / "breezeman"
@@ -37,8 +35,6 @@ logger = logging.getLogger(__name__)
 
 
 def create_app(runtime: Runtime, token: str = "") -> FastAPI:
-    studios = StudioRegistry(runtime.workspace, runtime.skills, effort=runtime.settings.reasoning_effort)
-
     @asynccontextmanager
     async def lifespan(_app: FastAPI):
         runtime.loop = asyncio.get_running_loop()
@@ -66,7 +62,6 @@ def create_app(runtime: Runtime, token: str = "") -> FastAPI:
         finally:
             task_sched.cancel()
             dream_sched.cancel()
-            studios.close()
             runtime.close()
 
     app = FastAPI(title="kentc-breezeman", docs_url="/api/docs", lifespan=lifespan)
@@ -79,7 +74,7 @@ def create_app(runtime: Runtime, token: str = "") -> FastAPI:
     @app.middleware("http")
     async def guard(request: Request, call_next):
         path = get_route_path(request.scope)
-        is_api = path.startswith("/api") or (path.startswith("/studios/") and "/api/" in path)
+        is_api = path.startswith("/api")
         if is_api:
             supplied = request.headers.get("x-api-token") or ""
             header = request.headers.get("authorization", "")
@@ -146,8 +141,6 @@ def create_app(runtime: Runtime, token: str = "") -> FastAPI:
         if not task:
             return ws_root
         try:
-            if task.startswith("studio:"):
-                return studios.folder_of(task[7:])
             return runtime.task_workspace(task)
         except KeyError:
             raise HTTPException(404, f"no task {task}") from None
@@ -220,68 +213,6 @@ def create_app(runtime: Runtime, token: str = "") -> FastAPI:
         except KeyError:
             raise HTTPException(404, f"no task {task_id}") from None
         return {"ok": True}
-
-    @app.get("/api/workflows")
-    def list_workflows(task: str = "") -> list[dict[str, Any]]:
-        return runtime.list_workflows(workspace_of(task) if task else None)
-
-    @app.get("/api/workflows/{name}")
-    def get_workflow(name: str, task: str = "") -> dict[str, Any]:
-        try:
-            return runtime.get_workflow(name, workspace_of(task) if task else None)
-        except KeyError as e:
-            raise HTTPException(404, str(e)) from None
-
-    @app.put("/api/workflows/{name}")
-    def save_workflow(name: str, body: dict[str, Any]) -> dict[str, Any]:
-        content = body.get("content")
-        if not isinstance(content, str):
-            raise HTTPException(400, "content must be a YAML string")
-        try:
-            return runtime.save_workflow(name, content)
-        except ValueError as e:
-            raise HTTPException(400, str(e)) from None
-
-    @app.delete("/api/workflows/{name}")
-    def delete_workflow(name: str) -> dict[str, bool]:
-        try:
-            runtime.delete_workflow(name)
-        except KeyError as e:
-            raise HTTPException(404, str(e)) from None
-        except ValueError as e:
-            raise HTTPException(400, str(e)) from None
-        return {"ok": True}
-
-    @app.post("/api/tasks/{task_id}/workflow/run")
-    def run_task_workflow(task_id: str, body: dict[str, Any]) -> dict[str, Any]:
-        workflow = body.get("workflow")
-        resume = body.get("resume")
-        prompt = body.get("prompt") or ""
-        inputs = body.get("inputs") or {}
-        answers = body.get("answers") or {}
-        if workflow is not None and not isinstance(workflow, str):
-            raise HTTPException(400, "workflow must be a string")
-        if resume is not None and not isinstance(resume, str):
-            raise HTTPException(400, "resume must be a string")
-        if not isinstance(prompt, str):
-            raise HTTPException(400, "prompt must be a string")
-        if not isinstance(inputs, dict) or not isinstance(answers, dict):
-            raise HTTPException(400, "inputs and answers must be objects")
-        try:
-            return runtime.run_task_workflow(
-                task_id,
-                workflow=workflow,
-                inputs=inputs,
-                prompt=prompt,
-                resume=resume,
-                answers={str(k): str(v) for k, v in answers.items()},
-            )
-        except KeyError:
-            raise HTTPException(404, f"no task {task_id}") from None
-        except ChatBusy as e:
-            raise HTTPException(409, str(e)) from None
-        except ValueError as e:
-            raise HTTPException(400, str(e)) from None
 
     @app.get("/api/dream")
     def dream_status() -> dict[str, Any]:
@@ -384,58 +315,6 @@ def create_app(runtime: Runtime, token: str = "") -> FastAPI:
         except ValueError as e:
             raise HTTPException(400, str(e)) from None
         return {"requirements": reqs}
-
-    @app.get("/api/studios")
-    def list_studios() -> list[dict[str, Any]]:
-        return studios.list_studios()
-
-    @app.get("/api/studios/templates")
-    def studio_templates() -> list[dict[str, str]]:
-        return studios.templates()
-
-    @app.post("/api/studios")
-    def create_studio(body: dict[str, Any]) -> dict[str, Any]:
-        name = body.get("name")
-        folder = body.get("folder") or ""
-        template = body.get("template") or "ter"
-        if not isinstance(name, str) or not isinstance(folder, str) or not isinstance(template, str):
-            raise HTTPException(400, "name, folder and template must be strings")
-        return bad_request(studios.create_studio, name, folder, template)
-
-    @app.get("/studios/{studio_id}")
-    def studio_slash(studio_id: str) -> RedirectResponse:
-        return RedirectResponse(url=f"./{quote(studio_id, safe='')}/", status_code=307)
-
-    @app.api_route("/studios/{studio_id}/{rest:path}", methods=["GET", "POST", "PUT", "PATCH", "DELETE"])
-    async def studio_dispatch(studio_id: str, rest: str, request: Request) -> Response:
-        try:
-            mounted = await run_in_threadpool(studios.mount, studio_id)
-        except KeyError:
-            raise HTTPException(404, f"no studio {studio_id}") from None
-        except ValueError as e:
-            raise HTTPException(400, str(e)) from None
-        if rest == "api/cases" and request.method == "GET":
-            await run_in_threadpool(studios.sync_cases, mounted)
-        sub_scope = dict(request.scope)
-        sub_scope["path"] = "/" + rest
-        sub_scope["raw_path"] = ("/" + rest).encode("utf-8")
-        sub_scope["root_path"] = ""
-        sent: list[dict[str, Any]] = []
-
-        async def send(msg: dict[str, Any]) -> None:
-            sent.append(msg)
-
-        await mounted.asgi(sub_scope, request.receive, send)
-        status = 200
-        headers: dict[str, str] = {}
-        chunks: list[bytes] = []
-        for msg in sent:
-            if msg["type"] == "http.response.start":
-                status = msg["status"]
-                headers = {k.decode("latin-1"): v.decode("latin-1") for k, v in msg.get("headers", [])}
-            elif msg["type"] == "http.response.body":
-                chunks.append(msg.get("body", b""))
-        return Response(content=b"".join(chunks), status_code=status, headers=headers)
 
     @app.websocket("/ws/{key}")
     async def socket(ws: WebSocket, key: str) -> None:

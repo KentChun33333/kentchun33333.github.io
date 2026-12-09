@@ -8,7 +8,7 @@ from kentc_agent.adapters.llm import IncompleteReply, Reply
 from kentc_agent.adapters.session import Session
 from kentc_agent.adapters.tools import CORE_TOOLS
 from kentc_agent.agent import Agent
-from kentc_agent.fsm_workflow import Runner, load, parse_json_object
+from kentc_agent.json_utils import parse_json_object
 
 from .conftest import FakeLLM, call
 
@@ -62,27 +62,6 @@ def test_clean_retries_respect_the_run_model_call_budget(make_ctx):
         agent.run("Extract the exact amount")
     assert len(llm.requests) == 2
     assert all(m["role"] != "assistant" for m in agent.session.messages)
-
-
-def test_json_workflow_rejects_truncated_and_schema_invalid_evidence_before_commit(make_ctx, tmp_path):
-    path = tmp_path / "review.yaml"
-    path.write_text('name: review\ntools: []\nsteps:\n  - id: extract\n    prompt: Extract the amount\n'
-                    '    format: json\n    schema: {amount: number}\n')
-    replies = iter([
-        Reply(content='{"amount":999', finish="stop"),
-        Reply(content='{"amount":"UNVERIFIED"}', finish="stop"),
-        Reply(content='{"amount":125}', finish="stop"),
-    ])
-    llm = FakeLLM(lambda m, t: next(replies), window=65536)
-    workflow = load(path)
-    runner = Runner(workflow, make_ctx(llm), {}, tmp_path / "run")
-    output, data = runner._prompt(workflow.steps[0], 1, 1)
-    assert data == {"amount": 125}
-    assert json.loads(output) == data
-    saved = Session.load(runner.agent.session.path)
-    assert [m["content"] for m in saved.messages if m["role"] == "assistant"] == ['{"amount":125}']
-    assert '"amount":999' not in json.dumps(llm.requests[1:])
-    assert '"UNVERIFIED"' not in json.dumps(llm.requests[2:])
 
 
 @pytest.mark.parametrize("text", [
