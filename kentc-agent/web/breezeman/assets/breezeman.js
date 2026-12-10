@@ -521,7 +521,7 @@ nodes:
     $('#graphVizTitle').textContent = parsed.name || graphActiveName || 'Topology';
     const verifier = parsed.contracts?.verifier_cmd || '';
     const feedback = parsed.contracts?.feedback_board || '';
-    $('#graphVizMeta').textContent = `${parsed.nodes.length} nodes${parsed.bkm?.playbook ? ` · BKM: ${parsed.bkm.playbook}` : ''}`;
+    $('#graphVizMeta').textContent = `${parsed.nodes.length} nodes`;
 
     const explorers = parsed.nodes.filter(n => !(n.depends_on && n.depends_on.length) && n.role !== 'reducer');
     const reducers = parsed.nodes.filter(n => (n.depends_on && n.depends_on.length) || n.role === 'reducer');

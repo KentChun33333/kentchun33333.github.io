@@ -167,7 +167,6 @@ def parse_graph_yaml(content: str) -> dict[str, Any]:
         "name": str(data.get("name") or "").strip(),
         "version": data.get("version", 1),
         "description": str(data.get("description") or "").strip(),
-        "bkm": data.get("bkm") if isinstance(data.get("bkm"), dict) else {},
         "contracts": contracts,
         "nodes": normalized_nodes,
     }
