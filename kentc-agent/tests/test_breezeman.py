@@ -634,3 +634,93 @@ nodes:
 
 
 
+
+
+def test_graph_v2_post_hook_on_event_skill_inputs_and_toggle(tmp_path):
+    """Verify v2 Native Graph Runtime: skill-only node, named inputs, deterministic post_hook,
+    persistent events.jsonl, on_event wake-up (when: verdict == 'KEEP'), and graph.yaml toggle."""
+    from kentc_breezeman import graphs
+    from .conftest import FakeLLM
+
+    skills_dir = tmp_path / "skills"
+    skills_dir.mkdir()
+    (skills_dir / "alpha-hmm.md").write_text("# Alpha HMM Skill\nRun HMM experiment.\n", encoding="utf-8")
+
+    scripts_dir = tmp_path / "scripts"
+    scripts_dir.mkdir()
+    (scripts_dir / "grade.py").write_text(
+        "import json, sys, pathlib\n"
+        "d = pathlib.Path(sys.argv[1])\n"
+        "(d / 'result.json').write_text(json.dumps({'verdict': 'KEEP', 'sharpe': 2.1}))\n"
+        "print(json.dumps({'verdict': 'KEEP'}))\n",
+        encoding="utf-8",
+    )
+
+    def fake_reply(messages, tools):
+        exp_dir = tmp_path / "lab" / "pods" / "hmm" / "HMM-001"
+        exp_dir.mkdir(parents=True, exist_ok=True)
+        (exp_dir / "run.py").write_text("print('ok')\n", encoding="utf-8")
+        return Reply(content="done", finish="stop")
+
+    rt = Runtime(tmp_path, Settings(), FakeLLM(fake_reply), skills=skills_dir)
+    yaml_text = """
+name: v2-event-graph
+nodes:
+  - id: pod-hmm
+    role: explorer
+    skill: alpha-hmm
+    inputs:
+      market_data: data/market/
+      bkm_brief: lab/current/BKM_BRIEF.md
+    write_scope: [lab/pods/hmm/]
+    post_hook:
+      cmd: "python3 scripts/grade.py {latest_dir}"
+      verdict_file: "{latest_dir}/result.json"
+    schedule: { enabled: true, interval_min: 45, context_mode: fresh, trigger: interval }
+  - id: meta-red
+    role: reducer
+    depends_on: [pod-hmm]
+    prompt_file: red.prompt.md
+    write_scope: [lab/integrator/]
+    schedule:
+      enabled: true
+      interval_min: 30
+      context_mode: fresh
+      trigger: on_event
+      when: "verdict == 'KEEP'"
+      debounce_sec: 1
+"""
+    graphs.save_graph(tmp_path, "v2-event-graph", yaml_text, prompts={"red.prompt.md": "reduce"})
+    graphs.sync_graph_to_tasks(rt, "v2-event-graph")
+
+    tasks = {t["name"]: t for t in rt.list_tasks()}
+    assert tasks["pod-hmm"]["schedule"]["skill"] == "alpha-hmm"
+    assert any("market_data=data/market/" in r for r in (tasks["pod-hmm"].get("requirements") or []))
+    assert tasks["meta-red"]["schedule"]["trigger"] == "on_event"
+    assert tasks["meta-red"]["schedule"]["next_run"] is None
+
+    res = rt.trigger_graph_node_now("v2-event-graph", "pod-hmm")
+    assert res["started"] is True
+    deadline = time.time() + 5.0
+    while time.time() < deadline:
+        st = {t["name"]: t for t in rt.list_tasks()}["pod-hmm"]["schedule"]
+        if not st.get("active_run_id"):
+            break
+        time.sleep(0.02)
+
+    after = {t["name"]: t for t in rt.list_tasks()}
+    assert after["pod-hmm"]["schedule"]["last_verdict"] == "KEEP"
+    assert after["meta-red"]["schedule"]["last_status"] == "event_queued"
+    assert after["meta-red"]["schedule"]["next_run"] is not None
+
+    status = graphs.get_graph_live_status(rt, "v2-event-graph")
+    assert status["nodes"]["pod-hmm"]["last_verdict"] == "KEEP"
+    assert len(status["events"]) >= 1
+    assert status["events"][0]["verdict"] == "KEEP"
+
+    toggled = graphs.toggle_graph_node(rt, "v2-event-graph", "pod-hmm", False)
+    assert toggled["nodes"]["pod-hmm"]["enabled"] is False
+    reloaded = graphs.get_graph(tmp_path, "v2-event-graph")
+    assert reloaded["parsed"]["nodes"][0]["schedule"]["enabled"] is False
+
+    rt.close()

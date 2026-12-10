@@ -237,7 +237,41 @@ def create_app(runtime: Runtime, token: str = "") -> FastAPI:
         if prompts is not None and not isinstance(prompts, dict):
             raise HTTPException(400, "prompts must be an object of filename -> text")
         try:
-            return graph_store.save_graph(ws_root, name, content, prompts=prompts)
+            saved = graph_store.save_graph(ws_root, name, content, prompts=prompts)
+            if body.get("auto_reconcile", True):
+                saved["reconciled"] = graph_store.sync_graph_to_tasks(runtime, saved["name"])
+            return saved
+        except ValueError as e:
+            raise HTTPException(400, str(e)) from None
+
+    @app.get("/api/graphs/{name}/status")
+    def graph_status(name: str) -> dict[str, Any]:
+        try:
+            return graph_store.get_graph_live_status(runtime, name)
+        except KeyError as e:
+            raise HTTPException(404, str(e)) from None
+        except ValueError as e:
+            raise HTTPException(400, str(e)) from None
+
+    @app.post("/api/graphs/{name}/nodes/{node_id}/run")
+    def run_graph_node(name: str, node_id: str) -> dict[str, Any]:
+        try:
+            graph_store.sync_graph_to_tasks(runtime, name)
+            return runtime.trigger_graph_node_now(name, node_id)
+        except KeyError as e:
+            raise HTTPException(404, str(e)) from None
+        except ValueError as e:
+            raise HTTPException(400, str(e)) from None
+
+    @app.post("/api/graphs/{name}/nodes/{node_id}/toggle")
+    def toggle_graph_node(name: str, node_id: str, body: dict[str, Any]) -> dict[str, Any]:
+        enabled = body.get("enabled")
+        if not isinstance(enabled, bool):
+            raise HTTPException(400, "enabled must be a boolean")
+        try:
+            return graph_store.toggle_graph_node(runtime, name, node_id, enabled)
+        except KeyError as e:
+            raise HTTPException(404, str(e)) from None
         except ValueError as e:
             raise HTTPException(400, str(e)) from None
 

@@ -33,7 +33,15 @@ from kentc_agent.ports import LLM
 from kentc_agent.skills import FRONT_RE, NAME_RE, load_skills
 
 from .dream import DREAM_MAX_CONSECUTIVE_ERRORS, DREAM_RETRY_SEC, apply_dream_error, run_dream
-from .graphs import audit_write_scope, detect_run_verdict, git_dirty_paths, upstream_changed
+from .graphs import (
+    append_graph_event,
+    audit_write_scope,
+    detect_run_verdict,
+    git_dirty_paths,
+    match_event_condition,
+    run_post_hook,
+    upstream_changed,
+)
 from .memory_store import MemoryStore, memory_hint
 from .workspace import inside
 
@@ -659,8 +667,14 @@ class Runtime:
         if context_mode not in ("continuous", "fresh"):
             raise ValueError("schedule context_mode must be 'continuous' or 'fresh'")
         trigger = str(raw.get("trigger") or "interval").strip().lower()
-        if trigger not in ("interval", "on_upstream_change"):
-            raise ValueError("schedule trigger must be 'interval' or 'on_upstream_change'")
+        if trigger not in ("interval", "on_upstream_change", "on_event"):
+            raise ValueError("schedule trigger must be 'interval', 'on_upstream_change', or 'on_event'")
+        when = str(raw.get("when") or "").strip() or None
+        debounce_sec = max(0.0, float(raw.get("debounce_sec", 5.0)))
+        fb_raw = raw.get("fallback_interval_min")
+        fallback_interval_min = float(fb_raw) if fb_raw is not None else None
+        depends_on = [str(x).strip() for x in (raw.get("depends_on") or []) if str(x).strip()]
+        post_hook = raw.get("post_hook") if isinstance(raw.get("post_hook"), dict) else None
         watch_globs = [str(x).strip() for x in (raw.get("watch_globs") or []) if str(x).strip()]
         max_daily_runs = raw.get("max_daily_runs")
         if max_daily_runs is not None:
@@ -676,8 +690,14 @@ class Runtime:
         last_run = prev.get("last_run") if isinstance(prev, dict) else None
         next_run = None
         if enabled:
-            same_cfg = isinstance(prev, dict) and prev.get("enabled") and prev.get("base_interval_min", prev.get("interval_min")) == interval_min
-            next_run = prev.get("next_run") if same_cfg and isinstance(prev.get("next_run"), (int, float)) else now + interval_min * 60
+            if trigger == "on_event":
+                if fallback_interval_min is not None and fallback_interval_min >= 1:
+                    next_run = now + fallback_interval_min * 60
+                else:
+                    next_run = prev.get("next_run") if (isinstance(prev, dict) and prev.get("trigger") == "on_event") else None
+            else:
+                same_cfg = isinstance(prev, dict) and prev.get("enabled") and prev.get("base_interval_min", prev.get("interval_min")) == interval_min
+                next_run = prev.get("next_run") if same_cfg and isinstance(prev.get("next_run"), (int, float)) else now + interval_min * 60
         return {
             "enabled": enabled,
             "interval_min": interval_min,
@@ -686,6 +706,11 @@ class Runtime:
             "skill": skill,
             "context_mode": context_mode,
             "trigger": trigger,
+            "when": when,
+            "debounce_sec": debounce_sec,
+            "fallback_interval_min": fallback_interval_min,
+            "depends_on": depends_on,
+            "post_hook": post_hook,
             "watch_globs": watch_globs,
             "max_daily_runs": max_daily_runs,
             "stale_cooldown_after": stale_cooldown_after,
@@ -693,6 +718,9 @@ class Runtime:
             "daily_run_date": prev.get("daily_run_date") if isinstance(prev, dict) else None,
             "daily_runs": int(prev.get("daily_runs") or 0) if isinstance(prev, dict) else 0,
             "stale_streak": int(prev.get("stale_streak") or 0) if isinstance(prev, dict) else 0,
+            "last_verdict": prev.get("last_verdict") if isinstance(prev, dict) else None,
+            "last_post_hook": prev.get("last_post_hook") if isinstance(prev, dict) else None,
+            "pending_rerun": bool(prev.get("pending_rerun")) if isinstance(prev, dict) else False,
             "last_run": last_run,
             "next_run": next_run,
             "consecutive_errors": 0,
@@ -867,22 +895,64 @@ class Runtime:
                         sched["last_status"] = "scope_violation"
                         sched["last_error"] = f"write_scope violation: {', '.join(violations[:3])}"
                 stale_limit = sched.get("stale_cooldown_after")
-                if kind == "done" and stale_limit and write_scope and run_started_at is not None:
-                    verdict = detect_run_verdict(task_ws, write_scope, run_started_at)
-                    base_iv = float(sched.get("base_interval_min") or sched.get("interval_min") or 60)
-                    if verdict == "KEEP":
-                        sched["stale_streak"] = 0
-                        sched["interval_min"] = base_iv
-                        if sched.get("enabled"):
-                            sched["next_run"] = ts + base_iv * 60
-                    elif verdict == "REJECT":
-                        streak = int(sched.get("stale_streak") or 0) + 1
-                        sched["stale_streak"] = streak
-                        if streak >= int(stale_limit):
-                            cooled = min(base_iv * 4.0, float(sched.get("interval_min") or base_iv) * 2.0)
-                            sched["interval_min"] = cooled
-                            if sched.get("enabled"):
-                                sched["next_run"] = ts + cooled * 60
+                verdict: str | None = None
+                hook_res: dict[str, Any] = {}
+                if kind == "done" and run_started_at is not None and (write_scope or sched.get("post_hook")):
+                    hook_res = run_post_hook(task_ws, write_scope, sched.get("post_hook"), run_started_at)
+                    verdict = hook_res.get("verdict")
+                    sched["last_verdict"] = verdict
+                    if hook_res.get("ran"):
+                        sched["last_post_hook"] = hook_res
+                    if stale_limit:
+                        base_iv = float(sched.get("base_interval_min") or sched.get("interval_min") or 60)
+                        if verdict == "KEEP":
+                            sched["stale_streak"] = 0
+                            sched["interval_min"] = base_iv
+                            if sched.get("enabled") and sched.get("trigger") != "on_event":
+                                sched["next_run"] = ts + base_iv * 60
+                        elif verdict == "REJECT":
+                            streak = int(sched.get("stale_streak") or 0) + 1
+                            sched["stale_streak"] = streak
+                            if streak >= int(stale_limit):
+                                cooled = min(base_iv * 4.0, float(sched.get("interval_min") or base_iv) * 2.0)
+                                sched["interval_min"] = cooled
+                                if sched.get("enabled") and sched.get("trigger") != "on_event":
+                                    sched["next_run"] = ts + cooled * 60
+                # Coalesced rerun if an upstream event arrived while this node was running
+                if sched.get("pending_rerun") and sched.get("enabled"):
+                    sched["pending_rerun"] = False
+                    sched["next_run"] = ts + float(sched.get("debounce_sec") or 5.0)
+                elif sched.get("trigger") == "on_event":
+                    fb = sched.get("fallback_interval_min")
+                    sched["next_run"] = (ts + float(fb) * 60) if (sched.get("enabled") and fb) else None
+                # Emit persistent GraphEvent & wake downstream `on_event` nodes
+                gname = target.get("graph")
+                if gname and kind == "done":
+                    ev = append_graph_event(self.workspace, gname, {
+                        "node": target["name"],
+                        "kind": "verdict" if verdict else "run_completed",
+                        "verdict": verdict,
+                        "artifact": hook_res.get("artifact"),
+                        "status": sched.get("last_status"),
+                    })
+                    for ds in tasks:
+                        if ds.get("graph") != gname or ds["id"] == target["id"]:
+                            continue
+                        ds_sched = ds.get("schedule")
+                        if not isinstance(ds_sched, dict) or not ds_sched.get("enabled"):
+                            continue
+                        if ds_sched.get("trigger") != "on_event":
+                            continue
+                        deps = ds_sched.get("depends_on") or []
+                        if target["name"] not in deps:
+                            continue
+                        if not match_event_condition(ds_sched.get("when"), ev):
+                            continue
+                        if ds_sched.get("active_run_id"):
+                            ds_sched["pending_rerun"] = True
+                        else:
+                            ds_sched["next_run"] = ts + float(ds_sched.get("debounce_sec") or 5.0)
+                            ds_sched["last_status"] = "event_queued"
             self._write_tasks(tasks)
 
     def tick_schedules(self, now: float | None = None, stagger_sec: float = 300.0,
@@ -914,7 +984,7 @@ class Runtime:
                     skipped_changed = True
                     continue
                 # 2. Event-driven upstream freshness guard (zero-token skip when nothing changed)
-                if sched.get("trigger") == "on_upstream_change" and sched.get("watch_globs"):
+                if sched.get("trigger") == "on_upstream_change" and sched.get("watch_globs") and not sched.get("_manual_once"):
                     try:
                         tws = inside(self.workspace, t["folder"])
                     except ValueError:
@@ -937,9 +1007,14 @@ class Runtime:
             run_id = uuid.uuid4().hex
             previous = dict(sched0)
             runs_today = int(sched0.get("daily_runs") or 0) if sched0.get("daily_run_date") == today_utc else 0
+            if sched0.get("trigger") == "on_event":
+                fb = sched0.get("fallback_interval_min")
+                post_claim_next = (now + float(fb) * 60) if fb else None
+            else:
+                post_claim_next = now + float(sched0.get("interval_min") or 60) * 60
             sched0.update(
                 active_run_id=run_id, scheduled_for=sched0["next_run"], last_status="running",
-                next_run=now + float(sched0.get("interval_min") or 60) * 60, last_run=now,
+                next_run=post_claim_next, last_run=now,
                 daily_run_date=today_utc, daily_runs=runs_today + 1,
                 last_run_dir=None, settled_run_id=None, resumable_run_id=None,
             )
@@ -1011,6 +1086,38 @@ class Runtime:
             max_consecutive_errors=max_consecutive_errors, before_dispatch=previous,
         )
         return []
+
+    def trigger_graph_node_now(self, graph_name: str, node_id: str) -> dict[str, Any]:
+        """Manually queue 1 immediate cycle of a graph node (even if paused or event-driven)."""
+        now = time.time()
+        with self._tasks_lock:
+            tasks = self._read_tasks()
+            target = next((t for t in tasks if t.get("graph") == graph_name and t.get("name") == node_id), None)
+            if target is None:
+                raise KeyError(f"node {node_id!r} not found in graph {graph_name!r}")
+            sched = target.get("schedule")
+            if not isinstance(sched, dict):
+                raise ValueError(f"node {node_id!r} has no schedule")
+            if sched.get("active_run_id"):
+                sched["pending_rerun"] = True
+                self._write_tasks(tasks)
+                return {"queued": True, "already_running": True, "task_id": target["id"]}
+            was_enabled = bool(sched.get("enabled"))
+            sched["enabled"] = True
+            sched["next_run"] = now - 1.0
+            if sched.get("trigger") == "on_upstream_change":
+                sched["_manual_once"] = True
+            self._write_tasks(tasks)
+        started = self.tick_schedules(now=now)
+        if not was_enabled:
+            with self._tasks_lock:
+                tasks = self._read_tasks()
+                t = next((x for x in tasks if x["id"] == target["id"]), None)
+                if t and isinstance(t.get("schedule"), dict):
+                    t["schedule"]["enabled"] = False
+                    t["schedule"].pop("_manual_once", None)
+                    self._write_tasks(tasks)
+        return {"started": target["id"] in started, "task_id": target["id"]}
 
     def delete_task(self, task_id: str) -> None:
         with self._tasks_lock:

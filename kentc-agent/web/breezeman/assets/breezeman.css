@@ -457,9 +457,24 @@ mark.cur { background: var(--amberline); color: var(--ink) }
 }
 .graph-stage { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; height: 100%; }
 .graph-stage[hidden] { display: none !important; }
-.shell.graph-mode { grid-template-columns: var(--left) minmax(0, 1fr); }
-.shell.graph-mode.left-closed { grid-template-columns: var(--rail) minmax(0, 1fr); }
-.shell.graph-mode #rightPanel { display: none; }
+.shell.graph-mode { grid-template-columns: var(--left) minmax(0, 1fr) var(--right); }
+.shell.graph-mode.left-closed { grid-template-columns: var(--rail) minmax(0, 1fr) var(--right); }
+.shell.graph-mode.right-closed { grid-template-columns: var(--left) minmax(0, 1fr) var(--rail); }
+.graph-node-live { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-top: 6px; padding-top: 6px; border-top: 1px dashed var(--line); }
+.graph-node-actions { display: flex; gap: 4px; }
+.graph-mini-btn { font-size: 10px; padding: 2px 7px; border-radius: 5px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); cursor: pointer; font-family: var(--mono); }
+.graph-mini-btn:hover { border-color: var(--accent); color: var(--accent); }
+.gdot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; margin-right: 4px; vertical-align: middle; background: var(--muted); }
+.gdot.running { background: #16a34a; box-shadow: 0 0 0 3px rgba(22,163,74,.2); }
+.gdot.idle { background: #0ea5e9; }
+.gdot.cooldown { background: #d97706; }
+.gdot.paused { background: #94a3b8; }
+.verdict-pill { font-size: 9.5px; font-weight: 700; padding: 1px 6px; border-radius: 999px; font-family: var(--mono); }
+.verdict-pill.keep { background: #dcfce7; color: #166534; }
+.verdict-pill.reject { background: #f1f5f9; color: #64748b; }
+.verdict-pill.error { background: #fee2e2; color: #991b1b; }
+.graph-events-list { display: flex; flex-direction: column; gap: 4px; max-height: 150px; overflow-y: auto; font-size: 11px; }
+.graph-ev-row { display: flex; align-items: center; gap: 8px; padding: 4px 6px; border-radius: 6px; background: var(--bg-soft, #f8faf9); }
 .pl-stage-body { flex: 1 1 auto; overflow: auto; padding: 16px; display: flex; flex-direction: column; }
 .pl-grid { display: grid; grid-template-columns: minmax(210px, 270px) minmax(0, 1fr); gap: 12px; flex: 1 1 auto; min-height: 0; }
 .pl-list-card { overflow: auto; }

@@ -70,6 +70,7 @@
           <small class="mono muted">graphs/*/graph.yaml + *.prompt.md</small>
         </div>
         <div class="studio-bar-actions">
+          <button class="btn secondary small" id="graphToggleEditorBtn" type="button" aria-pressed="false">Edit YAML</button>
           <button class="btn secondary small" id="graphNewBtn" type="button">+ New Graph</button>
           <button class="btn small" id="graphBackChat" type="button">← Chat</button>
         </div>
@@ -86,12 +87,19 @@
           <div class="graph-main-col">
             <div class="dream-card graph-viz-card">
               <div class="dream-card-head">
-                <strong id="graphVizTitle">Topology Visualizer</strong>
+                <strong id="graphVizTitle">Live Topology Control Plane</strong>
                 <span class="mono caption muted" id="graphVizMeta"></span>
               </div>
-              <div class="graph-viz" id="graphViz"><div class="placeholder">Select or create a graph to visualize its pods, contracts, and feedback loop.</div></div>
+              <div class="graph-viz" id="graphViz"><div class="placeholder">Select or create a graph to visualize its live loops, contracts, and feedback loop.</div></div>
             </div>
-            <form class="dream-card pl-editor-card" id="graphEditorForm">
+            <div class="dream-card graph-events-card" id="graphEventsCard">
+              <div class="dream-card-head">
+                <strong>Event Stream</strong>
+                <span class="mono caption muted" id="graphEventsMeta">post_hook &amp; verdict bus</span>
+              </div>
+              <div class="graph-events-list mono" id="graphEventsList"><div class="placeholder">No graph events recorded yet.</div></div>
+            </div>
+            <form class="dream-card pl-editor-card" id="graphEditorForm" hidden>
               <div class="dream-card-head">
                 <strong id="graphEditorTitle">Select or create a graph.yaml</strong>
                 <span class="mono caption muted" id="graphEditorFolder"></span>
@@ -107,7 +115,7 @@
               </label>
               <div class="caption mono" id="graphStatusMsg"></div>
               <div class="task-form-actions">
-                <button class="btn small" type="submit" id="graphSaveBtn">Validate &amp; Save</button>
+                <button class="btn small" type="submit" id="graphSaveBtn">Validate &amp; Apply</button>
                 <button class="btn secondary small" type="button" id="graphSyncBtn" hidden>Sync to Tasks ↻</button>
                 <button class="btn secondary small ctx-clear-all" type="button" id="graphDeleteBtn" hidden>Delete</button>
               </div>

@@ -412,6 +412,44 @@ nodes:
 `;
 
   const inGraphMode = () => !$('#graphStage').hidden;
+  let graphLiveStatus = null;
+  let graphStatusTimer = null;
+  function setGraphEditorOpen(open) {
+    $('#graphEditorForm').hidden = !open;
+    const btn = $('#graphToggleEditorBtn');
+    if (btn) btn.setAttribute('aria-pressed', open ? 'true' : 'false');
+  }
+  function stopGraphStatusPoll() {
+    if (graphStatusTimer) { clearInterval(graphStatusTimer); graphStatusTimer = null; }
+  }
+  async function loadGraphStatus(name) {
+    const gname = name || graphActiveName;
+    if (!gname) { graphLiveStatus = null; renderGraphEvents([]); return; }
+    try {
+      graphLiveStatus = await api(`api/graphs/${encodeURIComponent(gname)}/status`);
+      if (graphDraft.parsed) renderGraphViz(graphDraft.parsed);
+      renderGraphEvents(graphLiveStatus.events || []);
+    } catch { /* ignore transient poll errors */ }
+  }
+  function renderGraphEvents(events) {
+    const el = $('#graphEventsList');
+    if (!el) return;
+    if (!events || !events.length) {
+      el.innerHTML = '<div class="placeholder">No graph events recorded yet. Run a node or wait for a scheduled cycle.</div>';
+      return;
+    }
+    el.innerHTML = events.slice(0, 15).map(ev => {
+      const v = String(ev.verdict || ev.kind || 'done').toUpperCase();
+      const vcls = v === 'KEEP' ? 'keep' : (v === 'ERROR' ? 'error' : 'reject');
+      const t = ev.ts ? clock(ev.ts) : '';
+      return `<div class="graph-ev-row">
+        <span class="muted">${esc(t)}</span>
+        <strong>${esc(ev.node || '')}</strong>
+        <span class="verdict-pill ${vcls}">${esc(v)}</span>
+        <span class="muted">${esc(ev.artifact || ev.status || '')}</span>
+      </div>`;
+    }).join('');
+  }
   function openGraphStage() {
     closeDreamStage();
     $('#shell').classList.add('graph-mode');
@@ -419,12 +457,18 @@ nodes:
     $('#messages').hidden = true;
     $('#composer').hidden = true;
     $('#graphBtn').setAttribute('aria-pressed', 'true');
+    stopGraphStatusPoll();
     loadGraphs().then(() => {
       if (!graphActiveName && S.graphs?.length) selectGraph(S.graphs[0].name);
-      else if (!S.graphs?.length) startNewGraph();
+      else if (graphActiveName) loadGraphStatus(graphActiveName);
+      else startNewGraph();
     });
+    graphStatusTimer = setInterval(() => {
+      if (inGraphMode() && graphActiveName) loadGraphStatus(graphActiveName);
+    }, 5000);
   }
   function closeGraphStage() {
+    stopGraphStatusPoll();
     if ($('#graphStage').hidden) return;
     $('#shell').classList.remove('graph-mode');
     $('#graphStage').hidden = true;
@@ -471,21 +515,39 @@ nodes:
 
     const explorers = parsed.nodes.filter(n => !(n.depends_on && n.depends_on.length) && n.role !== 'reducer');
     const reducers = parsed.nodes.filter(n => (n.depends_on && n.depends_on.length) || n.role === 'reducer');
+    const liveNodes = graphLiveStatus?.nodes || {};
     const renderNode = n => {
-      const on = !!n.schedule?.enabled;
+      const live = liveNodes[n.id] || {};
+      const on = live.enabled !== undefined ? !!live.enabled : !!n.schedule?.enabled;
+      const state = live.state || (on ? 'idle' : 'paused');
+      const trig = n.schedule?.trigger || 'interval';
+      const trigLabel = trig === 'on_event'
+        ? `⚡ on_event${n.schedule?.when ? ` (${n.schedule.when})` : ''}`
+        : (trig === 'on_upstream_change' ? `⚡ upstream ${n.schedule?.interval_min || 30}m` : `⏱ ${n.schedule?.interval_min || 60}m`);
       const scope = (n.write_scope || []).join(', ') || n.workspace || '.';
-      return `<button class="graph-node${n.role === 'reducer' ? ' reducer' : ''}" type="button" data-open-prompt="${esc(n.prompt_file)}" title="Click to edit ${esc(n.prompt_file)}">
+      const srcLabel = n.skill ? `skill:${n.skill}` : (n.prompt_file || '');
+      const verdict = live.last_verdict ? `<span class="verdict-pill ${String(live.last_verdict).toLowerCase()}">${esc(live.last_verdict)}</span>` : '';
+      const budgetTxt = live.max_daily_runs ? `${live.daily_runs || 0}/${live.max_daily_runs}` : (live.daily_runs ? `${live.daily_runs} runs` : '');
+      return `<div class="graph-node${n.role === 'reducer' ? ' reducer' : ''}" data-node-id="${esc(n.id)}" data-task-id="${esc(live.task_id || '')}" data-open-prompt="${esc(n.prompt_file || '')}">
         <div class="graph-node-head">
-          <strong class="mono">${esc(n.id)}</strong>
-          <span class="graph-sched-pill${on ? ' on' : ''}">⏱ ${esc(String(n.schedule?.interval_min || 60))}m ${on ? 'ON' : 'OFF'}</span>
+          <strong class="mono"><span class="gdot ${esc(state)}" title="State: ${esc(state)}"></span>${esc(n.id)}</strong>
+          <span class="graph-sched-pill${on ? ' on' : ''}">${esc(trigLabel)}</span>
         </div>
         <div class="graph-node-meta mono">
           <span class="dream-type-badge ${n.role === 'reducer' ? 'fact' : 'pattern'}">${esc(n.role)}</span>
-          <span>${esc(n.prompt_file)}</span>
+          <span>${esc(srcLabel)}</span>
+          ${verdict}
         </div>
         <div class="caption mono muted">write: ${esc(scope)}</div>
         ${n.depends_on?.length ? `<div class="caption mono muted">← ${esc(n.depends_on.join(', '))}</div>` : ''}
-      </button>`;
+        <div class="graph-node-live mono">
+          <span class="caption muted">${esc(state.toUpperCase())}${budgetTxt ? ` · ${esc(budgetTxt)}` : ''}${live.pending_rerun ? ' · rerun queued' : ''}</span>
+          <div class="graph-node-actions">
+            <button class="graph-mini-btn" type="button" data-node-run="${esc(n.id)}" title="Run 1 cycle now">▶ Run</button>
+            <button class="graph-mini-btn" type="button" data-node-toggle="${esc(n.id)}" data-node-enabled="${on ? '1' : '0'}" title="${on ? 'Pause node' : 'Enable node'}">${on ? '⏸' : '▶ On'}</button>
+          </div>
+        </div>
+      </div>`;
     };
 
     let html = '<div class="graph-flow">';
@@ -535,8 +597,10 @@ nodes:
       $('#graphEditorTitle').textContent = g.title || g.name;
       $('#graphEditorFolder').textContent = g.folder;
       $('#graphNameInput').value = g.name;
-      $('#graphSyncBtn').hidden = false;
+      $('#graphSyncBtn').hidden = true;
       $('#graphDeleteBtn').hidden = false;
+      setGraphEditorOpen(false);
+      await loadGraphStatus(g.name);
       renderGraphViz(g.parsed);
       renderGraphFileTabs();
       $('#graphStatusMsg').textContent = `Loaded ${g.folder}/graph.yaml + ${Object.keys(g.prompts || {}).length} prompt file(s).`;
@@ -548,6 +612,7 @@ nodes:
   function startNewGraph() {
     graphActiveName = '';
     graphActiveFile = 'graph.yaml';
+    graphLiveStatus = null;
     graphDraft = { yaml: GRAPH_STARTER_YAML, prompts: {}, parsed: null };
     renderGraphList();
     $('#graphEditorTitle').textContent = 'New Dataflow Graph';
@@ -555,9 +620,11 @@ nodes:
     $('#graphNameInput').value = 'my-research-graph';
     $('#graphSyncBtn').hidden = true;
     $('#graphDeleteBtn').hidden = true;
+    setGraphEditorOpen(true);
     renderGraphViz(null);
+    renderGraphEvents([]);
     renderGraphFileTabs();
-    $('#graphStatusMsg').textContent = 'Edit graph.yaml and click Validate & Save.';
+    $('#graphStatusMsg').textContent = 'Edit graph.yaml and click Validate & Apply.';
     $('#graphNameInput').focus();
   }
 
@@ -1614,21 +1681,60 @@ nodes:
   }
   $('#graphBtn').onclick = () => navigateFromSidebar(inGraphMode() ? closeGraphStage : openGraphStage);
   $('#graphBackChat').onclick = closeGraphStage;
+  $('#graphToggleEditorBtn').onclick = () => setGraphEditorOpen($('#graphEditorForm').hidden);
   $('#graphNewBtn').onclick = startNewGraph;
-  $('#graphRefreshBtn').onclick = () => loadGraphs();
+  $('#graphRefreshBtn').onclick = () => { loadGraphs(); if (graphActiveName) loadGraphStatus(graphActiveName); };
   $('#graphList').addEventListener('click', e => {
     const row = e.target.closest('.dream-node-row');
     if (row?.dataset.graph) selectGraph(row.dataset.graph);
   });
-  $('#graphViz').addEventListener('click', e => {
-    const node = e.target.closest('[data-open-prompt]');
+  $('#graphViz').addEventListener('click', async e => {
+    const runBtn = e.target.closest('[data-node-run]');
+    if (runBtn && graphActiveName) {
+      e.stopPropagation();
+      const nid = runBtn.dataset.nodeRun;
+      try {
+        const res = await api(`api/graphs/${encodeURIComponent(graphActiveName)}/nodes/${encodeURIComponent(nid)}/run`, { method: 'POST' });
+        toast(res.already_running ? `“${nid}” already running — rerun queued` : `Triggered “${nid}” (1 cycle)`);
+        await refreshTasks();
+        await loadGraphStatus(graphActiveName);
+      } catch (err) { toast(err.message, true); }
+      return;
+    }
+    const togBtn = e.target.closest('[data-node-toggle]');
+    if (togBtn && graphActiveName) {
+      e.stopPropagation();
+      const nid = togBtn.dataset.nodeToggle;
+      const nextEnabled = togBtn.dataset.nodeEnabled !== '1';
+      try {
+        graphLiveStatus = await api(`api/graphs/${encodeURIComponent(graphActiveName)}/nodes/${encodeURIComponent(nid)}/toggle`, {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ enabled: nextEnabled }),
+        });
+        toast(`“${nid}” ${nextEnabled ? 'enabled' : 'paused'} (graph.yaml updated)`);
+        await refreshTasks();
+        const g = await api(`api/graphs/${encodeURIComponent(graphActiveName)}`);
+        graphDraft.yaml = g.content; graphDraft.parsed = g.parsed;
+        renderGraphViz(g.parsed);
+        renderGraphFileTabs();
+      } catch (err) { toast(err.message, true); }
+      return;
+    }
+    const node = e.target.closest('[data-node-id]');
     if (!node) return;
-    const pf = node.dataset.openPrompt;
-    stashGraphEditorBuffer();
-    if (!(pf in graphDraft.prompts)) graphDraft.prompts[pf] = '';
-    graphActiveFile = pf;
-    renderGraphFileTabs();
-    $('#graphContentInput').focus();
+    if (!$('#graphEditorForm').hidden && node.dataset.openPrompt) {
+      const pf = node.dataset.openPrompt;
+      stashGraphEditorBuffer();
+      if (!(pf in graphDraft.prompts)) graphDraft.prompts[pf] = '';
+      graphActiveFile = pf;
+      renderGraphFileTabs();
+      $('#graphContentInput').focus();
+      return;
+    }
+    if (node.dataset.taskId) {
+      const t = (S.tasks || []).find(x => x.id === node.dataset.taskId);
+      if (t) openChat(t.chat_key);
+    }
   });
   $('#graphFileTabs').addEventListener('click', e => {
     const btn = e.target.closest('[data-gfile]');
@@ -1650,12 +1756,14 @@ nodes:
       graphActiveName = saved.name;
       graphDraft = { yaml: saved.content, prompts: { ...(saved.prompts || {}) }, parsed: saved.parsed };
       await loadGraphs();
+      await refreshTasks();
+      await loadGraphStatus(saved.name);
       renderGraphViz(saved.parsed);
       renderGraphFileTabs();
-      $('#graphSyncBtn').hidden = false;
+      $('#graphSyncBtn').hidden = true;
       $('#graphDeleteBtn').hidden = false;
-      $('#graphStatusMsg').textContent = `Saved ${saved.folder}/graph.yaml (${saved.parsed.nodes.length} nodes).`;
-      toast(`Graph “${saved.name}” saved`);
+      $('#graphStatusMsg').textContent = `Applied ${saved.folder}/graph.yaml (${saved.parsed.nodes.length} live nodes).`;
+      toast(`Graph “${saved.name}” applied live`);
     } catch (err) {
       $('#graphStatusMsg').textContent = `Validation error: ${err.message}`;
       toast(err.message, true);
