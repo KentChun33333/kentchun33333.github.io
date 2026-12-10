@@ -54,6 +54,17 @@
         <div class="dropzone" id="dropzone"><b>Drop files to upload</b><span>or use ⇪ · max 50 MB each · never overwrites</span></div>
       </div>
     </section>
+    <section class="left-view" id="graphsView" aria-labelledby="graphsLabel" hidden>
+      <div class="side-subhead">
+        <h2 id="graphsLabel">GRAPHS</h2>
+        <div class="side-actions">
+          <button class="icon-btn" id="graphRefreshBtn" type="button" title="Refresh graphs">↻</button>
+        </div>
+      </div>
+      <div class="side-body">
+        <div class="dream-node-list" id="graphList"></div>
+      </div>
+    </section>
     <footer class="side-status">
       <span class="pill" id="modelPill" title="LLM server"><span class="dot"></span><span>connecting…</span></span>
     </footer>
@@ -76,15 +87,7 @@
         </div>
       </div>
       <div class="pl-stage-body">
-        <div class="pl-grid">
-          <div class="dream-card pl-list-card">
-            <div class="dream-card-head">
-              <strong>Graphs</strong>
-              <button class="icon-btn" id="graphRefreshBtn" type="button" title="Refresh list">↻</button>
-            </div>
-            <div class="dream-node-list" id="graphList"></div>
-          </div>
-          <div class="graph-main-col">
+        <div class="graph-main-col">
             <div class="dream-card graph-viz-card">
               <div class="dream-card-head">
                 <strong id="graphVizTitle">Live Topology Control Plane</strong>
@@ -120,7 +123,6 @@
                 <button class="btn secondary small ctx-clear-all" type="button" id="graphDeleteBtn" hidden>Delete</button>
               </div>
             </form>
-          </div>
         </div>
       </div>
     </div>

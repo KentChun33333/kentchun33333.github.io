@@ -172,8 +172,11 @@
   const toggleFilesBtn = $('#toggleFilesBtn');
   function showFiles(open) {
     filesView.hidden = !open;
-    $('#tasksView').hidden = open;
-    toggleFilesBtn.textContent = open ? '← Tasks' : '+ Files';
+    const gm = !$('#graphStage').hidden;
+    $('#tasksView').hidden = open || gm;
+    const gv = $('#graphsView');
+    if (gv) gv.hidden = open || !gm;
+    toggleFilesBtn.textContent = open ? (gm ? '← Graphs' : '← Tasks') : '+ Files';
     toggleFilesBtn.setAttribute('aria-expanded', String(open));
   }
   toggleFilesBtn.onclick = () => showFiles(filesView.hidden);
@@ -457,6 +460,11 @@ nodes:
     $('#messages').hidden = true;
     $('#composer').hidden = true;
     $('#graphBtn').setAttribute('aria-pressed', 'true');
+    // Switch left sidebar to Graph selector view
+    filesView.hidden = true;
+    toggleFilesBtn.setAttribute('aria-expanded', 'false');
+    $('#tasksView').hidden = true;
+    if ($('#graphsView')) $('#graphsView').hidden = false;
     stopGraphStatusPoll();
     loadGraphs().then(() => {
       if (!graphActiveName && S.graphs?.length) selectGraph(S.graphs[0].name);
@@ -473,6 +481,8 @@ nodes:
     $('#shell').classList.remove('graph-mode');
     $('#graphStage').hidden = true;
     $('#graphBtn').setAttribute('aria-pressed', 'false');
+    if ($('#graphsView')) $('#graphsView').hidden = true;
+    if (filesView.hidden) $('#tasksView').hidden = false;
     if ($('#dreamStage').hidden) {
       $('#messages').hidden = false;
       $('#composer').hidden = false;
