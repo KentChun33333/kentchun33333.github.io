@@ -385,33 +385,48 @@
   let graphActiveName = '';
   let graphActiveFile = 'graph.yaml';
   let graphDraft = { yaml: '', prompts: {}, parsed: null };
-  const GRAPH_STARTER_YAML = `name: my-research-graph
-version: 1
-description: Multi-pod dataflow graph (explorers -> verifier -> reducer).
+  const GRAPH_STARTER_YAML = `name: my-graph
+version: 2
+description: Declarative Loop x Loop dataflow graph (explorer -> post_hook -> event-driven reducer).
 
 contracts:
-  verifier_cmd: "python3 lab/v16/grade.py {exp_dir}"
-  feedback_board: lab/v16/LEADERBOARD.md
+  verifier_cmd: "python3 scripts/verify.py {latest_dir}"
+  feedback_board: out/LEADERBOARD.md
+  auto_revert_violations: true
 
 nodes:
-  - id: pod-explorer-1
+  - id: worker-a
     role: explorer
-    prompt_file: pod-explorer-1.prompt.md
+    prompt_file: worker-a.prompt.md
     workspace: "."
-    write_scope: [lab/pods/explorer_1/]
-    read_only_inputs: [lab/v16/LEADERBOARD.md]
-    outputs: [lab/pods/explorer_1/STATUS.md]
-    schedule: { enabled: true, interval_min: 45, skill: null }
+    inputs:
+      leaderboard: out/LEADERBOARD.md
+      data: data/
+    write_scope: [out/worker-a/]
+    outputs: [out/worker-a/*/result.json]
+    post_hook:
+      cmd: "python3 scripts/verify.py {latest_dir}"
+      verdict_file: "{latest_dir}/result.json"
+    budget: { max_daily_runs: 12, stale_cooldown_after: 4 }
+    schedule: { enabled: false, interval_min: 45, context_mode: fresh, trigger: interval }
 
-  - id: pod-integrator
+  - id: reducer
     role: reducer
-    depends_on: [pod-explorer-1]
-    prompt_file: pod-integrator.prompt.md
+    depends_on: [worker-a]
+    prompt_file: reducer.prompt.md
     workspace: "."
-    write_scope: [lab/integrator/, lab/v16/LEADERBOARD.md]
-    read_only_inputs: [lab/pods/explorer_1/]
-    outputs: [lab/v16/LEADERBOARD.md]
-    schedule: { enabled: true, interval_min: 120, skill: null }
+    inputs:
+      upstream: out/worker-a/
+    write_scope: [out/reducer/, out/LEADERBOARD.md]
+    outputs: [out/LEADERBOARD.md]
+    budget: { max_daily_runs: 12 }
+    schedule:
+      enabled: false
+      interval_min: 30
+      context_mode: fresh
+      trigger: on_event
+      when: "verdict == 'KEEP'"
+      debounce_sec: 5
 `;
 
   const inGraphMode = () => !$('#graphStage').hidden;

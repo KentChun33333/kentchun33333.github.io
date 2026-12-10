@@ -1,0 +1,66 @@
+name: graph-template
+version: 2
+description: >
+  Domain-agnostic Breezeman v2 Dataflow Graph template (Loop x Loop).
+  Copy this folder into `<workspace>/graphs/<your-graph>/` and customize paths & scripts.
+
+contracts:
+  verifier_cmd: "python3 graphs/graph-template/scripts/verify.py {latest_dir}"
+  feedback_board: out/LEADERBOARD.md
+  auto_revert_violations: true
+
+nodes:
+  - id: worker-a
+    role: explorer
+    workspace: "."
+    # Capability source: use `prompt_file` (local to this folder) OR `skill` (from skills/<name>.md)
+    prompt_file: worker-a.prompt.md
+    # skill: my-reusable-skill
+    # Soft read guidance (named role -> workspace-relative path; auto-injected as READ-ONLY INPUTS)
+    inputs:
+      brief: docs/BRIEF.md
+      leaderboard: out/LEADERBOARD.md
+      data: data/
+    # Hard write sandbox (ToolContext + Prompt + Post-run git auto-revert)
+    write_scope:
+      - out/worker-a/
+    outputs:
+      - out/worker-a/*/result.json
+    # Deterministic runtime verifier executed after each LLM turn
+    post_hook:
+      cmd: "python3 graphs/graph-template/scripts/verify.py {latest_dir}"
+      verdict_file: "{latest_dir}/result.json"
+      timeout_sec: 120
+    budget:
+      max_daily_runs: 12
+      stale_cooldown_after: 4
+    schedule:
+      enabled: false
+      interval_min: 45
+      context_mode: fresh
+      trigger: interval
+
+  - id: reducer
+    role: reducer
+    depends_on:
+      - worker-a
+    workspace: "."
+    prompt_file: reducer.prompt.md
+    inputs:
+      brief: docs/BRIEF.md
+      upstream_outputs: out/worker-a/
+    write_scope:
+      - out/reducer/
+      - out/LEADERBOARD.md
+    outputs:
+      - out/LEADERBOARD.md
+    budget:
+      max_daily_runs: 12
+    schedule:
+      enabled: false
+      interval_min: 30
+      context_mode: fresh
+      trigger: on_event
+      when: "verdict == 'KEEP'"
+      debounce_sec: 5
+      fallback_interval_min: 180
