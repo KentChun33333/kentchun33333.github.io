@@ -74,25 +74,19 @@ window.KENTC_TOPICS = [
     "problem": "單一任務跨天／跨週運行後，主題筆記與 SIM 帳本無限膨脹，最終超過輸出預算導致壓縮失敗。"
   },
   {
-    "tab": "agent", "slug": "workflows", "num": "09", "nav": "Finite-State Workflow", "group": "編排、外部資料與參考",
-    "kicker": "Finite-State Workflow 確定性狀態機（fsm_workflow.py）",
-    "title": "同一隻 Agent 加上前後護欄：從 Main Agent 到 State-Machine Agent",
-    "problem": "線性步驟無法回跳修正、共用長對話會球員兼裁判，小模型常自稱完成卻未通過客觀驗證。"
-  },
-  {
-    "tab": "agent", "slug": "web", "num": "10", "nav": "網路研究", "group": "編排、外部資料與參考",
+    "tab": "agent", "slug": "web", "num": "09", "nav": "網路研究", "group": "編排、外部資料與參考",
     "kicker": "外部與即時資料",
     "title": "網路資料以「步驟」取得，像文件一樣交付",
     "problem": "最新資料不在工作區；但網頁不可信、結果量大，查詢本身會離開本機。"
   },
   {
-    "tab": "agent", "slug": "example", "num": "11", "nav": "完整範例", "group": "編排、外部資料與參考",
+    "tab": "agent", "slug": "example", "num": "10", "nav": "完整範例", "group": "編排、外部資料與參考",
     "kicker": "串起整套方法",
     "title": "一份掃描發票，從檔案到可核對的回答",
     "problem": "各機制單獨看過於抽象；需一個案例展示資料如何依序通過各道邊界。"
   },
   {
-    "tab": "agent", "slug": "reference", "num": "12", "nav": "實作索引", "group": "編排、外部資料與參考",
+    "tab": "agent", "slug": "reference", "num": "11", "nav": "實作索引", "group": "編排、外部資料與參考",
     "kicker": "從方法找到程式",
     "title": "責任索引與閱讀檢查表",
     "problem": "從方法定位到負責模組與測試，並避開常見概念混淆。"
@@ -124,9 +118,9 @@ window.KENTC_TOPICS = [
     "problem": "結構化審查需要嚴格 output/checks 與三頁非同步工作台，但另起獨立伺服器會割裂工作區與全域記憶。"
   },
   {
-    "tab": "breezeman", "slug": "breezeman-graph", "num": "B4", "nav": "Graph Engineering（資料流圖）", "group": "多 Pod 演化與隔離",
-    "kicker": "Breezeman Graph Engineering · Folder + Prompt + Scheduler + graph.yaml",
-    "title": "宣告式資料流圖：以四個極簡原語取代控制流 FSM",
-    "problem": "控制流 FSM 容易因暫時異常觸發 PAUSE 鎖死，單線迴圈難以平行探索多個正交 Edge 並跨分支融合。"
+    "tab": "breezeman", "slug": "breezeman-graph", "num": "B4", "nav": "Graph Engineering（Loop × Loop）", "group": "多 Pod 演化與隔離",
+    "kicker": "Breezeman Graph Engineering v2 · Skill + Loop + Graph（Loop × Loop）",
+    "title": "宣告式原生圖引擎：Loop × Loop、post_hook 事件驅動與活體拓撲控制台",
+    "problem": "微粒度控制流節點脆弱易鎖死，雙重真相來源導致設定漂移，且依賴 LLM 記憶評分與定時輪詢會浪費大量 token。"
   }
 ];

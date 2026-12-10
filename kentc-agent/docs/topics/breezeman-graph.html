@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="description" content="Breezeman Graph Engineering 設計：以 Folder + Prompt + Scheduler + graph.yaml 取代控制流 FSM，結合三層 write_scope 隔離、fresh context、on_upstream_change 零空轉與自適應降溫。">
-<title>B4 · Graph Engineering：宣告式資料流圖與多 Pod 演化｜Breezeman 核心方法論</title>
+<meta name="description" content="Breezeman Graph Engineering v2 設計：以 Skill + Loop + Graph（Loop × Loop）取代控制流狀態機，搭配 graph.yaml 唯一真相來源、三層 write_scope 硬鎖、確定性 post_hook、events.jsonl 事件驅動與活體拓撲控制台。">
+<title>B4 · Graph Engineering：Loop × Loop 原生資料流圖引擎｜Breezeman 核心方法論</title>
 <link rel="stylesheet" href="../asset/css/core.css">
 <link rel="stylesheet" href="../asset/css/shell.css">
 </head>
@@ -19,27 +19,27 @@
 <main id="topic" data-slug="breezeman-graph">
 <article class="topic">
 <section class="card" id="breezeman-graph" aria-labelledby="bg-title">
-  <p class="eyebrow">B4 · Breezeman Graph Engineering · Folder + Prompt + Scheduler + graph.yaml</p>
-  <h2 id="bg-title">宣告式資料流圖：以四個極簡原語取代笨重控制流 FSM</h2>
+  <p class="eyebrow">B4 · Breezeman Graph Engineering v2 · Skill + Loop + Graph（Loop × Loop）</p>
+  <h2 id="bg-title">宣告式原生圖引擎：Loop × Loop、post_hook 事件驅動與活體拓撲控制台</h2>
   <div class="psd">
-    <div class="psd-item problem"><span>問題</span><p>控制流 FSM 在長期自主研究裡膠水碼龐大，任一暫時異常（如盤中 journal 鎖定）就可能觸發 <code>PAUSE</code> 把整條排程關死；且單線迴圈難以同時深挖多個正交方向並跨分支融合。</p></div>
-    <div class="psd-item idea"><span>核心想法</span><p>以 <b>Folder + Prompt + Scheduler + <code>graph.yaml</code></b> 取代 FSM 引擎：節點只靠磁碟標準產物與確定性裁判（<code>grade.py</code>）交接，搭配三層 <code>write_scope</code> 隔離、<code>fresh</code> 上下文、<code>on_upstream_change</code> 零空轉與自適應降溫。</p></div>
-    <div class="psd-item data"><span>依據</span><p>實作於 <code>src/kentc_breezeman/graphs.py</code>、<code>runtime.py</code>、<code>app.py</code> 與 <code>kentc_agent/adapters/tools.py</code>，由 <code>test_breezeman.py</code>（264 項全套回歸測試）驗證。</p></div>
+    <div class="psd-item problem"><span>問題</span><p>微粒度控制流（如繁雜狀態機節點）膠水碼龐大、極易因暫時異常鎖死；單線長對話會發生上下文漂移；若 Graph 與 Task 各自維護狀態會產生雙重真相來源，而依賴 LLM 記憶評分與下游盲目輪詢會白白消耗大量 token。</p></div>
+    <div class="psd-item idea"><span>核心想法</span><p>回歸三個正交原語：<b>Skill（怎麼做）</b>、<b>Loop（Skill/Prompt ＋ 護欄與排程）</b>、<b>Graph（Loop × Loop）</b>。以 <code>graph.yaml</code> 作為唯一真相來源（零手動 Sync），透過 <b>Write 硬白名單 / Read 軟引導</b>、Runtime 確定性 <code>post_hook</code>、持久化 <code>events.jsonl</code> 與 <code>on_event</code> 事件合併喚醒，串起多路平行探索與閉環回饋。</p></div>
+    <div class="psd-item data"><span>依據</span><p>實作於 <code>src/kentc_breezeman/graphs.py</code>、<code>runtime.py</code>、<code>app.py</code>、<code>web/breezeman/</code> 與 <code>examples/graph-template/</code>，由 265 項全套回歸測試驗證（含 <code>test_graph_v2_post_hook_on_event_skill_inputs_and_toggle</code>）。</p></div>
   </div>
 
-  <h3 class="part problem" id="problem" data-step="1">問題：為什麼控制流 FSM 不適合長期自主演化</h3>
-  <ul class="problem-list">
-    <li><b>控制流脆弱易鎖死</b>：10 狀態機把「工程維護」與「發散式探索」綁在一起，一個非預期的暫時條件就能讓整體進入 <code>PAUSE</code> 終態並關閉排程。</li>
-    <li><b>單線上下文漂移</b>：同一個對話長跑 20 輪後，即使經過壓縮，舊失敗思路仍會錨定新點子，且 token 成本持續攀升。</li>
-    <li><b>多路並行缺乏物理隔離</b>：若只靠 Prompt 提醒邊界，代理在除錯時仍可能誤改生產設定檔或覆寫其他研究分支的資料夾。</li>
-    <li><b>盲目定時空轉</b>：下游整合節點若固定每小時喚醒，即使上游尚未產出新結果，仍會白白消耗 LLM token。</li>
-  </ul>
+  <h3 class="part idea" id="primitives" data-step="1">核心抽象：三個正交原語（Skill · Loop · Graph）</h3>
+  <p class="sub">Agentic Graph Engineering 的核心不是編織微粒度的 <code>if/else</code> 控制流節點，而是 <b>Loop × Loop</b>——讓多個各自具備護欄的自主迴圈透過共享產物與事件匯流排協同演化。</p>
+  <div class="tablewrap"><table><caption>Breezeman v2 三層原語責任邊界</caption><thead><tr><th scope="col">原語</th><th scope="col">定義公式</th><th scope="col">職責邊界（100% 領域無關）</th></tr></thead><tbody>
+    <tr><td><b>Skill</b></td><td><code>SKILL.md</code>（＋ 配套腳本）</td><td><b>HOW（能力）</b>：純方法論與檢核標準，無狀態、不寫死專案路徑，可跨專案重用。</td></tr>
+    <tr><td><b>Loop</b></td><td><code>Skill / Prompt</code> ＋ <code>Harness</code></td><td><b>WHEN / WHERE / GUARDRAIL</b>：一個可獨立執行的節點，綁定 <code>inputs</code>、<code>write_scope</code>、<code>post_hook</code>、<code>trigger</code>、<code>context_mode</code> 與 <code>budget</code>。</td></tr>
+    <tr><td><b>Graph</b></td><td><code>Loop × Loop</code></td><td><b>DATAFLOW（拓撲與閉環）</b>：多個 Loop 透過 <code>depends_on</code>、<code>post_hook</code> 事件與回饋板（<code>feedback_board</code>）構成的宣告式資料流圖。</td></tr>
+  </tbody></table></div>
 
-  <h3 class="part idea" id="topology" data-step="2">核心想法一：閉環 Map → Verify → Reduce 資料流圖</h3>
-  <p class="sub">每個 Graph 是一個高內聚資料夾（<code>graphs/&lt;name&gt;/</code>），將 <code>graph.yaml</code> 與所有節點的 <code>*.prompt.md</code> 放在一起。底層 100% 透過 <b>Sync to Tasks</b> 同步為 Breezeman 原生 Task 與排程，零額外狀態機執行引擎。</p>
+  <h3 class="part idea" id="topology" data-step="2">架構拓撲：Explorer 輪詢 → Runtime post_hook → EventBus → Reducer 喚醒</h3>
+  <p class="sub">上游 Explorer 負責主動發起新假設，保留穩定的定時輪詢（<code>trigger: interval</code>）；下游 Reducer 改為事件驅動（<code>trigger: on_event</code>），只有上游確定性 <code>post_hook</code> 產出符合 <code>when</code> 條件（例如 <code>verdict == 'KEEP'</code>）的事件時才經 <code>debounce_sec</code> 即時喚醒，執行中收到新事件自動合併成 <code>pending_rerun</code>。</p>
 
   <div class="diagram-box">
-    <svg viewBox="0 0 860 300" width="860" height="300" role="img" aria-label="宣告式資料流圖與閉環反饋架構圖" style="font-family:var(--sans)">
+    <svg viewBox="0 0 860 310" width="860" height="310" role="img" aria-label="Breezeman v2 Loop x Loop 與 post_hook 事件驅動架構圖" style="font-family:var(--sans)">
       <defs>
         <marker id="gf-arr" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6.5" markerHeight="6.5" orient="auto-start-reverse">
           <path d="M 0 1.2 L 9 5 L 0 8.8 z" fill="#334155"/>
@@ -50,68 +50,121 @@
       </defs>
 
       <!-- Explorers column -->
-      <text x="135" y="24" text-anchor="middle" font-size="11" font-weight="700" fill="#64748b">EXPLORERS（獨立 write_scope · fresh context）</text>
+      <text x="135" y="24" text-anchor="middle" font-size="11" font-weight="700" fill="#64748b">EXPLORER LOOPS（interval · fresh · write_scope）</text>
       <rect x="25" y="38" width="220" height="54" rx="8" fill="#e9f5ef" stroke="#08724f" stroke-width="1.5"/>
-      <text x="135" y="60" text-anchor="middle" font-size="12" font-weight="700" fill="#08724f">Pod 1 · v16-trend-macd</text>
-      <text x="135" y="79" text-anchor="middle" font-size="10.5" fill="#475569">45m · write: pods/trend_macd/</text>
+      <text x="135" y="60" text-anchor="middle" font-size="12" font-weight="700" fill="#08724f">Loop A · Explorer</text>
+      <text x="135" y="79" text-anchor="middle" font-size="10.5" fill="#475569">45m · write: out/worker-a/</text>
 
       <rect x="25" y="106" width="220" height="54" rx="8" fill="#e9f5ef" stroke="#08724f" stroke-width="1.5"/>
-      <text x="135" y="128" text-anchor="middle" font-size="12" font-weight="700" fill="#08724f">Pod 2 · v16-vix-macro</text>
-      <text x="135" y="147" text-anchor="middle" font-size="10.5" fill="#475569">45m · write: pods/vix_macro/</text>
+      <text x="135" y="128" text-anchor="middle" font-size="12" font-weight="700" fill="#08724f">Loop B · Explorer</text>
+      <text x="135" y="147" text-anchor="middle" font-size="10.5" fill="#475569">45m · write: out/worker-b/</text>
 
       <rect x="25" y="174" width="220" height="54" rx="8" fill="#e9f5ef" stroke="#08724f" stroke-width="1.5"/>
-      <text x="135" y="196" text-anchor="middle" font-size="12" font-weight="700" fill="#08724f">Pod 3 · v16-intraday</text>
-      <text x="135" y="215" text-anchor="middle" font-size="10.5" fill="#475569">45m · write: pods/intraday/</text>
+      <text x="135" y="196" text-anchor="middle" font-size="12" font-weight="700" fill="#08724f">Loop C · Explorer</text>
+      <text x="135" y="215" text-anchor="middle" font-size="10.5" fill="#475569">45m · write: out/worker-c/</text>
 
-      <!-- Verifier Gate -->
-      <rect x="315" y="96" width="165" height="74" rx="10" fill="#fff5de" stroke="#d97706" stroke-width="1.5" stroke-dasharray="5 3"/>
-      <text x="397" y="124" text-anchor="middle" font-size="12" font-weight="700" fill="#865500">Deterministic Gate</text>
-      <text x="397" y="143" text-anchor="middle" font-size="10.5" fill="#475569">grade.py（純程式裁判）</text>
-      <text x="397" y="159" text-anchor="middle" font-size="10" fill="#865500">僅 KEEP 產物進入下游</text>
+      <!-- Runtime post_hook + EventBus -->
+      <rect x="305" y="88" width="185" height="90" rx="10" fill="#fff5de" stroke="#d97706" stroke-width="1.5" stroke-dasharray="5 3"/>
+      <text x="397" y="114" text-anchor="middle" font-size="12" font-weight="700" fill="#865500">Runtime post_hook</text>
+      <text x="397" y="134" text-anchor="middle" font-size="10.5" fill="#475569">確定性裁判 · 解析 {latest_dir}</text>
+      <text x="397" y="152" text-anchor="middle" font-size="10" fill="#865500">寫入 events.jsonl（KEEP/REJECT）</text>
+      <text x="397" y="168" text-anchor="middle" font-size="10" fill="#865500">更新 stale_cooldown 計數器</text>
 
       <!-- Reducer -->
-      <text x="695" y="24" text-anchor="middle" font-size="11" font-weight="700" fill="#64748b">REDUCER（on_upstream_change）</text>
+      <text x="695" y="24" text-anchor="middle" font-size="11" font-weight="700" fill="#64748b">REDUCER LOOP（on_event · coalesce）</text>
       <rect x="555" y="88" width="280" height="90" rx="10" fill="#edf3fd" stroke="#245db2" stroke-width="1.6"/>
-      <text x="695" y="114" text-anchor="middle" font-size="12.5" font-weight="700" fill="#1e3a8a">Pod 4 · v16-integrator</text>
-      <text x="695" y="135" text-anchor="middle" font-size="10.5" fill="#334155">相關性矩陣 · IS 權重融合 · 反方審稿</text>
+      <text x="695" y="114" text-anchor="middle" font-size="12.5" font-weight="700" fill="#1e3a8a">Reducer · Meta-Integrator</text>
+      <text x="695" y="135" text-anchor="middle" font-size="10.5" fill="#334155">when: verdict == 'KEEP'（debounce 5s）</text>
       <text x="695" y="155" text-anchor="middle" font-size="10.5" fill="#1e3a8a">輸出：LEADERBOARD.md + steering notes</text>
 
       <!-- Forward edges -->
-      <path d="M 245 65 L 285 65 L 285 118 L 312 118" fill="none" stroke="#334155" stroke-width="1.5" marker-end="url(#gf-arr)"/>
-      <line x1="245" y1="133" x2="312" y2="133" stroke="#334155" stroke-width="1.5" marker-end="url(#gf-arr)"/>
-      <path d="M 245 201 L 285 201 L 285 148 L 312 148" fill="none" stroke="#334155" stroke-width="1.5" marker-end="url(#gf-arr)"/>
-      <line x1="480" y1="133" x2="552" y2="133" stroke="#334155" stroke-width="1.6" marker-end="url(#gf-arr)"/>
+      <path d="M 245 65 L 280 65 L 280 116 L 302 116" fill="none" stroke="#334155" stroke-width="1.5" marker-end="url(#gf-arr)"/>
+      <line x1="245" y1="133" x2="302" y2="133" stroke="#334155" stroke-width="1.5" marker-end="url(#gf-arr)"/>
+      <path d="M 245 201 L 280 201 L 280 150 L 302 150" fill="none" stroke="#334155" stroke-width="1.5" marker-end="url(#gf-arr)"/>
+      <line x1="490" y1="133" x2="552" y2="133" stroke="#334155" stroke-width="1.6" marker-end="url(#gf-arr)"/>
 
       <!-- Feedback loop -->
-      <path d="M 695 178 L 695 268 L 135 268 L 135 232" fill="none" stroke="#245db2" stroke-width="1.5" stroke-dasharray="6 4" marker-end="url(#gf-blue)"/>
-      <text x="415" y="261" text-anchor="middle" font-size="11" font-weight="600" fill="#245db2">↺ 閉環反饋邊：Explorers 每輪讀取 LEADERBOARD.md 的 steering notes 修正下一輪探索方向</text>
+      <path d="M 695 178 L 695 274 L 135 274 L 135 232" fill="none" stroke="#245db2" stroke-width="1.5" stroke-dasharray="6 4" marker-end="url(#gf-blue)"/>
+      <text x="415" y="266" text-anchor="middle" font-size="11" font-weight="600" fill="#245db2">↺ 閉環回饋邊：Explorers 下一輪透過 inputs 讀取 LEADERBOARD.md 與領域摘要，持續收斂方向</text>
     </svg>
-    <p class="diagram-cap">圖 B4-1：Filesystem as State 的閉環演化資料流圖；任何 Pod 獨立運行與隔離，靠標準產物契約交接。</p>
+    <p class="diagram-cap">圖 B4-1：Breezeman v2 原生資料流圖；Explorer 定時探索、Runtime 確定性計分並落盤事件、Reducer 依 KEEP 事件即時喚醒並寫回回饋板。</p>
   </div>
 
-  <h3 class="part idea" id="guardrails" data-step="3">核心想法二：四大執行期護欄與效率機制</h3>
+  <h3 class="part idea" id="schema" data-step="3">通用 <code>graph.yaml</code>（v2）標準 Schema</h3>
+  <p class="sub">完整可複製範本位於 <code>examples/graph-template/graph.yaml</code>。<code>graph.yaml</code> 不含任何領域專屬欄位，為所有節點、契約與排程的唯一真相來源：</p>
+  <pre><code>name: graph-template
+version: 2
+description: Domain-agnostic Breezeman v2 Dataflow Graph (Loop x Loop).
+
+contracts:
+  verifier_cmd: "python3 graphs/graph-template/scripts/verify.py {latest_dir}"
+  feedback_board: out/LEADERBOARD.md
+  auto_revert_violations: true
+
+nodes:
+  - id: worker-a
+    role: explorer
+    workspace: "."
+    # 能力來源二選一：同資料夾局部 prompt_file，或跨專案全域 skill
+    prompt_file: worker-a.prompt.md     # 或 skill: my-reusable-skill
+    inputs:                             # 軟引導輸入（具名角色 -> 路徑，自動注入 READ-ONLY INPUTS）
+      brief: docs/BRIEF.md
+      leaderboard: out/LEADERBOARD.md
+      data: data/
+    write_scope:                        # 三層硬寫入沙盒（ToolContext + Prompt + Git Auto-Revert）
+      - out/worker-a/
+    outputs:
+      - out/worker-a/*/result.json
+    post_hook:                          # Runtime 確定性後置裁判（非 LLM 自行呼叫）
+      cmd: "python3 graphs/graph-template/scripts/verify.py {latest_dir}"
+      verdict_file: "{latest_dir}/result.json"
+      timeout_sec: 120
+    budget:
+      max_daily_runs: 12
+      stale_cooldown_after: 4
+    schedule:
+      enabled: false                    # UI 按 ▶ On / ⏸ 直接寫回此欄位
+      interval_min: 45
+      context_mode: fresh
+      trigger: interval
+
+  - id: reducer
+    role: reducer
+    depends_on: [worker-a]
+    workspace: "."
+    prompt_file: reducer.prompt.md
+    inputs:
+      brief: docs/BRIEF.md
+      upstream_outputs: out/worker-a/
+    write_scope: [out/reducer/, out/LEADERBOARD.md]
+    outputs: [out/LEADERBOARD.md]
+    budget: { max_daily_runs: 12 }
+    schedule:
+      enabled: false
+      interval_min: 30
+      context_mode: fresh
+      trigger: on_event                 # 事件驅動（零空轉）
+      when: "verdict == 'KEEP'"
+      debounce_sec: 5                   # 執行中收到新事件自動合併為 pending_rerun
+      fallback_interval_min: 180        # 選配低頻兜底掃描</code></pre>
+
+  <h3 class="part idea" id="guardrails" data-step="4">四大核心工程機制</h3>
   <ul class="problem-list">
-    <li><b>三層 <code>write_scope</code> 隔離</b>：
-      (1) 硬護欄：<code>ToolContext.allowed_write_roots</code> 在 <code>tools.py::inside()</code> 直接攔截越界的 <code>write</code> / <code>edit</code> 呼叫（同時支援資料夾與單檔）；
-      (2) 軟護欄：<code>Sync to Tasks</code> 自動把 <code>write_scope</code>、<code>read_only_inputs</code>、<code>verifier_cmd</code> 寫入 Task 的 pinned <code>requirements</code>；
-      (3) 事後審計：每輪排程前後比對 <code>git status --porcelain</code>，若 <code>bash</code> 越界改動追蹤檔即標記 <code>scope_violation</code> 並自動 <code>git checkout --</code> 還原。</li>
-    <li><b>無狀態乾淨喚醒（<code>context_mode: fresh</code>）</b>：排程喚醒前呼叫 <code>chat.clear_context("all")</code> 清空前輪 live messages，保留磁碟 journal、pinned requirements 與 <code>write_scope</code>，防止上下文漂移並大幅節省 token。</li>
-    <li><b>資產新鮮度觸發（<code>trigger: on_upstream_change</code>）</b>：<code>sync_graph_to_tasks</code> 自動收集 <code>depends_on</code> 節點的 <code>outputs</code> 作為 <code>watch_globs</code>；排程器以純 Python 檢查檔案 <code>mtime</code>，上游無新產物直接標 <code>skipped_idle</code>（0 token 空轉）。</li>
-    <li><b>每日上限與自適應降溫（<code>budget</code>）</b>：<code>max_daily_runs</code> 依 UTC 日期控管每日最高執行次數（達標標 <code>budget_reached</code>）；<code>stale_cooldown_after</code> 在連續 <code>REJECT</code> 後自動將間隔倍增降溫（上限 4x），一旦產出 <code>KEEP</code> 立刻恢復原速。</li>
+    <li><b>Write 硬白名單 / Read 軟引導（不鎖死讀取）</b>：寫入具不可逆副作用，因此 <code>write_scope</code> 以三層硬鎖（<code>ToolContext.allowed_write_roots</code> ＋ pinned requirements ＋ post-run <code>git status</code> 自動還原，完整支援 symlink 解析）嚴格隔離；讀取無副作用，<code>inputs</code> 採軟引導注入以省 token 並保留 agent 查閱腳本與除錯的能力。</li>
+    <li><b>單一真相來源（零手動 Sync）</b>：取消舊版手動 <code>Sync to Tasks ↻</code> 按鈕；<code>PUT /api/graphs/{name}</code>（UI <code>Validate &amp; Apply</code>）與 <code>POST /api/graphs/{name}/nodes/{id}/toggle</code> 會直接更新 <code>graph.yaml</code> 並即時 reconcile 活體 Runtime。</li>
+    <li><b>確定性 <code>post_hook</code> ＋ 持久化事件流（<code>events.jsonl</code>）</b>：LLM 結束後由 Runtime 執行 <code>post_hook</code> 解析 <code>{latest_dir}</code> 與 <code>verdict</code>，落盤至 <code>.breezeman/graphs/&lt;name&gt;/events.jsonl</code>，即時喚醒下游 <code>on_event</code> 節點並精準驅動 <code>stale_cooldown_after</code>（連續 <code>REJECT</code> 自動降頻至最多 4x，<code>KEEP</code> 立刻復原）。</li>
+    <li><b>活體拓撲控制台（Live Topology Control Plane）</b>：點左側 <b>+ Graph</b> 時，左側欄自動切換為 <b>GRAPHS</b> 自動發現清單，釋放 100% 中間畫布顯示即時節點燈號（<code>RUNNING / IDLE / COOLDOWN / PAUSED</code>）、當日配額、<code>KEEP/REJECT</code> 徽章、卡片內 <b>▶ Run</b>（單次觸發）與 <b>▶ On / ⏸</b>（排程開關）以及底部 <b>Event Stream</b>；右側 Live Panel 保持開啟，YAML 編輯器收折於右上角 <b>Edit YAML</b>。</li>
   </ul>
 
-  <h3 class="part idea" id="ui" data-step="4">核心想法三：Breezeman UI 視覺化與左側群組收斂</h3>
-  <p class="sub">左側面板提供 <b>+ Graph</b> 專區，包含 <b>Topology Visualizer</b>（點節點直接切換編輯同資料夾下的 <code>*.prompt.md</code>）、<code>Validate &amp; Save</code> 與一鍵 <code>Sync to Tasks ↻</code>。同步後的 Task 在左側任務列表自動收斂為可折疊的 <code>GRAPH</code> 群組，並以 <code>E</code>（Explorer）／<code>R</code>（Reducer）徽章區分角色；右側 Live 面板改採倒序（最新置頂），主聊天區僅顯示最終 LLM 回覆。</p>
-
   <h3 class="part data" id="data" data-step="5">依據：程式對照與回歸測試</h3>
-  <div class="tablewrap"><table><caption>Graph Engineering 實作與驗證對照表</caption><thead><tr><th scope="col">能力</th><th scope="col">實作位置</th><th scope="col">回歸測試</th></tr></thead><tbody>
-    <tr><td><code>graph.yaml</code> 驗證、同資料夾 Prompt 讀寫與冪等 <code>Sync to Tasks</code></td><td><code>src/kentc_breezeman/graphs.py</code>（<code>parse_graph_yaml</code>、<code>save_graph</code>、<code>sync_graph_to_tasks</code>）</td><td><code>test_breezeman.py::test_graphs_crud_and_sync_to_tasks</code></td></tr>
-    <tr><td>硬護欄：<code>ToolContext.allowed_write_roots</code> 攔截越界 <code>write</code> / <code>edit</code></td><td><code>src/kentc_agent/adapters/tools.py</code>（<code>inside</code>）、<code>runtime.py</code>（<code>Chat.set_write_scope</code>）</td><td><code>test_breezeman.py::test_graphs_crud_and_sync_to_tasks</code></td></tr>
-    <tr><td><code>context_mode: fresh</code>、<code>on_upstream_change</code>、每日預算與自適應降溫</td><td><code>src/kentc_breezeman/runtime.py</code>（<code>tick_schedules</code>、<code>_on_schedule_complete</code>）</td><td><code>test_breezeman.py::test_graph_fresh_context_upstream_trigger_budget_cooldown_and_audit</code></td></tr>
-    <tr><td>Post-Run Git <code>write_scope</code> 審計與自動還原</td><td><code>src/kentc_breezeman/graphs.py</code>（<code>git_dirty_paths</code>、<code>audit_write_scope</code>）</td><td><code>test_breezeman.py::test_graph_fresh_context_upstream_trigger_budget_cooldown_and_audit</code></td></tr>
-    <tr><td>REST API、<code>+ Graph</code> 視覺化編輯器與左側可折疊群組</td><td><code>app.py</code>（<code>/api/graphs*</code>）、<code>web/breezeman/index.html</code>、<code>breezeman.js</code>、<code>breezeman.css</code></td><td><code>node --check breezeman.js</code> ＋ 264 項全套 pytest</td></tr>
+  <div class="tablewrap"><table><caption>Graph Engineering v2 實作與驗證對照表</caption><thead><tr><th scope="col">能力</th><th scope="col">實作位置</th><th scope="col">回歸測試</th></tr></thead><tbody>
+    <tr><td><code>graph.yaml</code> v2 解析（<code>skill</code> / <code>prompt_file</code>、具名 <code>inputs</code>、<code>post_hook</code>、<code>on_event</code>）</td><td><code>src/kentc_breezeman/graphs.py</code>（<code>parse_graph_yaml</code>、<code>sync_graph_to_tasks</code>）</td><td><code>test_breezeman.py::test_graph_v2_post_hook_on_event_skill_inputs_and_toggle</code></td></tr>
+    <tr><td>確定性 <code>post_hook</code>、<code>events.jsonl</code> 與下游事件喚醒／合併防撞</td><td><code>graphs.py</code>（<code>run_post_hook</code>、<code>append_graph_event</code>）、<code>runtime.py</code>（<code>_settle_scheduled_occurrence</code>）</td><td><code>test_breezeman.py::test_graph_v2_post_hook_on_event_skill_inputs_and_toggle</code></td></tr>
+    <tr><td>三層 <code>write_scope</code> 硬隔離、<code>fresh</code> 上下文、每日配額與自適應冷卻</td><td><code>kentc_agent/adapters/tools.py</code>、<code>graphs.py</code>（<code>audit_write_scope</code>）、<code>runtime.py</code></td><td><code>test_breezeman.py::test_graph_fresh_context_upstream_trigger_budget_cooldown_and_audit</code></td></tr>
+    <tr><td>單一真相來源 API（自動 reconcile、<code>/status</code>、<code>/run</code>、<code>/toggle</code>）與活體拓撲控制台</td><td><code>app.py</code>（<code>/api/graphs*</code>）、<code>web/breezeman/index.html</code>、<code>breezeman.js</code>、<code>breezeman.css</code></td><td><code>node --check breezeman.js</code> ＋ 265 項全套 pytest</td></tr>
+    <tr><td>通用領域無關 v2 參考範本</td><td><code>examples/graph-template/</code>（<code>graph.yaml</code>、<code>*.prompt.md</code>、<code>README.md</code>）</td><td><code>parse_graph_yaml</code> 驗證通過</td></tr>
   </tbody></table></div>
-  <p class="source">實作與全文對照：<a href="../graph-engineering-design.md">graph-engineering-design.md</a><a href="../../src/kentc_breezeman/graphs.py">graphs.py</a><a href="../../src/kentc_breezeman/runtime.py">runtime.py</a><a href="../../src/kentc_agent/adapters/tools.py">tools.py</a></p>
+  <p class="source">實作與範本對照：<a href="../../examples/graph-template/graph.yaml">graph-template/graph.yaml</a><a href="../graph-engineering-design.md">graph-engineering-design.md</a><a href="../../src/kentc_breezeman/graphs.py">graphs.py</a><a href="../../src/kentc_breezeman/runtime.py">runtime.py</a></p>
 </section>
 </article>
 <nav class="pager" aria-label="上一篇與下一篇" data-pager></nav>
