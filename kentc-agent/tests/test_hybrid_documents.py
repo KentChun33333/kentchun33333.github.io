@@ -216,3 +216,40 @@ def test_read_document_end_to_end_uses_hybrid_subagent(make_ctx, tmp_path):
     assert "1,500,000" in out
     assert "hybrid prompt triage kept 5/25 units" in out
     assert len(seen_prompts) == 1  # single fast text LLM call instead of 25-page map-reduce
+
+
+def test_ocr_client_defaults_avg_score_and_auto_launch(monkeypatch):
+    from kentc_agent.adapters.documents.hybrid import ocr as ocr_mod
+
+    s = Settings()
+    assert s.doc_ocr_url == "http://127.0.0.1:8866/ocr"
+    assert s.doc_ocr_auto_start is True
+
+    # avg_score parsing (paddle_ocr_server.py wire format)
+    parsed = ocr_mod._parse_response('{"text": "Hello 123", "avg_score": 0.91}', "application/json")
+    assert parsed.ok and parsed.text == "Hello 123" and parsed.confidence == 0.91
+
+    # Auto-launch when localhost health check initially fails, then succeeds after Popen
+    ocr_mod._LAUNCH_COOLDOWN.clear()
+    health_calls = {"n": 0}
+    spawned: list[list[str]] = []
+
+    def fake_healthy(self, timeout_sec: float = 0.8) -> bool:
+        health_calls["n"] += 1
+        return health_calls["n"] >= 3  # False before launch, True after launch
+
+    def fake_popen(cmd, **kwargs):
+        spawned.append(list(cmd))
+        return object()
+
+    monkeypatch.setattr(OCRClient, "is_healthy", fake_healthy)
+    monkeypatch.setattr(ocr_mod.subprocess, "Popen", fake_popen)
+
+    client = OCRClient(
+        "http://127.0.0.1:18866/ocr",
+        auto_start=True,
+        launch_cmd="python3 -m custom_ocr --port 18866",
+        startup_wait_sec=2.0,
+    )
+    assert client.ensure_running() is True
+    assert spawned == [["python3", "-m", "custom_ocr", "--port", "18866"]]

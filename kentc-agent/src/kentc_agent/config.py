@@ -56,8 +56,10 @@ class Settings:
     doc_image_px: int = 1400           # longest side of a rendered PDF page / downscaled image
     doc_render: str = "auto"           # auto | always | never: render PDF pages as images
     doc_hybrid: bool = True            # enable hybrid router (PyMuPDF + OCR + Vision Gate + Prompt Triage)
-    doc_ocr_url: str = ""              # optional HTTP OCR endpoint (local PaddleOCR / Coordinator); "" = disabled
+    doc_ocr_url: str = "http://127.0.0.1:8866/ocr"  # default local OCR microservice ("" disables OCR)
     doc_ocr_token: str = ""            # optional Bearer token for remote OCR gateway
+    doc_ocr_auto_start: bool = True    # auto-launch local OCR server if localhost endpoint is not running
+    doc_ocr_launch_cmd: str = ""       # optional custom launch command; "" uses built-in RapidOCR server
     doc_triage_threshold: int = 12     # run prompt-driven triage when document exceeds this many units
     doc_triage_top_k: int = 10         # max units kept by prompt-driven triage (anchor + top hits)
     show_reasoning: bool = True

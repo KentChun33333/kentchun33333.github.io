@@ -23,9 +23,11 @@ from .vision_gate import evaluate_vision_gate
 def _ocr_client(ctx: ToolContext) -> OCRClient:
     s = ctx.settings
     return OCRClient(
-        url=getattr(s, "doc_ocr_url", "") or "",
+        url=getattr(s, "doc_ocr_url", "http://127.0.0.1:8866/ocr") or "",
         token=getattr(s, "doc_ocr_token", "") or "",
         verify_tls=bool(getattr(s, "verify_tls", True)),
+        auto_start=bool(getattr(s, "doc_ocr_auto_start", True)),
+        launch_cmd=getattr(s, "doc_ocr_launch_cmd", "") or "",
     )
 
 
