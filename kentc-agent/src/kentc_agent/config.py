@@ -55,6 +55,11 @@ class Settings:
     doc_max_images: int = 4            # page images per sub-agent call
     doc_image_px: int = 1400           # longest side of a rendered PDF page / downscaled image
     doc_render: str = "auto"           # auto | always | never: render PDF pages as images
+    doc_hybrid: bool = True            # enable hybrid router (PyMuPDF + OCR + Vision Gate + Prompt Triage)
+    doc_ocr_url: str = ""              # optional HTTP OCR endpoint (local PaddleOCR / Coordinator); "" = disabled
+    doc_ocr_token: str = ""            # optional Bearer token for remote OCR gateway
+    doc_triage_threshold: int = 12     # run prompt-driven triage when document exceeds this many units
+    doc_triage_top_k: int = 10         # max units kept by prompt-driven triage (anchor + top hits)
     show_reasoning: bool = True
     trace: bool = True              # operation trace: .kentc-agent/traces/<session id>.jsonl
     persona_path: str = ""           # explicit protected persona file; parsing workers do not inherit it

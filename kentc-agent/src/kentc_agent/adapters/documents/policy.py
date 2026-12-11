@@ -14,9 +14,16 @@ from ..filetypes import DOC_SUFFIXES, reject_unsupported
 from ..tools import ToolContext, page, rel
 from .budget import map_chunks, merge_notes, reduce_notes
 from .common import DIGEST_MERGE, DIGEST_TASK, TRANSCRIBE_TASK, Source, kind_of, split_text
+from .hybrid import load_hybrid_source
 from .loaders import load_source
 
-CACHE_VERSION = "9"
+CACHE_VERSION = "10"
+
+
+def _load_for_policy(ctx: ToolContext, path: Path, *, question: str | None = None, pages: str | None = None) -> Source:
+    if getattr(ctx.settings, "doc_hybrid", True) and kind_of(path) in ("pdf", "image", "xlsx"):
+        return load_hybrid_source(ctx, path, question=question, pages=pages)
+    return load_source(ctx, path, pages)
 
 
 def answer(ctx: ToolContext, path: Path, question: str, pages: str | None = None) -> str:
@@ -25,7 +32,7 @@ def answer(ctx: ToolContext, path: Path, question: str, pages: str | None = None
     cached = cache_get(ctx, key, path)
     if cached is not None:
         return cached
-    src = load_source(ctx, path, pages)
+    src = _load_for_policy(ctx, path, question=question, pages=pages)
     task = (f"Extract everything relevant to this question, citing where it appears (page, sheet/row, slide, "
             f"e-mail): {question}\nIf nothing here is relevant, reply exactly: Nothing relevant.")
     notes = map_chunks(ctx, src, task, "reading")
@@ -42,7 +49,7 @@ def document_digest(ctx: ToolContext, path: Path, pages: str | None = None) -> t
     if full_f.is_file() and digest_f.is_file():
         ctx.events.status("document", f"{path.name}: cached result")
         return full_f.read_text(encoding="utf-8"), json.loads(digest_f.read_text(encoding="utf-8"))
-    src = load_source(ctx, path, pages)
+    src = _load_for_policy(ctx, path, question=None, pages=pages)
     if src.kind in ("pdf", "image"):
         notes = map_chunks(ctx, src, TRANSCRIBE_TASK, "transcribing")
         full = f"# {src.title}\n{source_footer(ctx, src)}\n" + "\n\n".join(f"## {span}\n\n{text}" for span, text in notes)
@@ -115,7 +122,7 @@ def read_document(ctx: ToolContext, path: Path, question: str | None = None, pag
         return route_document(ctx, path, pages)
     if pages:
         raise ToolError("pages applies to PDFs only; use offset/limit for lines of the converted text")
-    src = load_source(ctx, path)
+    src = _load_for_policy(ctx, path, question=question)
     text = src.markdown() + ("\n\n" + source_footer(ctx, src) if src.attachments or src.notes else "")
     if offset is not None or limit is not None:
         return page(text, offset, limit, ctx, "the converted text")
@@ -148,7 +155,11 @@ def cache_key(ctx: ToolContext, path: Path, op: str, request: str | None, pages:
     with path.open("rb") as f:
         for block in iter(lambda: f.read(1 << 20), b""):
             h.update(block)
-    for part in (CACHE_VERSION, op, ctx.llm.info().id, request or "", pages or "", s.doc_render, str(s.doc_image_px)):
+    for part in (
+        CACHE_VERSION, op, ctx.llm.info().id, request or "", pages or "", s.doc_render, str(s.doc_image_px),
+        str(getattr(s, "doc_hybrid", True)), getattr(s, "doc_ocr_url", ""),
+        str(getattr(s, "doc_triage_threshold", 12)), str(getattr(s, "doc_triage_top_k", 10)),
+    ):
         h.update(b"\0" + part.encode())
     return h.hexdigest()[:32]
 
