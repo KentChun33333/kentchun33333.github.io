@@ -22,7 +22,7 @@
 
 * { box-sizing: border-box }
 [hidden] { display: none !important }
-html, body { height: 100% }
+html, body { height: 100%; height: 100dvh }
 body { margin: 0; background: var(--bg); color: var(--ink); font-family: 'DM Sans', Arial, sans-serif; font-size: 14px; overflow: hidden }
 button, input, textarea, select { font: inherit; color: inherit }
 button { cursor: pointer }
@@ -40,16 +40,16 @@ a { color: var(--blue-text) }
 /* ------------------------------------------------------------------ sidebar navigation */
 .brand { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; column-gap: 6px; flex: 1; min-width: 0; line-height: 1.15 }
 .brand-mark { grid-row: span 2; width: 28px; height: 28px; color: var(--accent-text); border: 2px solid var(--accent); background: var(--accent-soft); border-radius: 9px; display: grid; place-items: center; font: 700 16px var(--serif) }
-.brand strong { font: 700 22px/1.05 var(--serif); letter-spacing: -.025em; white-space: nowrap }
+.brand strong { font: 700 22px/1.05 var(--serif); letter-spacing: -.025em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
 .brand small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--accent-text); font-size: 11px; font-weight: 600; letter-spacing: .07em }
-.side-status { padding: 9px 12px; border-top: 1px solid var(--line2) }
+.side-status { padding: 9px 12px; border-top: 1px solid var(--line2); min-width: 0 }
 .pill { display: flex; align-items: center; gap: 8px; color: var(--muted); font: 600 10px var(--mono); min-width: 0 }
 .pill span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
 .pill .dot, .conn .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); flex: none }
 .pill.ok .dot, .conn.ok .dot { background: var(--green); box-shadow: 0 0 0 3px var(--greensoft) }
 .pill.bad .dot, .conn.bad .dot { background: var(--red); box-shadow: 0 0 0 3px var(--redsoft) }
 .pill.busy .dot, .conn.busy .dot { background: var(--amber); animation: pulse 1.2s infinite }
-.left-actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(84px, 1fr)); gap: 6px; padding: 8px 12px; border-bottom: 1px solid var(--line) }
+.left-actions { display: grid; grid-template-columns: repeat(auto-fit, minmax(78px, 1fr)); gap: 6px; padding: 8px 12px; border-bottom: 1px solid var(--line) }
 .left-actions .btn.small { width: 100%; min-width: 0; min-height: 28px; gap: 4px; padding: 4px 6px; font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
 .left-actions .btn:focus-visible { outline-offset: -2px }
 
@@ -84,19 +84,24 @@ a { color: var(--blue-text) }
 /* ------------------------------------------------------------------ shell */
 .shell { height: 100%; display: grid; grid-template-columns: var(--left) minmax(0, 1fr) var(--right); grid-template-rows: minmax(0, 1fr);
   transition: grid-template-columns .25s cubic-bezier(.2, .8, .2, 1) }
+.shell.resizing { transition: none; user-select: none }
 .shell.left-closed { grid-template-columns: var(--rail) minmax(0, 1fr) var(--right) }
 .shell.right-closed { grid-template-columns: var(--left) minmax(0, 1fr) var(--rail) }
 .shell.left-closed.right-closed { grid-template-columns: var(--rail) minmax(0, 1fr) var(--rail) }
 
-.side { display: grid; grid-template-rows: auto 1fr; min-height: 0; min-width: 0; position: relative; overflow: hidden }
+.side { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto 1fr; min-height: 0; min-width: 0; position: relative; overflow: hidden }
 .side.left { background: var(--workspace-surface); border-right: 1px solid var(--line); grid-template-rows: auto auto minmax(0, 1fr) auto }
+.side-resizer { position: absolute; top: 0; right: 0; bottom: 0; width: 6px; cursor: col-resize; z-index: 15; transition: background .15s }
+.side-resizer:hover, .shell.resizing .side-resizer { background: rgb(16 84 66 / .22) }
+.side.closed .side-resizer { display: none }
 .side.right { background: var(--agent-surface); grid-column: 3; border-left: 1px solid var(--line) }
-.side-head { display: flex; align-items: center; gap: 8px; padding: 12px 14px; border-bottom: 1px solid var(--line2); min-height: 52px }
+.side-head { display: flex; align-items: center; gap: 8px; padding: 12px 14px; border-bottom: 1px solid var(--line2); min-height: 52px; min-width: 0 }
 .side-head.left-heading { padding: 10px 12px; min-height: 48px; border-bottom-color: var(--line) }
-.left-view { display: flex; flex-direction: column; min-height: 0 }
+.left-view { display: flex; flex-direction: column; min-height: 0; min-width: 0 }
 .side-head h2 { font-size: 12px; letter-spacing: .1em; margin: 0; flex: 1 }
 .side-actions { display: flex; gap: 6px }
-.side-body, .tab-body { min-height: 0; overflow-y: auto }
+.side-body, .tab-body { min-height: 0; min-width: 0; overflow-y: auto }
+.side.left .side-body { overflow: auto }
 .fold { border: 1px solid var(--line-strong); background: var(--paper); color: var(--ink); font-size: 16px; width: 24px; height: 24px; border-radius: 5px; flex: none; padding: 0 }
 .fold:hover { background: var(--raised); border-color: var(--ink) }
 .rail-label { display: none }
@@ -115,15 +120,15 @@ a { color: var(--blue-text) }
 .task-table { width: 100%; border-collapse: collapse; font-size: 12px; table-layout: fixed; font-variant-numeric: tabular-nums }
 .task-table th { position: sticky; top: 0; background: var(--panel); border-bottom: 1px solid var(--line); padding: 5px 8px; text-align: left;
   font: 600 10px var(--mono); color: var(--muted); letter-spacing: .04em; z-index: 1 }
-.task-table th:nth-child(2) { width: 76px }
-.task-table th:nth-child(3) { width: 46px; padding: 5px 4px }
+.task-table th:nth-child(2) { width: 72px }
+.task-table th:nth-child(3) { width: 52px; padding: 5px 4px }
 .task-row { cursor: pointer; border-bottom: 1px solid var(--line); transition: background .12s }
 :is(.task-row, .studio-row):hover { background: var(--panel) }
 :is(.task-row, .studio-row).current { background: var(--selected-bg); box-shadow: inset 0 0 0 2px var(--selected) }
 .task-row td { padding: 6px 8px; vertical-align: middle; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
 .task-row td:last-child { padding: 4px; text-align: right; white-space: nowrap }
-.task-name { font-weight: 600; display: flex; align-items: center; gap: 5px; overflow: hidden }
-.task-name span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.task-name { font-weight: 600; display: flex; align-items: center; gap: 5px; min-width: 0; overflow: hidden }
+.task-name span { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
 .task-busy { width: 6px; height: 6px; border-radius: 50%; background: var(--amber); flex: none; animation: pulse 1.2s infinite }
 .task-folder { font: 10.5px var(--mono); color: var(--muted) }
 .task-status { border: 1px solid var(--line-strong); border-radius: 99px; background: var(--paper); font: 600 10px var(--mono); padding: 2px 6px;
@@ -460,6 +465,7 @@ mark.cur { background: var(--amberline); color: var(--ink) }
 .shell.graph-mode { grid-template-columns: var(--left) minmax(0, 1fr) var(--right); }
 .shell.graph-mode.left-closed { grid-template-columns: var(--rail) minmax(0, 1fr) var(--right); }
 .shell.graph-mode.right-closed { grid-template-columns: var(--left) minmax(0, 1fr) var(--rail); }
+.shell.graph-mode.left-closed.right-closed { grid-template-columns: var(--rail) minmax(0, 1fr) var(--rail); }
 .graph-node-live { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-top: 6px; padding-top: 6px; border-top: 1px dashed var(--line); }
 .graph-node-actions { display: flex; gap: 4px; }
 .graph-mini-btn { font-size: 10px; padding: 2px 7px; border-radius: 5px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); cursor: pointer; font-family: var(--mono); }
@@ -531,5 +537,10 @@ mark.cur { background: var(--amberline); color: var(--ink) }
 .task-role-dot.reducer { background: var(--bluesoft); color: var(--blue-text); }
 @media (max-width: 900px) { .pl-grid { grid-template-columns: 1fr; } }
 @media (max-width: 860px) {
-  .shell:is(.dream-mode, .graph-mode) { grid-template-columns: var(--rail) minmax(0, 1fr); }
+  .side-resizer { display: none }
+  .shell:is(.dream-mode, .studio-mode) { grid-template-columns: var(--rail) minmax(0, 1fr); }
+  .shell.graph-mode,
+  .shell.graph-mode.left-closed,
+  .shell.graph-mode.right-closed,
+  .shell.graph-mode.left-closed.right-closed { grid-template-columns: var(--rail) minmax(0, 1fr) var(--rail); }
 }

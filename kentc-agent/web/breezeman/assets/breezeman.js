@@ -168,6 +168,45 @@
   $('#rightFold').onclick = () => setPanel('right', !panelOpen('right'));
   $$('.rail-label').forEach(r => { r.onclick = () => setPanel(r.closest('.side').id === 'leftPanel' ? 'left' : 'right', true); });
 
+  // Resizable left sidebar (drag handle, persisted in localStorage, double-click resets)
+  (() => {
+    const resizer = $('#leftResizer');
+    if (!resizer) return;
+    const MIN_W = 260, MAX_W = 560;
+    const applyWidth = w => {
+      if (w == null) {
+        document.documentElement.style.removeProperty('--left');
+        localStorage.removeItem('breezeman-left-width');
+        return;
+      }
+      const clamped = Math.max(MIN_W, Math.min(MAX_W, Math.round(w)));
+      document.documentElement.style.setProperty('--left', `${clamped}px`);
+      localStorage.setItem('breezeman-left-width', String(clamped));
+    };
+    const saved = Number(localStorage.getItem('breezeman-left-width'));
+    if (Number.isFinite(saved) && saved >= MIN_W && saved <= MAX_W) {
+      document.documentElement.style.setProperty('--left', `${Math.round(saved)}px`);
+    }
+    resizer.addEventListener('dblclick', () => applyWidth(null));
+    resizer.addEventListener('pointerdown', e => {
+      if (compactLayout.matches || !panelOpen('left')) return;
+      e.preventDefault();
+      resizer.setPointerCapture(e.pointerId);
+      const shell = $('#shell');
+      shell.classList.add('resizing');
+      const onMove = ev => applyWidth(ev.clientX);
+      const onUp = () => {
+        shell.classList.remove('resizing');
+        resizer.removeEventListener('pointermove', onMove);
+        resizer.removeEventListener('pointerup', onUp);
+        resizer.removeEventListener('pointercancel', onUp);
+      };
+      resizer.addEventListener('pointermove', onMove);
+      resizer.addEventListener('pointerup', onUp);
+      resizer.addEventListener('pointercancel', onUp);
+    });
+  })();
+
   const filesView = $('#filesView');
   const toggleFilesBtn = $('#toggleFilesBtn');
   function showFiles(open) {
