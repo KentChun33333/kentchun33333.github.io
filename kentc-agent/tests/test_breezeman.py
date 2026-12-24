@@ -724,3 +724,33 @@ nodes:
     assert reloaded["parsed"]["nodes"][0]["schedule"]["enabled"] is False
 
     rt.close()
+
+
+def test_tree_dirs_only_and_root_vs_task_scope(tmp_path):
+    (tmp_path / "alpha" / "nested").mkdir(parents=True)
+    (tmp_path / "beta").mkdir()
+    (tmp_path / "root.txt").write_text("hi", encoding="utf-8")
+    (tmp_path / "alpha" / "inside.txt").write_text("in", encoding="utf-8")
+    (tmp_path / STATE_DIR).mkdir()
+
+    with client(tmp_path, StreamingLLM()) as c:
+        all_root = c.get("/api/tree").json()
+        assert [e["name"] for e in all_root] == ["alpha", "beta", "root.txt"]
+
+        dirs_root = c.get("/api/tree", params={"dirs_only": "true"}).json()
+        assert [e["path"] for e in dirs_root] == ["alpha", "beta"]
+        assert all(e["dir"] for e in dirs_root)
+
+        nested_dirs = c.get("/api/tree", params={"path": "alpha", "dirs_only": "true"}).json()
+        assert [e["path"] for e in nested_dirs] == ["alpha/nested"]
+
+        task = c.post("/api/tasks", json={"name": "Alpha Work", "folder": "alpha"}).json()
+        task_dirs = c.get("/api/tree", params={"task": task["id"], "dirs_only": "true"}).json()
+        assert [e["path"] for e in task_dirs] == ["nested"]
+
+        # Index HTML exposes both the folder picker and tree scope controls
+        html = c.get("/").text
+        assert 'id="taskFolderPickBtn"' in html
+        assert 'id="taskFolderPicker"' in html
+        assert 'id="treeScopeSwitch"' in html
+        assert 'id="treeTaskHere"' in html

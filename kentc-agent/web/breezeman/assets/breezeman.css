@@ -114,6 +114,22 @@ a { color: var(--blue-text) }
 /* ------------------------------------------------------------------ task manager */
 .task-form { padding: 8px 10px; border-bottom: 1px solid var(--line2); display: grid; gap: 6px; background: var(--paper) }
 .task-form .input { padding: 6px 8px; font-size: 12px }
+.folder-input-row { display: flex; gap: 5px; align-items: stretch; min-width: 0 }
+.folder-input-row .input { flex: 1; min-width: 0 }
+.folder-pick-btn { flex: none; padding: 5px 8px !important; font-size: 11px !important; border-radius: 8px }
+.folder-pick-btn[aria-expanded="true"] { background: var(--accent); border-color: var(--accent-hover); color: var(--paper) }
+.folder-picker { border: 1px solid var(--line-strong); border-radius: 8px; background: var(--workspace-surface); display: grid; gap: 6px; padding: 6px 7px }
+.folder-picker-head { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding-bottom: 4px; border-bottom: 1px solid var(--line2); min-width: 0 }
+.folder-picker-head .caption { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 10.5px; color: var(--accent-text); font-weight: 600 }
+.folder-picker-tools { display: flex; gap: 4px; flex: none }
+.folder-picker-link { border: 1px solid var(--line-strong); background: var(--paper); color: var(--ink); border-radius: 5px; font: 600 10px var(--mono); padding: 2px 6px }
+.folder-picker-link:hover { background: var(--raised); border-color: var(--ink) }
+.folder-picker-tree { max-height: 170px; overflow: auto; display: grid; gap: 1px; font-size: 12px }
+.folder-picker-tree .node { padding: 3px 5px }
+.folder-picker-new { display: flex; gap: 5px; padding-top: 4px; border-top: 1px solid var(--line2) }
+.folder-picker-new .input { flex: 1; min-width: 0; padding: 4px 7px; font-size: 11.5px }
+.folder-picker-new .btn.small { padding: 4px 8px; font-size: 11px; border-radius: 8px }
+.picker-empty { padding: 3px 8px; font: 11px var(--mono); color: var(--muted) }
 .task-form-actions { display: flex; gap: 6px; justify-content: flex-end }
 .task-table-wrap { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain }
 .task-table-wrap:focus-visible { outline-offset: -2px }
@@ -152,19 +168,29 @@ a { color: var(--blue-text) }
 .sched-panel textarea { resize: vertical; min-height: 96px; font-size: 13px; line-height: 1.5 }
 .task-empty { padding: 12px 10px; text-align: center; font-size: 11.5px; color: var(--muted) }
 
-.side-subhead { display: flex; align-items: center; gap: 8px; padding: 8px 12px 4px }
-.side-subhead h2 { font-size: 11px; letter-spacing: .1em; margin: 0; flex: 1; color: var(--muted) }
+.side-subhead { display: flex; align-items: center; gap: 6px; padding: 8px 12px 4px; min-width: 0 }
+.side-subhead h2 { font-size: 11px; letter-spacing: .1em; margin: 0; flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted) }
+.scope-switch { display: inline-flex; padding: 2px; border: 1px solid var(--line-strong); border-radius: 7px; background: var(--agent-track); gap: 2px; flex: none }
+.scope-btn { border: 0; background: transparent; color: var(--ink); border-radius: 5px; padding: 2px 7px; font: 600 10.5px var(--mono); line-height: 1.3 }
+.scope-btn:hover:not(.active) { background: var(--paper) }
+.scope-btn.active { background: var(--accent); color: var(--paper) }
 
 /* ------------------------------------------------------------------ workspace tree */
 .side-body { flex: 1; overscroll-behavior: contain; padding: 6px 12px 10px; display: flex; flex-direction: column; gap: 8px }
 .side-body.drag { background: var(--accent-soft) }
-.upload-target { padding: 0 6px; font: 10.5px var(--mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap }
+.upload-target-bar { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 4px 6px; border: 1px solid var(--line2); border-radius: 7px; background: var(--panel); min-width: 0 }
+.upload-target { font: 10.5px var(--mono); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; flex: 1 }
+.upload-target-actions { display: flex; gap: 4px; flex: none }
+.target-action { border: 1px solid var(--line-strong); background: var(--paper); color: var(--ink); border-radius: 5px; font: 600 10px var(--mono); padding: 2px 6px; line-height: 1.3 }
+.target-action:hover { background: var(--selected-bg); border-color: var(--accent); color: var(--accent-text) }
 .tree { display: grid; gap: 1px; font-size: 13px }
 .node { display: flex; align-items: center; gap: 6px; padding: 4px 6px; border-radius: 5px; cursor: pointer; user-select: none; position: relative; min-width: 0 }
 .node:hover { background: var(--panel) }
 .node.selected { background: var(--selected-bg); box-shadow: inset 0 0 0 2px var(--selected) }
 .node.drop { outline: 2px dashed var(--selected); background: var(--selected-bg) }
-.node .chev { width: 12px; color: var(--muted); font-size: 10px; transition: transform .15s; flex: none; text-align: center }
+.node.root-node { font-weight: 600; font-size: 12px; color: var(--ink); border-bottom: 1px solid var(--line2); border-radius: 5px; margin-bottom: 2px }
+.node .chev { width: 16px; height: 18px; display: inline-grid; place-items: center; border: 0; background: none; padding: 0; border-radius: 3px; color: var(--muted); font-size: 10px; transition: transform .15s, background .12s; flex: none }
+.node.dir .chev:hover { background: var(--raised); color: var(--ink) }
 .node.open .chev { transform: rotate(90deg) }
 .node .ico { width: 18px; text-align: center; flex: none; font: 600 8.5px var(--mono); color: var(--muted); background: var(--raised); border-radius: 3px; padding: 2px 0 }
 .node.dir .ico { background: none; color: var(--amber); font-size: 13px; padding: 0 }

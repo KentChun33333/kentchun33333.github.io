@@ -25,7 +25,24 @@
     <section class="left-view" id="tasksView" aria-label="Tasks">
       <form class="task-form" id="taskForm" hidden>
         <input class="input" id="taskNameInput" type="text" placeholder="Task name (e.g. Q3 KYC Review)" required maxlength="120">
-        <input class="input mono" id="taskFolderInput" type="text" placeholder="Folder (optional: '.' for root, default tasks/<name>)">
+        <div class="folder-input-row">
+          <input class="input mono" id="taskFolderInput" type="text" placeholder="Folder (optional: '.' for root, default tasks/<name>)">
+          <button class="btn secondary small folder-pick-btn" id="taskFolderPickBtn" type="button" aria-expanded="false" aria-controls="taskFolderPicker" title="Browse and select a workspace folder">Browse</button>
+        </div>
+        <div class="folder-picker" id="taskFolderPicker" hidden>
+          <div class="folder-picker-head">
+            <span class="caption mono" id="taskFolderPickPath">default: tasks/&lt;name&gt;</span>
+            <div class="folder-picker-tools">
+              <button class="folder-picker-link" id="taskFolderRefresh" type="button" title="Refresh folders">↻</button>
+              <button class="folder-picker-link" id="taskFolderUseDefault" type="button" title="Reset to default tasks/<name>">Default</button>
+            </div>
+          </div>
+          <div class="folder-picker-tree" id="taskFolderTree" role="tree" aria-label="Workspace folders"></div>
+          <div class="folder-picker-new">
+            <input class="input mono" id="taskNewSubfolderInput" type="text" placeholder="New subfolder under selected…" aria-label="New subfolder name">
+            <button class="btn secondary small" id="taskNewSubfolderApply" type="button">Set</button>
+          </div>
+        </div>
         <div class="task-form-actions">
           <button class="btn small" type="submit">Create</button>
           <button class="btn secondary small" id="taskCancelBtn" type="button">Cancel</button>
@@ -44,12 +61,22 @@
       <div class="side-subhead">
         <h2 id="wsLabel">WORKSPACE</h2>
         <div class="side-actions">
-          <button class="icon-btn" id="treeRefresh" title="Refresh">↻</button>
+          <div class="scope-switch" id="treeScopeSwitch" role="group" aria-label="File tree scope" hidden>
+            <button class="scope-btn active" type="button" data-scope="task" aria-pressed="true" title="Browse active task folder">Task</button>
+            <button class="scope-btn" type="button" data-scope="root" aria-pressed="false" title="Browse full root workspace">Root</button>
+          </div>
+          <button class="icon-btn" id="treeRefresh" type="button" title="Refresh">↻</button>
           <label class="icon-btn" title="Upload files"><input type="file" id="uploadInput" multiple hidden>⇪</label>
         </div>
       </div>
       <div class="side-body" id="treeZone">
-        <div class="upload-target caption" id="uploadTarget"></div>
+        <div class="upload-target-bar" id="uploadTargetBar">
+          <div class="upload-target caption" id="uploadTarget"></div>
+          <div class="upload-target-actions">
+            <button class="target-action" id="treeClearTarget" type="button" title="Select root folder" hidden>Root</button>
+            <button class="target-action" id="treeTaskHere" type="button" title="Create a new task in this folder">+ Task</button>
+          </div>
+        </div>
         <div class="tree" id="tree" role="tree"></div>
         <div class="dropzone" id="dropzone"><b>Drop files to upload</b><span>or use ⇪ · max 50 MB each · never overwrites</span></div>
       </div>

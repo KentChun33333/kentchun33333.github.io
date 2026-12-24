@@ -149,8 +149,8 @@ def create_app(runtime: Runtime, token: str = "") -> FastAPI:
             raise HTTPException(400, str(e)) from None
 
     @app.get("/api/tree")
-    def tree(path: str = "", task: str = "") -> list[dict[str, Any]]:
-        return bad_request(wsfiles.list_dir, workspace_of(task), path)
+    def tree(path: str = "", task: str = "", dirs_only: bool = False) -> list[dict[str, Any]]:
+        return bad_request(lambda: wsfiles.list_dir(workspace_of(task), path, dirs_only=dirs_only))
 
     @app.get("/api/file")
     def file(path: str, task: str = "") -> dict[str, Any]:

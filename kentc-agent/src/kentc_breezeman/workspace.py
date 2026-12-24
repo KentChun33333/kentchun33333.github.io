@@ -33,7 +33,7 @@ def relative(workspace: Path, path: Path) -> str:
     return path.relative_to(workspace).as_posix()
 
 
-def list_dir(workspace: Path, rel: str = "") -> list[dict[str, Any]]:
+def list_dir(workspace: Path, rel: str = "", *, dirs_only: bool = False) -> list[dict[str, Any]]:
     """Direct children of a folder: folders first, then files, by name."""
     folder = inside(workspace, rel)
     if not folder.is_dir():
@@ -46,10 +46,12 @@ def list_dir(workspace: Path, rel: str = "") -> list[dict[str, Any]]:
             real = child.resolve()
             if not real.is_relative_to(workspace):
                 continue
+            is_dir = child.is_dir()
+            if dirs_only and not is_dir:
+                continue
             st = child.stat()
         except OSError:
             continue
-        is_dir = child.is_dir()
         entries.append({"name": child.name, "path": relative(workspace, child), "dir": is_dir,
                         "size": None if is_dir else st.st_size, "mtime": st.st_mtime})
     entries.sort(key=lambda e: (not e["dir"], e["name"].casefold()))

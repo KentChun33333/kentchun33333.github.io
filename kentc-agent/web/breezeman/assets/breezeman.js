@@ -142,7 +142,8 @@
   // ---------------------------------------------------------------- state
   const S = {
     key: null, ws: null, wsWanted: false, retry: 0, busy: null, seq: 0, tokens: 0, window: 0,
-    attachments: [], selectedDir: '', openDirs: new Set(JSON.parse(localStorage.getItem('breezeman-open-dirs') || '[]')),
+    attachments: [], selectedDir: '', treeScope: 'task',
+    openDirsByScope: { root: new Set(JSON.parse(localStorage.getItem('breezeman-open-dirs') || '[]')) },
     block: null, lastUserText: null, tasks: [], activeTaskId: null, ctx: null, ctxStale: true, unread: 0,
     pending: {}, lastFeed: null, liveFilter: 'all', ctxFilter: 'all', runStart: 0, skill: null, skills: null,
   };
@@ -217,6 +218,7 @@
     if (gv) gv.hidden = open || !gm;
     toggleFilesBtn.textContent = open ? (gm ? '← Graphs' : '← Tasks') : '+ Files';
     toggleFilesBtn.setAttribute('aria-expanded', String(open));
+    if (open) renderTree();
   }
   toggleFilesBtn.onclick = () => showFiles(filesView.hidden);
 
@@ -276,12 +278,31 @@
   }
 
   // ---------------------------------------------------------------- task manager
+  const activeTask = () => S.tasks.find(t => t.id === S.activeTaskId) || null;
+  const hasScopedTask = () => { const t = activeTask(); return !!(t && t.folder && t.folder !== '.'); };
+  const effectiveTreeScope = () => (inDreamMode() ? 'dream' : (hasScopedTask() && S.treeScope === 'task' ? 'task' : 'root'));
   const taskQuery = (prefix = '?') => (
-    S.activeTaskId ? `${prefix}task=${encodeURIComponent(S.activeTaskId)}` : ''
+    effectiveTreeScope() === 'task' && S.activeTaskId ? `${prefix}task=${encodeURIComponent(S.activeTaskId)}` : ''
   );
-  function syncWorkspaceHeader(task) {
+  function syncWorkspaceHeader(task = activeTask()) {
     const label = $('#wsLabel');
-    if (label) label.textContent = task ? `WORKSPACE · ${task.folder}` : 'WORKSPACE';
+    const sw = $('#treeScopeSwitch');
+    const dream = inDreamMode();
+    const scoped = !dream && !!(task && task.folder && task.folder !== '.');
+    if (sw) {
+      sw.hidden = !scoped;
+      if (scoped) {
+        $$('.scope-btn', sw).forEach(b => {
+          const on = b.dataset.scope === S.treeScope;
+          b.classList.toggle('active', on);
+          b.setAttribute('aria-pressed', String(on));
+        });
+      }
+    }
+    if (!label) return;
+    if (dream) label.textContent = 'MEMORY · memory/';
+    else if (scoped) label.textContent = S.treeScope === 'task' ? `WORKSPACE · ${task.folder}` : 'WORKSPACE · root';
+    else label.textContent = task ? `WORKSPACE · ${task.folder}` : 'WORKSPACE';
   }
   const collapsedGraphs = new Set(JSON.parse(localStorage.getItem('breezeman-collapsed-graphs') || '[]'));
   const saveCollapsedGraphs = () => localStorage.setItem('breezeman-collapsed-graphs', JSON.stringify([...collapsedGraphs]));
@@ -347,8 +368,14 @@
     const match = S.tasks.find(t => t.chat_key === S.key);
     const prev = S.activeTaskId;
     S.activeTaskId = match ? match.id : null;
-    syncWorkspaceHeader(match || null);
-    if (prev !== S.activeTaskId) { setTarget(''); renderTree(); }
+    if (prev !== S.activeTaskId) {
+      S.treeScope = 'task';
+      syncWorkspaceHeader(match || null);
+      setTarget('');
+      renderTree();
+    } else {
+      syncWorkspaceHeader(match || null);
+    }
     renderTasks();
     renderSchedule();
   }
@@ -357,24 +384,155 @@
     closeGraphStage();
     const changed = S.activeTaskId !== task.id;
     S.activeTaskId = task.id;
-    syncWorkspaceHeader(task);
     if (changed) {
+      S.treeScope = 'task';
       S.attachments = [];
       renderAttachments();
+      syncWorkspaceHeader(task);
       setTarget('');
       renderTree();
+    } else {
+      syncWorkspaceHeader(task);
     }
     renderTasks();
     renderSchedule();
     if (task.chat_key && task.chat_key !== S.key) await openChat(task.chat_key);
   }
+
+  // Task folder picker inside + Task form
+  let pickerGen = 0;
+  const pickerOpenDirs = new Set();
+  function syncPickerDisplay() {
+    const val = $('#taskFolderInput').value.trim();
+    const pathEl = $('#taskFolderPickPath');
+    if (pathEl) pathEl.textContent = val ? (val === '.' ? '. (workspace root)' : val) : 'default: tasks/<name>';
+    $$('#taskFolderTree .node.dir').forEach(n => n.classList.toggle('selected', n.dataset.path === val));
+  }
+  async function renderPickerDir(path, container, gen) {
+    let entries;
+    try {
+      entries = await api(`api/tree?path=${encodeURIComponent(path)}&dirs_only=true`);
+    } catch (e) {
+      if (gen !== pickerGen) return;
+      pickerOpenDirs.delete(path);
+      container.innerHTML = `<div class="picker-empty">${esc(e.message)}</div>`;
+      return;
+    }
+    if (gen !== pickerGen) return;
+    container.innerHTML = '';
+    if (!entries.length) {
+      container.innerHTML = `<div class="picker-empty">${path ? 'No subfolders' : 'No subfolders yet'}</div>`;
+      return;
+    }
+    const cur = $('#taskFolderInput').value.trim();
+    for (const e of entries) {
+      const open = pickerOpenDirs.has(e.path);
+      const row = document.createElement('div');
+      row.className = `node dir${open ? ' open' : ''}${e.path === cur ? ' selected' : ''}`;
+      row.dataset.path = e.path;
+      row.setAttribute('role', 'treeitem');
+      row.title = e.path;
+      row.innerHTML = `<button class="chev" type="button" aria-label="${open ? 'Collapse' : 'Expand'} ${esc(e.name)}" tabindex="-1">▶</button><span class="ico">▰</span><span class="nm">${esc(e.name)}</span>`;
+      container.append(row);
+      const kids = document.createElement('div');
+      kids.className = 'children';
+      kids.hidden = !open;
+      container.append(kids);
+      if (open) renderPickerDir(e.path, kids, gen);
+    }
+  }
+  function renderPickerTree() {
+    const tree = $('#taskFolderTree');
+    if (!tree) return;
+    const gen = ++pickerGen;
+    const cur = $('#taskFolderInput').value.trim();
+    tree.innerHTML = '';
+    const rootRow = document.createElement('div');
+    rootRow.className = `node dir root-node${cur === '.' ? ' selected' : ''}`;
+    rootRow.dataset.path = '.';
+    rootRow.setAttribute('role', 'treeitem');
+    rootRow.title = 'Workspace root (.)';
+    rootRow.innerHTML = '<span class="chev"></span><span class="ico">▰</span><span class="nm">. (workspace root)</span>';
+    const entriesBox = document.createElement('div');
+    entriesBox.className = 'tree';
+    tree.append(rootRow, entriesBox);
+    syncPickerDisplay();
+    renderPickerDir('', entriesBox, gen);
+  }
+  function setPickerOpen(open) {
+    const picker = $('#taskFolderPicker');
+    const btn = $('#taskFolderPickBtn');
+    if (!picker || !btn) return;
+    picker.hidden = !open;
+    btn.setAttribute('aria-expanded', String(open));
+    if (open) renderPickerTree();
+  }
+  function togglePickerDir(row, forceOpen = null) {
+    if (row.classList.contains('root-node')) return;
+    const path = row.dataset.path;
+    const kids = row.nextElementSibling;
+    if (!kids || !kids.classList.contains('children')) return;
+    const open = forceOpen === null ? kids.hidden : forceOpen;
+    kids.hidden = !open;
+    row.classList.toggle('open', open);
+    const chev = row.querySelector('.chev');
+    if (chev) chev.setAttribute('aria-label', `${open ? 'Collapse' : 'Expand'} ${path.split('/').pop()}`);
+    if (open) { pickerOpenDirs.add(path); renderPickerDir(path, kids, pickerGen); }
+    else pickerOpenDirs.delete(path);
+  }
+  function applyNewSubfolder() {
+    const input = $('#taskNewSubfolderInput');
+    const raw = input.value.trim().replace(/^\/+|\/+$/g, '');
+    if (!raw) return;
+    const base = $('#taskFolderInput').value.trim().replace(/\/+$/, '');
+    $('#taskFolderInput').value = (!base || base === '.') ? raw : `${base}/${raw}`;
+    input.value = '';
+    syncPickerDisplay();
+    $('#taskFolderInput').focus();
+  }
+  function openTaskFormWithFolder(folder = '') {
+    closeDreamStage();
+    closeGraphStage();
+    showFiles(false);
+    const form = $('#taskForm');
+    form.hidden = false;
+    $('#taskFolderInput').value = folder;
+    setPickerOpen(false);
+    syncPickerDisplay();
+    $('#taskNameInput').focus();
+  }
+  $('#taskFolderPickBtn').onclick = () => setPickerOpen($('#taskFolderPicker').hidden);
+  $('#taskFolderRefresh').onclick = () => renderPickerTree();
+  $('#taskFolderUseDefault').onclick = () => { $('#taskFolderInput').value = ''; syncPickerDisplay(); };
+  $('#taskFolderInput').addEventListener('input', syncPickerDisplay);
+  $('#taskNewSubfolderApply').onclick = applyNewSubfolder;
+  $('#taskNewSubfolderInput').addEventListener('keydown', e => {
+    if (e.key === 'Enter') { e.preventDefault(); applyNewSubfolder(); }
+  });
+  $('#taskFolderTree').addEventListener('click', e => {
+    const row = e.target.closest('.node.dir');
+    if (!row) return;
+    if (e.target.closest('.chev')) { togglePickerDir(row); return; }
+    $('#taskFolderInput').value = row.dataset.path;
+    syncPickerDisplay();
+    if (!row.classList.contains('root-node') && row.nextElementSibling?.hidden) {
+      togglePickerDir(row, true);
+    }
+  });
+  $('#taskFolderTree').addEventListener('dblclick', e => {
+    const row = e.target.closest('.node.dir');
+    if (!row || row.classList.contains('root-node') || e.target.closest('.chev')) return;
+    togglePickerDir(row);
+  });
+
   $('#newTaskBtn').onclick = () => {
     const form = $('#taskForm');
     form.hidden = filesView.hidden && !form.hidden;
     showFiles(false);
-    if (!form.hidden) $('#taskNameInput').focus();
+    if (form.hidden) setPickerOpen(false);
+    else { syncPickerDisplay(); $('#taskNameInput').focus(); }
   };
-  $('#taskCancelBtn').onclick = () => { $('#taskForm').reset(); $('#taskForm').hidden = true; };
+  $('#taskCancelBtn').onclick = () => { $('#taskForm').reset(); setPickerOpen(false); syncPickerDisplay(); $('#taskForm').hidden = true; };
   $('#taskForm').onsubmit = async e => {
     e.preventDefault();
     const name = $('#taskNameInput').value.trim();
@@ -386,6 +544,8 @@
         body: JSON.stringify({ name, folder }),
       });
       $('#taskForm').reset();
+      setPickerOpen(false);
+      syncPickerDisplay();
       $('#taskForm').hidden = true;
       await refreshTasks();
       await selectTask(task);
@@ -516,6 +676,7 @@ nodes:
     $('#graphBtn').setAttribute('aria-pressed', 'true');
     // Switch left sidebar to Graph selector view
     filesView.hidden = true;
+    toggleFilesBtn.textContent = '+ Files';
     toggleFilesBtn.setAttribute('aria-expanded', 'false');
     $('#tasksView').hidden = true;
     if ($('#graphsView')) $('#graphsView').hidden = false;
@@ -537,6 +698,7 @@ nodes:
     $('#graphBtn').setAttribute('aria-pressed', 'false');
     if ($('#graphsView')) $('#graphsView').hidden = true;
     if (filesView.hidden) $('#tasksView').hidden = false;
+    else toggleFilesBtn.textContent = '← Tasks';
     if ($('#dreamStage').hidden) {
       $('#messages').hidden = false;
       $('#composer').hidden = false;
@@ -701,6 +863,7 @@ nodes:
     $('#messages').hidden = true;
     $('#composer').hidden = true;
     $('#dreamBtn').setAttribute('aria-pressed', 'true');
+    setTarget('');
     renderTree();
     loadDream();
     loadDreamNodes();
@@ -714,6 +877,7 @@ nodes:
       $('#messages').hidden = false;
       $('#composer').hidden = false;
     }
+    setTarget('');
     renderTree();
   }
   function renderDream(d) {
@@ -908,97 +1072,187 @@ nodes:
   const EXT = { pdf: 'pdf', doc: 'doc', docx: 'doc', ppt: 'doc', pptx: 'doc', xls: 'xls', xlsx: 'xls', csv: 'xls', png: 'img', jpg: 'img', jpeg: 'img',
     gif: 'img', webp: 'img', md: 'txt', txt: 'txt', json: 'txt', yaml: 'txt', yml: 'txt', py: 'txt', js: 'txt', html: 'txt', eml: 'doc', msg: 'doc' };
   const extOf = name => (name.includes('.') ? name.split('.').pop().toLowerCase() : '');
-  function saveOpenDirs() { localStorage.setItem('breezeman-open-dirs', JSON.stringify([...S.openDirs])); }
+  let treeGen = 0;
+  function openDirsKey() {
+    const scope = effectiveTreeScope();
+    if (scope === 'dream') return 'dream';
+    return scope === 'task' && S.activeTaskId ? `task:${S.activeTaskId}` : 'root';
+  }
+  function activeOpenDirs() {
+    const k = openDirsKey();
+    return (S.openDirsByScope[k] ||= new Set());
+  }
+  function saveOpenDirs() {
+    localStorage.setItem('breezeman-open-dirs', JSON.stringify([...(S.openDirsByScope.root || [])]));
+  }
+  function attachablePath(entryPath) {
+    if (inDreamMode()) return null;
+    const scope = effectiveTreeScope();
+    const task = activeTask();
+    if (scope === 'task' || !hasScopedTask()) return entryPath;
+    const prefix = `${task.folder}/`;
+    return entryPath.startsWith(prefix) ? entryPath.slice(prefix.length) : null;
+  }
+  function selectedRootRelativeFolder() {
+    const scope = effectiveTreeScope();
+    const task = activeTask();
+    if (scope === 'task' && task && task.folder && task.folder !== '.') {
+      return S.selectedDir ? `${task.folder}/${S.selectedDir}` : task.folder;
+    }
+    return S.selectedDir || '.';
+  }
 
-  async function renderDir(path, container) {
+  async function renderDir(path, container, gen = treeGen) {
     let entries;
+    const openDirs = activeOpenDirs();
     try {
-      const tq = inDreamMode() ? '' : taskQuery('&');
+      const tq = taskQuery('&');
       entries = await api(`api/tree?path=${encodeURIComponent(path)}${tq}`);
     } catch (e) {
-      S.openDirs.delete(path);
+      if (gen !== treeGen) return;
+      openDirs.delete(path);
       saveOpenDirs();
       container.innerHTML = `<div class="caption">${esc(e.message)}</div>`;
       return;
     }
+    if (gen !== treeGen) return;
     container.innerHTML = '';
-    if (!entries.length && !path) container.innerHTML = '<div class="placeholder">The workspace is empty. Drop files here.</div>';
+    if (!entries.length && (!path || (inDreamMode() && path === 'memory'))) {
+      container.innerHTML = '<div class="placeholder">This folder is empty. Drop files here.</div>';
+    }
     for (const e of entries) {
       const row = document.createElement('div');
       const ext = extOf(e.name);
-      row.className = `node ${e.dir ? 'dir' : 'file'}${e.dir && S.openDirs.has(e.path) ? ' open' : ''}${e.dir && e.path === S.selectedDir ? ' selected' : ''}`;
+      const isOpen = e.dir && openDirs.has(e.path);
+      const attPath = e.dir ? null : attachablePath(e.path);
+      row.className = `node ${e.dir ? 'dir' : 'file'}${isOpen ? ' open' : ''}${e.dir && e.path === S.selectedDir ? ' selected' : ''}`;
       row.dataset.path = e.path;
       row.setAttribute('role', 'treeitem');
-      row.draggable = !e.dir;
+      row.draggable = !!attPath;
+      if (attPath) row.dataset.attachPath = attPath;
       row.title = e.path;
       row.innerHTML = e.dir
-        ? `<span class="chev">▶</span><span class="ico">▰</span><span class="nm">${esc(e.name)}</span>`
-        : `<span class="chev"></span><span class="ico ${EXT[ext] || ''}">${esc((ext || 'file').slice(0, 4).toUpperCase())}</span><span class="nm">${esc(e.name)}</span><span class="sz">${fmtSize(e.size)}</span><button class="att" type="button" title="Attach to the next message">+ attach</button>`;
+        ? `<button class="chev" type="button" aria-label="${isOpen ? 'Collapse' : 'Expand'} ${esc(e.name)}" tabindex="-1">▶</button><span class="ico">▰</span><span class="nm">${esc(e.name)}</span>`
+        : `<span class="chev"></span><span class="ico ${EXT[ext] || ''}">${esc((ext || 'file').slice(0, 4).toUpperCase())}</span><span class="nm">${esc(e.name)}</span><span class="sz">${fmtSize(e.size)}</span>${attPath ? '<button class="att" type="button" title="Attach to the next message">+ attach</button>' : ''}`;
       container.append(row);
       if (e.dir) {
         const kids = document.createElement('div');
         kids.className = 'children';
-        kids.hidden = !S.openDirs.has(e.path);
+        kids.hidden = !isOpen;
         container.append(kids);
-        if (!kids.hidden) renderDir(e.path, kids);
+        if (!kids.hidden) renderDir(e.path, kids, gen);
       }
     }
   }
   const renderTree = () => {
-    const label = $('#wsLabel');
-    if (inDreamMode()) {
-      if (label) label.textContent = 'MEMORY · memory/';
-      return renderDir('memory', $('#tree'));
-    }
-    const task = S.tasks.find(t => t.id === S.activeTaskId);
-    if (label) label.textContent = task ? `WORKSPACE · ${task.folder}` : 'WORKSPACE';
-    return renderDir('', $('#tree'));
+    const gen = ++treeGen;
+    syncWorkspaceHeader();
+    const tree = $('#tree');
+    const scope = effectiveTreeScope();
+    const task = activeTask();
+    const rootLabel = scope === 'dream'
+      ? 'memory/'
+      : (scope === 'task' && task ? `${task.folder}/` : '. (workspace root)');
+    tree.innerHTML = '';
+    const rootRow = document.createElement('div');
+    rootRow.className = `node dir root-node${S.selectedDir === '' ? ' selected' : ''}`;
+    rootRow.dataset.path = '';
+    rootRow.setAttribute('role', 'treeitem');
+    rootRow.title = `Select ${rootLabel}`;
+    rootRow.innerHTML = `<span class="chev"></span><span class="ico">▰</span><span class="nm">${esc(rootLabel)}</span>`;
+    const entriesBox = document.createElement('div');
+    entriesBox.className = 'tree';
+    tree.append(rootRow, entriesBox);
+    setTarget(S.selectedDir);
+    return renderDir(scope === 'dream' ? 'memory' : '', entriesBox, gen);
   };
   function setTarget(dir) {
     S.selectedDir = dir;
     $$('#tree .node.dir').forEach(n => n.classList.toggle('selected', n.dataset.path === dir));
     const el = $('#uploadTarget');
-    el.hidden = !dir;
-    if (dir) {
-      const task = S.tasks.find(t => t.id === S.activeTaskId);
-      el.textContent = `upload to: ${task ? `${task.folder}/` : ''}${dir}`;
+    const clearBtn = $('#treeClearTarget');
+    const taskBtn = $('#treeTaskHere');
+    const scope = effectiveTreeScope();
+    const task = activeTask();
+    if (scope === 'dream') {
+      el.textContent = dir ? `folder: ${dir}` : 'folder: memory/';
+    } else if (scope === 'task' && task) {
+      el.textContent = `folder: ${task.folder}${dir ? `/${dir}` : ''}`;
     } else {
-      el.textContent = '';
+      el.textContent = `folder: ${dir || '.'}`;
     }
+    el.title = el.textContent;
+    if (clearBtn) clearBtn.hidden = !dir;
+    if (taskBtn) taskBtn.hidden = scope === 'dream';
   }
+  function toggleTreeDir(row, forceOpen = null) {
+    if (row.classList.contains('root-node')) return;
+    const path = row.dataset.path;
+    const kids = row.nextElementSibling;
+    if (!kids || !kids.classList.contains('children')) return;
+    const openDirs = activeOpenDirs();
+    const open = forceOpen === null ? kids.hidden : forceOpen;
+    kids.hidden = !open;
+    row.classList.toggle('open', open);
+    const chev = row.querySelector('.chev');
+    if (chev) chev.setAttribute('aria-label', `${open ? 'Collapse' : 'Expand'} ${path.split('/').pop()}`);
+    if (open) { openDirs.add(path); renderDir(path, kids, treeGen); }
+    else openDirs.delete(path);
+    saveOpenDirs();
+  }
+  $('#treeScopeSwitch').addEventListener('click', e => {
+    const btn = e.target.closest('.scope-btn');
+    if (!btn || btn.dataset.scope === S.treeScope) return;
+    S.treeScope = btn.dataset.scope;
+    setTarget('');
+    renderTree();
+  });
+  $('#treeClearTarget').onclick = () => setTarget('');
+  $('#treeTaskHere').onclick = () => openTaskFormWithFolder(selectedRootRelativeFolder());
   $('#tree').addEventListener('click', e => {
     const row = e.target.closest('.node');
     if (!row) return;
     const path = row.dataset.path;
-    if (e.target.closest('.att')) { attach(path); return; }
+    if (e.target.closest('.att')) {
+      if (row.dataset.attachPath) attach(row.dataset.attachPath);
+      return;
+    }
     if (row.classList.contains('dir')) {
-      const kids = row.nextElementSibling;
-      const open = kids.hidden;
-      kids.hidden = !open;
-      row.classList.toggle('open', open);
-      if (open) { S.openDirs.add(path); renderDir(path, kids); } else S.openDirs.delete(path);
-      saveOpenDirs();
-      setTarget(open ? path : path.split('/').slice(0, -1).join('/'));
+      if (e.target.closest('.chev')) {
+        toggleTreeDir(row);
+        return;
+      }
+      setTarget(path);
+      if (!row.classList.contains('root-node') && row.nextElementSibling?.hidden) {
+        toggleTreeDir(row, true);
+      }
     } else openPreview(path);
+  });
+  $('#tree').addEventListener('dblclick', e => {
+    const row = e.target.closest('.node.dir');
+    if (!row || row.classList.contains('root-node') || e.target.closest('.chev')) return;
+    toggleTreeDir(row);
   });
   $('#tree').addEventListener('dragstart', e => {
     const row = e.target.closest('.node.file');
-    if (row) e.dataTransfer.setData('text/x-breezeman-path', row.dataset.path);
+    if (row?.dataset.attachPath) e.dataTransfer.setData('text/x-breezeman-path', row.dataset.attachPath);
   });
   $('#treeRefresh').onclick = renderTree;
 
-  async function upload(files, folder = S.selectedDir) {
+  async function upload(files, folder = S.selectedDir, { forChat = false } = {}) {
     files = [...files];
     if (!files.length) return [];
     const form = new FormData();
-    form.append('folder', folder);
-    if (S.activeTaskId) form.append('task', S.activeTaskId);
+    const useTask = forChat ? !!S.activeTaskId : (effectiveTreeScope() === 'task' && !!S.activeTaskId);
+    const targetFolder = (forChat && effectiveTreeScope() !== 'task') ? '' : folder;
+    form.append('folder', targetFolder);
+    if (useTask) form.append('task', S.activeTaskId);
     files.forEach(f => form.append('files', f, f.name));
     toast(`Uploading ${files.length} file${files.length > 1 ? 's' : ''}…`);
     try {
       const r = await api('api/upload', { method: 'POST', body: form });
       toast(`Uploaded ${r.saved.join(', ')}`);
-      if (folder) { S.openDirs.add(folder); saveOpenDirs(); }
+      if (targetFolder && !forChat) { activeOpenDirs().add(targetFolder); saveOpenDirs(); }
       renderTree();
       return r.saved;
     } catch (e) {
@@ -1047,16 +1301,18 @@ nodes:
   }
   async function openPreview(path, rootOnly = false) {
     try {
-      const tq = (rootOnly || inDreamMode()) ? '' : taskQuery('&');
+      const useRoot = rootOnly || effectiveTreeScope() !== 'task';
+      const tq = useRoot ? '' : taskQuery('&');
+      const attPath = rootOnly ? null : attachablePath(path);
       const f = await api(`api/file?path=${encodeURIComponent(path)}${tq}`);
       if (!f.binary && (f.ext === '.html' || f.ext === '.htm')) {
         const html = f.truncated ? await api(`api/file/raw?path=${encodeURIComponent(path)}${tq}`) : f.text;
-        showHtmlDialog(f.path, fmtSize(f.size), html, path);
+        showHtmlDialog(f.path, fmtSize(f.size), html, attPath);
         return;
       }
       showDialog(f.path, `${fmtSize(f.size)}${f.truncated ? ' · preview truncated' : ''}`,
         f.binary ? `<div class="placeholder">${esc(f.ext || 'binary')} file · ${fmtSize(f.size)}<br>No text preview. Attach it: the agent reads PDFs, Office files, images and e-mail through its document sub-agent.</div>`
-          : f.ext === '.md' ? `<div class="md">${md(f.text)}</div>` : `<pre>${esc(f.text)}</pre>`, path);
+          : f.ext === '.md' ? `<div class="md">${md(f.text)}</div>` : `<pre>${esc(f.text)}</pre>`, attPath);
     } catch (e) { toast(e.message, true); }
   }
   function showHtmlDialog(title, meta, html, attachPath = null) {
@@ -1139,7 +1395,7 @@ nodes:
     $('.composer-box').style.borderColor = '';
     const path = e.dataTransfer.getData('text/x-breezeman-path');
     if (path) { attach(path); return; }
-    if (hasFiles(e)) (await upload(e.dataTransfer.files)).forEach(attach);
+    if (hasFiles(e)) (await upload(e.dataTransfer.files, S.selectedDir, { forChat: true })).forEach(attach);
   });
 
   function setBusy(kind) {
@@ -1724,12 +1980,15 @@ nodes:
     const task = S.tasks.find(t => t.chat_key === key);
     const prev = S.activeTaskId;
     S.activeTaskId = task ? task.id : null;
-    syncWorkspaceHeader(task || null);
     if (prev !== S.activeTaskId) {
+      S.treeScope = 'task';
       S.attachments = [];
       renderAttachments();
+      syncWorkspaceHeader(task || null);
       setTarget('');
       renderTree();
+    } else {
+      syncWorkspaceHeader(task || null);
     }
     renderTasks();
     renderSchedule();
