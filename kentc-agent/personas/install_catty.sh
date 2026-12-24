@@ -30,6 +30,14 @@ has_block() {
   grep -qFx -e "$BEGIN" -e "$LEGACY_BEGIN" "$1"
 }
 
+extract_block() {
+  awk -v b="$BEGIN" -v e="$END" '
+    $0 == b {in_block=1}
+    in_block {print}
+    in_block && $0 == e {exit}
+  ' "$1"
+}
+
 strip_blocks() {
   awk -v b="$BEGIN" -v e="$END" -v lb="$LEGACY_BEGIN" -v le="$LEGACY_END" '
     $0 == b || $0 == lb {skip=1; next}
@@ -80,15 +88,23 @@ for entry in "${TARGETS[@]}"; do
     continue
   fi
 
+  expected="$(block "$style")"
+  action="write"
   if [ ! -f "$file" ]; then
     printf '   file does not exist yet: %s\n' "$file"
-  elif grep -qFx "$BEGIN" "$file" && ! grep -qFx "$LEGACY_BEGIN" "$file"; then
-    printf '   block already present in %s (idempotent, skipping)\n' "$file"
-    continue
+  else
+    begin_count="$(grep -cFx "$BEGIN" "$file" || true)"
+    if [ "$begin_count" -eq 1 ] && ! grep -qFx "$LEGACY_BEGIN" "$file" && [ "$(extract_block "$file")" = "$expected" ]; then
+      printf '   block already up to date in %s (idempotent, skipping)\n' "$file"
+      continue
+    fi
+    if has_block "$file"; then
+      action="update"
+    fi
   fi
 
   printf '   %s -> %s (%s)\n' \
-    "$([ "$MODE" = "apply" ] && echo write || echo would-write)" "$file" "$style"
+    "$([ "$MODE" = "apply" ] && echo "$action" || echo "would-$action")" "$file" "$style"
   changed=$((changed+1))
   if [ "$MODE" = "apply" ]; then
     mkdir -p "$(dirname "$file")"
@@ -97,7 +113,7 @@ for entry in "${TARGETS[@]}"; do
       strip_blocks "$file" > "$file.tmp"
       mv "$file.tmp" "$file"
     fi
-    printf '\n%s\n' "$(block "$style")" >> "$file"
+    printf '\n%s\n' "$expected" >> "$file"
     printf '   done (backup kept if the file existed)\n'
   fi
 done

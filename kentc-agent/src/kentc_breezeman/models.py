@@ -14,6 +14,8 @@ from __future__ import annotations
 import json
 import os
 import re
+import tempfile
+import threading
 from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
@@ -184,6 +186,7 @@ class ModelRegistry:
         self._explicit_config = models_config
         self._user_config = USER_MODELS_CONFIG if user_config is None else user_config
         self._state_path = self.workspace / STATE_DIR / "breezeman_models.json"
+        self._lock = threading.RLock()
         self._profiles: dict[str, ModelProfile] = {}
         self._clients: dict[str, LLM] = {}
         self._config_default: str = "default"
@@ -223,11 +226,33 @@ class ModelRegistry:
                 }
 
     def _save_state(self) -> None:
-        self._state_path.parent.mkdir(parents=True, exist_ok=True)
-        payload = {"default": self._state_default or self._config_default, "chats": self._chat_profiles}
-        tmp = self._state_path.with_suffix(".tmp")
-        tmp.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
-        tmp.replace(self._state_path)
+        with self._lock:
+            self._state_path.parent.mkdir(parents=True, exist_ok=True)
+            payload = {
+                "default": self._state_default or self._config_default,
+                "chats": dict(self._chat_profiles),
+            }
+            tmp_path: str | None = None
+            try:
+                with tempfile.NamedTemporaryFile(
+                    mode="w",
+                    encoding="utf-8",
+                    dir=self._state_path.parent,
+                    prefix=".breezeman_models.",
+                    suffix=".tmp",
+                    delete=False,
+                ) as fh:
+                    tmp_path = fh.name
+                    json.dump(payload, fh, ensure_ascii=False, indent=2)
+                    fh.flush()
+                os.replace(tmp_path, self._state_path)
+            except BaseException:
+                if tmp_path:
+                    try:
+                        os.unlink(tmp_path)
+                    except OSError:
+                        pass
+                raise
 
     def reload(self) -> list[dict[str, Any]]:
         """Reload models.yaml files from disk without restarting Breezeman."""
@@ -266,54 +291,61 @@ class ModelRegistry:
         elif not has_custom:
             new_clients["default"] = self._startup_llm
 
-        self._profiles = profiles
-        self._config_default = config_default
-        self._clients = new_clients
-        return self.list_profiles()
+        with self._lock:
+            self._profiles = profiles
+            self._config_default = config_default
+            self._clients = new_clients
+            return [p.public_dict() for p in self._profiles.values()]
 
     @property
     def default_profile_id(self) -> str:
-        if self._state_default and self._state_default in self._profiles:
-            return self._state_default
-        return self._config_default
+        with self._lock:
+            if self._state_default and self._state_default in self._profiles:
+                return self._state_default
+            return self._config_default
 
     def profile(self, profile_id: str | None = None) -> ModelProfile:
-        pid = (profile_id or "").strip() or self.default_profile_id
-        if pid not in self._profiles:
-            raise KeyError(f"unknown model profile {pid!r}")
-        return self._profiles[pid]
+        with self._lock:
+            pid = (profile_id or "").strip() or self.default_profile_id
+            if pid not in self._profiles:
+                raise KeyError(f"unknown model profile {pid!r}")
+            return self._profiles[pid]
 
     def resolve(self, profile_id: str | None = None) -> tuple[ModelProfile, LLM]:
-        prof = self.profile(profile_id)
-        if prof.id not in self._clients:
-            self._clients[prof.id] = create_llm(prof.settings)
-        return prof, self._clients[prof.id]
+        with self._lock:
+            prof = self.profile(profile_id)
+            if prof.id not in self._clients:
+                self._clients[prof.id] = create_llm(prof.settings)
+            return prof, self._clients[prof.id]
 
     def set_default(self, profile_id: str) -> ModelProfile:
-        prof = self.profile(profile_id)
-        self._state_default = prof.id
-        self._save_state()
-        return prof
+        with self._lock:
+            prof = self.profile(profile_id)
+            self._state_default = prof.id
+            self._save_state()
+            return prof
 
     def chat_profile_id(self, chat_key: str) -> str:
-        saved = self._chat_profiles.get(chat_key)
-        if saved and saved in self._profiles:
-            return saved
-        return self.default_profile_id
+        with self._lock:
+            saved = self._chat_profiles.get(chat_key)
+            if saved and saved in self._profiles:
+                return saved
+            return self.default_profile_id
 
     def set_chat_profile(self, chat_key: str, profile_id: str) -> ModelProfile:
-        prof = self.profile(profile_id)
-        self._chat_profiles[chat_key] = prof.id
-        self._save_state()
-        return prof
+        with self._lock:
+            prof = self.profile(profile_id)
+            self._chat_profiles[chat_key] = prof.id
+            self._save_state()
+            return prof
 
     def list_profiles(self) -> list[dict[str, Any]]:
-        return [p.public_dict() for p in self._profiles.values()]
+        with self._lock:
+            return [p.public_dict() for p in self._profiles.values()]
 
-    def health(self, profile_id: str | None = None) -> dict[str, Any]:
-        prof = self.profile(profile_id)
+    def health_for(self, prof: ModelProfile, client: LLM) -> dict[str, Any]:
+        """Probe a resolved `(profile, client)` pair once without holding registry locks."""
         try:
-            _, client = self.resolve(prof.id)
             info = client.info(refresh=True)
             return {
                 "online": True,
@@ -333,3 +365,18 @@ class ModelRegistry:
                 "provider": prof.settings.provider,
                 "id": prof.public_dict()["model"],
             }
+
+    def health(self, profile_id: str | None = None) -> dict[str, Any]:
+        prof = self.profile(profile_id)
+        try:
+            prof, client = self.resolve(prof.id)
+        except (LLMError, ValueError) as e:
+            return {
+                "online": False,
+                "error": str(e),
+                "profile": prof.id,
+                "label": prof.label,
+                "provider": prof.settings.provider,
+                "id": prof.public_dict()["model"],
+            }
+        return self.health_for(prof, client)

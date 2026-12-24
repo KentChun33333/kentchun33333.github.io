@@ -925,3 +925,90 @@ profiles:
     with TestClient(create_app(rt2)) as c:
         assert c.get("/api/models").json()["default"] == "openrouter-fast"
         assert c.get(f"/api/chats/{key}/context").json()["model_profile"] == "company-qwen"
+
+
+def test_model_registry_thread_safety_reload_sync_single_probe_and_blank_skill(tmp_path, monkeypatch):
+    import json
+    from concurrent.futures import ThreadPoolExecutor
+    from kentc_breezeman import models as models_mod
+
+    ws = tmp_path / "ws"
+    cfg_dir = ws / STATE_DIR
+    cfg_dir.mkdir(parents=True)
+    models_yaml = cfg_dir / "models.yaml"
+    models_yaml.write_text(
+        """
+default: prof-a
+profiles:
+  prof-a:
+    label: Profile A
+    provider: openai
+    model: model-a-v1
+  prof-b:
+    label: Profile B
+    provider: openai
+    model: model-b-v1
+""",
+        encoding="utf-8",
+    )
+
+    info_calls: list[str] = []
+
+    class CountingLLM:
+        def __init__(self, settings):
+            self.settings = settings
+
+        def info(self, *, refresh=False):
+            info_calls.append(self.settings.model)
+            return ModelInfo(self.settings.model or "auto", 65536, False)
+
+        def chat(self, messages, *, tools=None, max_tokens=1024, effort=None, on_delta=None):
+            return Reply(content=f"ok:{self.settings.model}", finish="stop")
+
+    monkeypatch.setattr(models_mod, "create_llm", lambda s: CountingLLM(s))
+
+    rt = Runtime(ws, Settings(), StreamingLLM(), user_models_config=tmp_path / "no-user-models.yaml")
+    with TestClient(create_app(rt)) as c:
+        # 1. Blank skill name returns clean 404 (not 500 IndexError)
+        assert c.get("/api/skills/%20").status_code == 404
+
+        # 2. Switching chat model probes client.info(refresh=True) only once
+        key = c.post("/api/chats").json()["key"]
+        info_calls.clear()
+        res = c.put(f"/api/chats/{key}/model", json={"profile": "prof-b"})
+        assert res.status_code == 200
+        assert info_calls == ["model-b-v1"]
+
+        # 3. Reload updates both runtime.llm (default) and open idle chat's ctx.llm
+        models_yaml.write_text(
+            """
+default: prof-a
+profiles:
+  prof-a:
+    label: Profile A
+    provider: openai
+    model: model-a-v2
+  prof-b:
+    label: Profile B
+    provider: openai
+    model: model-b-v2
+""",
+            encoding="utf-8",
+        )
+        assert c.post("/api/models/reload").status_code == 200
+        assert rt.llm.settings.model == "model-a-v2"
+        assert rt.chat(key).ctx.llm.settings.model == "model-b-v2"
+
+    # 4. Concurrent writes to breezeman_models.json never collide on a shared .tmp file
+    def worker(i: int) -> None:
+        pid = "prof-a" if i % 2 == 0 else "prof-b"
+        rt.models.set_chat_profile(f"chat-{i}", pid)
+        if i % 5 == 0:
+            rt.models.set_default(pid)
+
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        list(pool.map(worker, range(32)))
+
+    saved = json.loads((cfg_dir / "breezeman_models.json").read_text(encoding="utf-8"))
+    assert len(saved["chats"]) >= 32
+    assert list(cfg_dir.glob("*.tmp")) == []

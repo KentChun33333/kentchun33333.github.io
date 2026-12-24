@@ -149,7 +149,7 @@ def create_app(runtime: Runtime, token: str = "") -> FastAPI:
 
     @app.post("/api/models/reload")
     def models_reload() -> dict[str, Any]:
-        profiles = bad_request(runtime.models.reload)
+        profiles = bad_request(runtime.reload_models)
         return {"default": runtime.models.default_profile_id, "profiles": profiles}
 
     @app.put("/api/models/default")

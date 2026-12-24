@@ -343,14 +343,10 @@ class Chat:
             self.ctx.settings = prof.settings
             self.ctx.llm = client
             self.agent.max_turns = prof.settings.max_turns
-            self.window = 0
-            try:
-                self.window = client.info(refresh=True).context_window
-            except LLMError:
-                pass
+            health = self.runtime.models.health_for(prof, client)
+            self.window = int(health.get("context") or 0) if health.get("online") else 0
             self.tokens = self.agent.context_tokens()
         self.runtime.models.set_chat_profile(self.key, prof.id)
-        health = self.runtime.models.health(prof.id)
         self.publish({
             "type": "model",
             "profile": prof.id,
@@ -359,6 +355,24 @@ class Chat:
             "tokens": self.tokens,
         })
         return {"profile": prof.id, "model": health}
+
+    def sync_reloaded_model(self) -> bool:
+        """Refresh an idle chat's LLM client and settings after `models.yaml` is reloaded."""
+        try:
+            prof, client = self.runtime.models.resolve(self.profile_id)
+        except (KeyError, LLMError):
+            try:
+                prof, client = self.runtime.models.resolve(None)
+            except (KeyError, LLMError):
+                return False
+        with self._lock:
+            if self.busy:
+                return False
+            self.profile_id = prof.id
+            self.ctx.settings = prof.settings
+            self.ctx.llm = client
+            self.agent.max_turns = prof.settings.max_turns
+        return True
 
     # ------------------------------------------------------------------ skills (multi-select pointers)
     @property
@@ -669,7 +683,10 @@ class Runtime:
         return resolved
 
     def read_skill(self, name: str) -> dict[str, Any]:
-        entry = self.resolve_skills([name])[0]
+        entries = self.resolve_skills([name])
+        if not entries:
+            raise SkillError(f"skill {name!r}: not found in configured skills folders")
+        entry = entries[0]
         path = Path(entry["path"])
         text = path.read_text(encoding="utf-8")
         return {**entry, "text": text, "size": path.stat().st_size}
@@ -679,7 +696,22 @@ class Runtime:
         self.models.set_default(prof.id)
         self.settings = prof.settings
         self.llm = client
-        return {"default": prof.id, "model": self.models.health(prof.id)}
+        return {"default": prof.id, "model": self.models.health_for(prof, client)}
+
+    def reload_models(self) -> list[dict[str, Any]]:
+        """Reload models.yaml and refresh runtime default client plus all idle open chats."""
+        profiles = self.models.reload()
+        try:
+            prof, client = self.models.resolve()
+            self.settings = prof.settings
+            self.llm = client
+        except (KeyError, LLMError):
+            pass
+        with self._lock:
+            open_chats = list(self._chats.values())
+        for chat in open_chats:
+            chat.sync_reloaded_model()
+        return profiles
 
     def _recover_interrupted_tasks(self) -> None:
         """Mark tasks that were mid-run at process exit as interrupted; never replay uncertain runs."""

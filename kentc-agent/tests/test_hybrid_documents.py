@@ -253,3 +253,168 @@ def test_ocr_client_defaults_avg_score_and_auto_launch(monkeypatch):
     )
     assert client.ensure_running() is True
     assert spawned == [["python3", "-m", "custom_ocr", "--port", "18866"]]
+
+
+def _make_png_bytes(width: int = 160, height: int = 120, color: tuple[float, float, float] = (0.92, 0.92, 0.92)) -> bytes:
+    doc = pymupdf.open()
+    pg = doc.new_page(width=width, height=height)
+    pg.draw_rect(pymupdf.Rect(0, 0, width, height), fill=color)
+    data = pg.get_pixmap().tobytes("png")
+    doc.close()
+    return data
+
+
+def test_native_pdf_bordered_table_stays_text_fastpath(make_ctx, tmp_path):
+    """Bordered tables have dozens of vector drawings; PyMuPDF table subtraction keeps them off VLM."""
+    pdf = tmp_path / "financial_table.pdf"
+    doc = pymupdf.open()
+    pg = doc.new_page(width=595, height=842)
+    pg.insert_text(
+        (50, 40),
+        "Quarterly Financial Summary 2026 — Consolidated Account Balances and Cash Flows\n"
+        "All amounts are expressed in USD thousands unless stated otherwise.",
+    )
+    for r in range(8):
+        for c in range(4):
+            rect = pymupdf.Rect(50 + c * 120, 90 + r * 28, 170 + c * 120, 118 + r * 28)
+            pg.draw_rect(rect, color=(0.2, 0.2, 0.2), fill=(0.95, 0.95, 0.95) if r == 0 else None)
+            pg.insert_text((rect.x0 + 6, rect.y0 + 18), f"H{c}" if r == 0 else f"Val-{r}-{c}")
+    doc.save(pdf)
+    doc.close()
+
+    ctx = make_ctx(_llm(vision=True), doc_hybrid=True)
+    src = load_hybrid_source(ctx, pdf, question="What is Val-3-2?")
+    assert src.units[0].image is None
+    assert "text_fastpath=1" in " ".join(src.notes)
+
+
+def test_native_pdf_vector_chart_triggers_cropped_vlm(make_ctx, tmp_path):
+    """A text-rich native PDF page with a multi-color vector bar chart escalates with a cropped VLM image."""
+    pdf = tmp_path / "chart_report.pdf"
+    doc = pymupdf.open()
+    pg = doc.new_page(width=595, height=842)
+    pg.insert_text(
+        (50, 50),
+        "Annual Portfolio Allocation Review 2026\n"
+        "The portfolio achieved a net return of 11.4% during the fiscal year,\n"
+        "outperforming the benchmark across equities, fixed income, and cash\n"
+        "equivalents with controlled volatility and steady quarterly rebalancing.",
+    )
+    # Multi-color bar chart occupying a localized region in the middle of the page
+    bars = [
+        (pymupdf.Rect(80, 260, 130, 380), (0.15, 0.45, 0.85)),
+        (pymupdf.Rect(150, 300, 200, 380), (0.85, 0.30, 0.20)),
+        (pymupdf.Rect(220, 220, 270, 380), (0.15, 0.70, 0.35)),
+        (pymupdf.Rect(290, 280, 340, 380), (0.90, 0.65, 0.10)),
+    ]
+    for rect, color in bars:
+        pg.draw_rect(rect, fill=color)
+    doc.save(pdf)
+    doc.close()
+
+    ctx = make_ctx(_llm(vision=True), doc_hybrid=True)
+    # Prompt intentionally omits visual keywords like "chart" to prove structural detection works
+    src = load_hybrid_source(ctx, pdf, question="Summarize the 2026 review findings.")
+    assert src.units[0].image is not None
+    assert "vision_crops=1" in " ".join(src.notes)
+
+
+def test_repeated_header_logo_ignored_across_pages(make_ctx, tmp_path):
+    """An embedded raster logo repeated on >=3 pages is filtered by xref and stays text-only."""
+    pdf = tmp_path / "branded_memo.pdf"
+    logo_bytes = _make_png_bytes(width=300, height=180, color=(0.88, 0.88, 0.88))
+    doc = pymupdf.open()
+    xref = 0
+    for i in range(1, 5):
+        pg = doc.new_page(width=595, height=842)
+        rect = pymupdf.Rect(50, 40, 350, 220)  # >5% of page area, but identical xref on all 4 pages
+        if i == 1:
+            xref = pg.insert_image(rect, stream=logo_bytes)
+        else:
+            pg.insert_image(rect, xref=xref)
+        pg.insert_text(
+            (50, 260),
+            f"Page {i}: Standard Policy Covenant & Disclosure Statement.\n"
+            "All operational controls, audit trails, compliance attestations, and\n"
+            "periodic reporting schedules remain fully active throughout 2026 under\n"
+            "the master services framework and internal governance guidelines.",
+        )
+    doc.save(pdf)
+    doc.close()
+
+    ctx = make_ctx(_llm(vision=True), doc_hybrid=True)
+    src = load_hybrid_source(ctx, pdf, question="Are operational controls active?")
+    assert all(u.image is None for u in src.units)
+    assert "text_fastpath=4" in " ".join(src.notes)
+
+
+def test_native_pdf_embedded_raster_ocr_first_then_vlm_fallback(make_ctx, tmp_path, monkeypatch):
+    """Embedded raster on a native page tries local OCR first; only escalates to VLM crop if OCR fails."""
+    pdf = tmp_path / "memo_with_scan.pdf"
+    img_bytes = _make_png_bytes(width=320, height=200, color=(0.95, 0.95, 0.95))
+    doc = pymupdf.open()
+    pg = doc.new_page(width=595, height=842)
+    pg.insert_text(
+        (50, 50),
+        "Client Onboarding Cover Note — Account Verification Package 2026\n"
+        "Counterparty Operations submitted the remittance confirmation below for\n"
+        "beneficial owner review and wire settlement reconciliation. Please verify\n"
+        "reference number, settlement date, and total USD amount against core ledger.",
+    )
+    pg.insert_image(pymupdf.Rect(60, 180, 380, 380), stream=img_bytes)
+    doc.save(pdf)
+    doc.close()
+
+    ctx = make_ctx(_llm(vision=True), doc_hybrid=True, doc_ocr_url="http://127.0.0.1:8866/ocr")
+
+    # 1. Local OCR cleanly reads the embedded raster -> merged into text, NO VLM image
+    monkeypatch.setattr(
+        OCRClient,
+        "ocr_image",
+        lambda self, data, filename="page.jpg", mime="image/jpeg": OCRResult(
+            text="Remittance Ref: TXN-99401 | Amount: USD 88,500.00 | Value Date: 2026-12-20 | Status: Settled",
+            confidence=0.95,
+            ok=True,
+        ),
+    )
+    src_ocr = load_hybrid_source(ctx, pdf, question="What is the remittance amount?")
+    assert src_ocr.units[0].image is None
+    assert "TXN-99401" in src_ocr.units[0].text
+    assert "ocr_regions=1" in " ".join(src_ocr.notes)
+
+    # 2. Local OCR fails -> escalates that raster region to VLM crop
+    monkeypatch.setattr(OCRClient, "ocr_image", lambda self, *a, **k: OCRResult("", None, False))
+    src_vlm = load_hybrid_source(ctx, pdf, question="What is the remittance amount?")
+    assert src_vlm.units[0].image is not None
+    assert "vision_crops=1" in " ".join(src_vlm.notes)
+
+
+def test_corrupted_font_text_layer_triggers_ocr_or_vision(make_ctx, tmp_path, monkeypatch):
+    """Broken PDF font maps (`(cid:...)` / U+FFFD) are not trusted as clean native text."""
+    from kentc_agent.adapters.documents.hybrid import text_corruption_ratio
+
+    garbled = "(cid:12)(cid:45)(cid:88) " * 15 + "Invoice Total 2026"
+    assert text_corruption_ratio(garbled) >= 0.5
+    assert evaluate_vision_gate(garbled, parse_tier="native_text").need_vision is True
+
+    pdf = tmp_path / "corrupt_font.pdf"
+    doc = pymupdf.open()
+    pg = doc.new_page(width=595, height=842)
+    pg.insert_text((50, 50), garbled)
+    doc.save(pdf)
+    doc.close()
+
+    monkeypatch.setattr(
+        OCRClient,
+        "ocr_image",
+        lambda self, data, filename="page.jpg", mime="image/jpeg": OCRResult(
+            text="Recovered OCR Invoice #4421 | Total Payable: USD 19,200.00 | Due Date: 2026-12-31",
+            confidence=0.93,
+            ok=True,
+        ),
+    )
+    ctx = make_ctx(_llm(vision=True), doc_hybrid=True, doc_ocr_url="http://127.0.0.1:8866/ocr")
+    src = load_hybrid_source(ctx, pdf, question="What is Total Payable?")
+    assert "19,200.00" in src.units[0].text
+    assert src.units[0].image is None
+    assert "ocr=1" in " ".join(src.notes)
