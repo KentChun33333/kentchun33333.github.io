@@ -1,0 +1,39 @@
+# Breezeman multi-provider LLM profiles.
+# Copy to ~/.config/kentc-agent/models.yaml (global) or <workspace>/.kentc-agent/models.yaml (workspace),
+# or pass --models-config <path> to kentc-breezeman.
+# Raw API keys can be referenced via api_key_env so secrets stay out of YAML and browser UI.
+
+default: local-strata
+
+profiles:
+  local-strata:
+    label: Local LLM (Strata 8081)
+    provider: openai
+    base_url: http://127.0.0.1:8081/v1
+    model: ""                # auto-discovered from /models
+    reasoning_effort: low
+
+  openrouter:
+    label: OpenRouter (Qwen 3.8 Flash)
+    provider: openrouter
+    model: qwen/qwen3.8-flash
+    api_key_env: OPENROUTER_API_KEY
+    reasoning_effort: low
+
+  company-coordinator:
+    label: Company Coordinator (Qwen38)
+    provider: qwen38
+    qwen_backend: coordinator
+    qwen_context_window: 60000
+    qwen_vision: false
+
+  company-litellm:
+    label: Company LiteLLM (Qwen38)
+    provider: qwen38
+    qwen_backend: litellm
+    qwen_context_window: 60000
+    qwen_vision: false
+
+  chatgpt:
+    label: ChatGPT (OAuth)
+    provider: chatgpt

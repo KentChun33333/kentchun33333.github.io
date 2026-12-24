@@ -30,7 +30,7 @@ from kentc_agent.agent import Aborted, Agent, Events, build_tools
 from kentc_agent.config import STATE_DIR, Settings
 from kentc_agent.context.compaction import CompactionError
 from kentc_agent.ports import LLM
-from kentc_agent.skills import FRONT_RE, NAME_RE, load_skills
+from kentc_agent.skills import FRONT_RE, NAME_RE, SkillError
 
 from .dream import DREAM_MAX_CONSECUTIVE_ERRORS, DREAM_RETRY_SEC, apply_dream_error, run_dream
 from .graphs import (
@@ -43,6 +43,7 @@ from .graphs import (
     upstream_changed,
 )
 from .memory_store import MemoryStore, memory_hint
+from .models import ModelRegistry
 from .workspace import inside
 
 logger = logging.getLogger(__name__)
@@ -52,9 +53,12 @@ ATTACHMENT = re.compile(r'<attachment path="([^"\n]*)">\n.*?\n</attachment>(?:\n
 ACTIVITY_LIMIT = 4000           # buffered live events per chat (consecutive deltas are merged into one)
 TOOL_RESULT_PREVIEW = 4000      # characters of a tool result sent to the live panel
 TITLE_CHARS = 80
-# A chat's skill is its saved runtime instructions (`session.core`), one `## Skill: <name>` section from
-# kentc_agent.skills.load_skills; restoring the session restores the skill text that was in effect.
+# A chat's enabled skills live inside `session.core["instructions"]` as lightweight pointers (read once on demand).
+# Legacy `## Skill: <name>` sections are still recognized when resuming older journals.
 SKILL_SECTION = re.compile(r"## Skill: ([a-z0-9]+(?:-[a-z0-9]+)*)\n")
+SKILL_POINTER_HEADER = "## Enabled Skills (read on demand)"
+SKILL_POINTER_LINE = re.compile(r"^- `([a-z0-9]+(?:-[a-z0-9]+)*)`")
+USER_SKILLS_DIR = Path.home() / ".config" / "kentc-agent" / "skills"
 TASK_STATUSES = ("open", "active", "done")
 SCHEDULE_MAX_CONSECUTIVE_ERRORS = 5
 SCHEDULE_MAX_BACKOFF_SEC = 3600.0
@@ -81,17 +85,83 @@ def _normalize_requirements(raw: Any) -> list[str]:
     return cleaned
 
 
-def list_skills(library: Path) -> list[dict[str, str]]:
-    """The skill library's `<name>.md` files with their front-matter description (asset folders are skipped)."""
-    out = []
-    for path in sorted(library.glob("*.md")) if library.is_dir() else []:
-        if not NAME_RE.match(path.stem):
+def _skill_description(path: Path) -> str:
+    try:
+        raw = path.read_text(encoding="utf-8")
+    except OSError:
+        return ""
+    front = FRONT_RE.match(raw)
+    return next(
+        (line.split(":", 1)[1].strip() for line in (front.group(0) if front else "").splitlines()
+         if line.startswith("description:")),
+        "",
+    )
+
+
+def discover_skills(roots: list[tuple[str, Path]]) -> list[dict[str, str]]:
+    """Discover skills across ordered `(source, dir)` roots (first match wins on duplicate names).
+
+    Supports `<name>.md`, `<name>.skill.md`, `<name>/SKILL.md`, and `<name>/<name>.skill.md`.
+    """
+    found: dict[str, dict[str, str]] = {}
+    seen_dirs: set[Path] = set()
+    for source, raw_root in roots:
+        root = raw_root.expanduser()
+        if not root.is_dir():
             continue
-        front = FRONT_RE.match(path.read_text(encoding="utf-8"))
-        description = next((line.split(":", 1)[1].strip() for line in (front.group(0) if front else "").splitlines()
-                            if line.startswith("description:")), "")
-        out.append({"name": path.stem, "description": description})
-    return out
+        resolved_root = root.resolve()
+        if resolved_root in seen_dirs:
+            continue
+        seen_dirs.add(resolved_root)
+        candidates: list[tuple[str, Path]] = []
+        for child in sorted(resolved_root.iterdir(), key=lambda p: p.name.casefold()):
+            if child.is_file():
+                if child.name.endswith(".skill.md"):
+                    name = child.name[:-len(".skill.md")]
+                    if NAME_RE.match(name):
+                        candidates.append((name, child.resolve()))
+                elif child.suffix == ".md":
+                    name = child.stem
+                    if NAME_RE.match(name):
+                        candidates.append((name, child.resolve()))
+            elif child.is_dir() and NAME_RE.match(child.name):
+                for fname in ("SKILL.md", f"{child.name}.skill.md"):
+                    nested = child / fname
+                    if nested.is_file():
+                        candidates.append((child.name, nested.resolve()))
+                        break
+        for name, path in candidates:
+            if name in found:
+                continue
+            found[name] = {
+                "name": name,
+                "description": _skill_description(path),
+                "source": source,
+                "path": str(path),
+                "filename": path.name,
+            }
+    return sorted(found.values(), key=lambda s: s["name"])
+
+
+def list_skills(library: Path) -> list[dict[str, str]]:
+    """Backwards-compatible single-directory skill listing."""
+    return discover_skills([("kentc-agent", library)])
+
+
+def format_skill_pointers(entries: list[dict[str, str]]) -> str:
+    """Compact pointer-only instructions telling the agent to read each enabled skill once on demand."""
+    if not entries:
+        return ""
+    lines = [
+        SKILL_POINTER_HEADER,
+        "The user enabled the following skill file(s) for this chat. Before answering or taking action "
+        "covered by a skill, you MUST read its file with `read` (reading each skill once per conversation "
+        "is enough; do not re-read a file you have already read):",
+    ]
+    for entry in entries:
+        desc = f" — {entry['description']}" if entry.get("description") else ""
+        lines.append(f"- `{entry['name']}`{desc} (`read`: `{entry['path']}`)")
+    return "\n".join(lines)
 
 
 class ChatBusy(RuntimeError):
@@ -176,12 +246,31 @@ class WebEvents(Events):
 
 
 class Chat:
-    def __init__(self, runtime: Runtime, key: str, session: Session, workspace: Path | None = None) -> None:
+    def __init__(
+        self,
+        runtime: Runtime,
+        key: str,
+        session: Session,
+        workspace: Path | None = None,
+        profile_id: str | None = None,
+    ) -> None:
         self.runtime = runtime
         self.key = key
         self.session = session
         self.workspace = (workspace or runtime.workspace).resolve()
-        self.ctx = ToolContext(self.workspace, runtime.settings, runtime.llm, WebEvents(self))
+        wanted_profile = profile_id or runtime.models.chat_profile_id(key)
+        try:
+            prof, client = runtime.models.resolve(wanted_profile)
+        except (KeyError, LLMError):
+            prof, client = runtime.models.resolve(None)
+        self.profile_id = prof.id
+        self.ctx = ToolContext(
+            self.workspace,
+            prof.settings,
+            client,
+            WebEvents(self),
+            allowed_read_roots=runtime.skill_read_roots(),
+        )
         hint = memory_hint(runtime.workspace)
         initial_instructions = None if session.core.get("instructions") else hint
         self.agent = Agent(self.ctx, tools=build_tools(None, {**CORE_TOOLS, "web_search": web_search_tool()}),
@@ -237,29 +326,77 @@ class Chat:
             seq = activity[-1]["seq"] if activity else 0
         return {"key": self.key, "session_id": self.session.id, "busy": self.busy, "tokens": self.tokens,
                 "window": self.window, "activity": activity, "seq": seq, "skill": self.skill,
+                "skills": self.skills, "model_profile": self.profile_id,
                 "requirements": list(self.session.requirements)}
 
     def unsubscribe(self, queue: asyncio.Queue[dict[str, Any]]) -> None:
         self._subscribers.discard(queue)
 
-    # ------------------------------------------------------------------ skill
-    @property
-    def skill(self) -> str | None:
-        """The loaded skill's name; None without one (or when the saved instructions are not a single skill)."""
-        m = SKILL_SECTION.match(self.session.core.get("instructions", ""))
-        return m.group(1) if m else None
-
-    def set_skill(self, name: str | None) -> None:
-        """Load one skill (replacing any other) or none; takes effect from the next model call, history stays."""
-        text = load_skills(self.runtime.skills, [name]) if name else ""
-        hint = memory_hint(self.runtime.workspace)
-        combined = f"{text.rstrip()}\n\n{hint}" if text else hint
+    # ------------------------------------------------------------------ model profile
+    def set_model(self, profile_id: str) -> dict[str, Any]:
+        """Switch this chat's LLM provider profile while preserving conversation history."""
+        prof, client = self.runtime.models.resolve(profile_id)
         with self._lock:
             if self.busy:
-                raise ChatBusy(f"this chat is running a {self.busy}; change the skill when it is idle")
+                raise ChatBusy(f"this chat is running a {self.busy}; switch models when it is idle")
+            self.profile_id = prof.id
+            self.ctx.settings = prof.settings
+            self.ctx.llm = client
+            self.agent.max_turns = prof.settings.max_turns
+            self.window = 0
+            try:
+                self.window = client.info(refresh=True).context_window
+            except LLMError:
+                pass
+            self.tokens = self.agent.context_tokens()
+        self.runtime.models.set_chat_profile(self.key, prof.id)
+        health = self.runtime.models.health(prof.id)
+        self.publish({
+            "type": "model",
+            "profile": prof.id,
+            "model": health,
+            "window": self.window,
+            "tokens": self.tokens,
+        })
+        return {"profile": prof.id, "model": health}
+
+    # ------------------------------------------------------------------ skills (multi-select pointers)
+    @property
+    def skills(self) -> list[str]:
+        """Enabled skill names parsed from saved instructions (pointer format or legacy inline format)."""
+        text = self.session.core.get("instructions", "")
+        if SKILL_POINTER_HEADER in text:
+            section = text.split(SKILL_POINTER_HEADER, 1)[1].split("\n## ", 1)[0]
+            found = [m.group(1) for line in section.splitlines() if (m := SKILL_POINTER_LINE.match(line.strip()))]
+            if found:
+                return list(dict.fromkeys(found))
+        return list(dict.fromkeys(SKILL_SECTION.findall(text)))
+
+    @property
+    def skill(self) -> str | None:
+        """First enabled skill name (or None), kept for single-skill callers."""
+        names = self.skills
+        return names[0] if names else None
+
+    def set_skills(self, names: list[str]) -> list[str]:
+        """Enable zero or more skills as read-on-demand pointers; takes effect from the next model call."""
+        entries = self.runtime.resolve_skills(names)
+        clean_names = [e["name"] for e in entries]
+        pointer_text = format_skill_pointers(entries)
+        hint = memory_hint(self.runtime.workspace)
+        combined = f"{pointer_text}\n\n{hint}" if pointer_text else hint
+        with self._lock:
+            if self.busy:
+                raise ChatBusy(f"this chat is running a {self.busy}; change skills when it is idle")
+            self.ctx.allowed_read_roots = self.runtime.skill_read_roots()
             self.agent.system = self.agent._system_prompt(combined)   # journals the new instructions (session core)
             self.agent.set_tools(list(self.agent.tools.values()))  # recount the fixed prompt size
-        self.publish({"type": "skill", "skill": name})
+        self.publish({"type": "skill", "skills": clean_names, "skill": clean_names[0] if clean_names else None})
+        return clean_names
+
+    def set_skill(self, name: str | None) -> None:
+        """Backwards-compatible single-skill setter."""
+        self.set_skills([name] if name else [])
 
     # ------------------------------------------------------------------ requirements
     def set_requirement(self, text: str, *, active: bool = True) -> list[str]:
@@ -437,6 +574,8 @@ class Chat:
             "system": self.agent.system,
             "persona": s.core.get("persona", ""), "instructions": s.core.get("instructions", ""),
             "skill": self.skill,
+            "skills": self.skills,
+            "model_profile": self.profile_id,
             "requirements": list(s.requirements),
             "checkpoint": s.summary or "",
             "topics": [{"slug": k, "text": v} for k, v in sorted(topics.items())], "topics_error": topics_error,
@@ -451,11 +590,33 @@ class Chat:
 
 
 class Runtime:
-    def __init__(self, workspace: Path, settings: Settings, llm: LLM, skills: Path | None = None) -> None:
+    def __init__(
+        self,
+        workspace: Path,
+        settings: Settings,
+        llm: LLM,
+        skills: Path | None = None,
+        *,
+        models_config: Path | None = None,
+        user_models_config: Path | None = None,
+    ) -> None:
         self.workspace = workspace
-        self.settings = settings
-        self.llm = llm
+        self._explicit_skills = skills is not None
         self.skills = skills or Path(__file__).resolve().parents[2] / "skills"   # the project's skill library
+        self.models = ModelRegistry(
+            workspace,
+            settings,
+            llm,
+            models_config=models_config,
+            user_config=user_models_config,
+        )
+        self.settings = self.models.profile().settings
+        self.llm = llm
+        try:
+            _, default_llm = self.models.resolve()
+            self.llm = default_llm
+        except LLMError:
+            pass
         self.sessions_dir = workspace / STATE_DIR / "sessions"
         self.tasks_path = workspace / STATE_DIR / "tasks.json"
         self.memory_store = MemoryStore(workspace / "memory")
@@ -466,6 +627,59 @@ class Runtime:
         self._dream_lock = threading.Lock()
         self._dream_busy = False
         self._recover_interrupted_tasks()
+
+    def skill_roots(self) -> list[tuple[str, Path]]:
+        """Ordered skill directories: workspace/Breezeman skills first, then kentc-agent library, then user config."""
+        roots: list[tuple[str, Path]] = [
+            ("workspace", self.workspace / "skills"),
+            ("workspace", self.workspace / ".agents" / "skills"),
+            ("kentc-agent", self.skills),
+        ]
+        if not self._explicit_skills:
+            roots.append(("user", USER_SKILLS_DIR))
+        return roots
+
+    def skill_read_roots(self) -> tuple[Path, ...]:
+        seen: list[Path] = []
+        for _, root in self.skill_roots():
+            p = root.expanduser().resolve()
+            if p not in seen:
+                seen.append(p)
+        return tuple(seen)
+
+    def list_skills(self) -> list[dict[str, str]]:
+        return discover_skills(self.skill_roots())
+
+    def resolve_skills(self, names: list[str]) -> list[dict[str, str]]:
+        if not isinstance(names, list) or any(not isinstance(n, str) for n in names):
+            raise SkillError("skill names must be a list of strings")
+        by_name = {s["name"]: s for s in self.list_skills()}
+        resolved: list[dict[str, str]] = []
+        seen: set[str] = set()
+        for raw in names:
+            name = raw.strip()
+            if not name or name in seen:
+                continue
+            if not NAME_RE.match(name):
+                raise SkillError(f"skill {name!r}: use lower-case words joined by -, e.g. document-extraction")
+            if name not in by_name:
+                raise SkillError(f"skill {name!r}: not found in configured skills folders")
+            seen.add(name)
+            resolved.append(by_name[name])
+        return resolved
+
+    def read_skill(self, name: str) -> dict[str, Any]:
+        entry = self.resolve_skills([name])[0]
+        path = Path(entry["path"])
+        text = path.read_text(encoding="utf-8")
+        return {**entry, "text": text, "size": path.stat().st_size}
+
+    def set_default_model(self, profile_id: str) -> dict[str, Any]:
+        prof, client = self.models.resolve(profile_id)
+        self.models.set_default(prof.id)
+        self.settings = prof.settings
+        self.llm = client
+        return {"default": prof.id, "model": self.models.health(prof.id)}
 
     def _recover_interrupted_tasks(self) -> None:
         """Mark tasks that were mid-run at process exit as interrupted; never replay uncertain runs."""
@@ -662,7 +876,7 @@ class Runtime:
                 raise ValueError("schedule skill must be a string or null")
             skill = skill.strip() or None
             if skill:
-                load_skills(self.skills, [skill])
+                self.resolve_skills([skill])
         context_mode = str(raw.get("context_mode") or "continuous").strip().lower()
         if context_mode not in ("continuous", "fresh"):
             raise ValueError("schedule context_mode must be 'continuous' or 'fresh'")
@@ -1042,8 +1256,8 @@ class Runtime:
             if chat.busy:
                 raise ChatBusy
             skill = sched0.get("skill")
-            if skill and chat.skill != skill:
-                chat.set_skill(skill)
+            if skill and skill not in chat.skills:
+                chat.set_skills([skill])
             reqs = first.get("requirements")
             if isinstance(reqs, list) and chat.session.requirements != reqs:
                 chat.sync_requirements(reqs)

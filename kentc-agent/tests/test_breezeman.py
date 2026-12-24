@@ -96,7 +96,7 @@ def test_a_new_chat_is_a_fresh_main_agent_and_old_chats_resume(tmp_path):
         assert [m["content"] for m in context["messages"]] == ["hello A", "first answer"]
 
 
-def test_one_skill_per_chat_switches_cleanly_and_resumes(tmp_path):
+def test_pointer_skills_switch_cleanly_and_resume(tmp_path):
     library = tmp_path / "lib"
     (library / "alpha").mkdir(parents=True)         # an asset folder beside a skill is not a skill
     (library / "alpha.md").write_text("---\ndescription: First skill.\n---\nALPHA RULES")
@@ -113,15 +113,23 @@ def test_one_skill_per_chat_switches_cleanly_and_resumes(tmp_path):
 
     (tmp_path / "ws").mkdir()
     with app(Recording("one", "two", "WAIT")) as c:
-        assert c.get("/api/skills").json() == [{"name": "alpha", "description": "First skill."},
-                                               {"name": "beta", "description": ""}]
+        listed = c.get("/api/skills").json()
+        assert [(s["name"], s["description"], s["source"]) for s in listed] == [
+            ("alpha", "First skill.", "kentc-agent"),
+            ("beta", "", "kentc-agent"),
+        ]
         key = c.post("/api/chats").json()["key"]
-        assert c.put(f"/api/chats/{key}/skill", json={"name": "alpha"}).json() == {"skill": "alpha"}
+        assert c.put(f"/api/chats/{key}/skill", json={"name": "alpha"}).json() == {
+            "skills": ["alpha"], "skill": "alpha",
+        }
         with c.websocket_connect(f"/ws/{key}") as ws:
-            assert ws.receive_json()["skill"] == "alpha"
+            hello = ws.receive_json()
+            assert hello["skill"] == "alpha" and hello["skills"] == ["alpha"]
             ws.send_json({"type": "chat", "text": "q1", "attachments": []})
             until(ws, "done")
-            assert c.put(f"/api/chats/{key}/skill", json={"name": "beta"}).json() == {"skill": "beta"}
+            assert c.put(f"/api/chats/{key}/skill", json={"names": ["beta"]}).json() == {
+                "skills": ["beta"], "skill": "beta",
+            }
             ws.send_json({"type": "chat", "text": "q2", "attachments": []})
             until(ws, "done")
             ws.send_json({"type": "chat", "text": "q3", "attachments": []})
@@ -129,19 +137,23 @@ def test_one_skill_per_chat_switches_cleanly_and_resumes(tmp_path):
             deadline = time.monotonic() + 5
             while not c.get("/api/chats").json()[0].get("busy") and time.monotonic() < deadline:
                 time.sleep(0.01)
-            assert c.put(f"/api/chats/{key}/skill", json={"name": None}).status_code == 409   # not while running
+            assert c.put(f"/api/chats/{key}/skill", json={"names": []}).status_code == 409   # not while running
             ws.send_json({"type": "stop"})
             until(ws, "aborted")
         assert c.put(f"/api/chats/{key}/skill", json={"name": "../alpha"}).status_code == 400
-        assert "ALPHA RULES" in systems[0] and "BETA RULES" not in systems[0]
-        assert "BETA RULES" in systems[1] and "ALPHA RULES" not in systems[1]          # replaced, not stacked
+        # Pointer-only: exact path is in system prompt, full body is NOT inlined
+        assert str((library / "alpha.md").resolve()) in systems[0]
+        assert "ALPHA RULES" not in systems[0]
+        assert str((library / "beta.md").resolve()) in systems[1]
+        assert str((library / "alpha.md").resolve()) not in systems[1]
         assert [m["content"] for m in c.get(f"/api/chats/{key}/transcript").json()][:4] == ["q1", "one", "q2", "two"]
 
-    with app(StreamingLLM()) as c:                     # a restarted server resumes the chat with its skill
+    with app(StreamingLLM()) as c:                     # a restarted server resumes the chat with its skill pointers
         context = c.get(f"/api/chats/{key}/context").json()
-        assert context["skill"] == "beta" and "BETA RULES" in context["system"]
-        assert c.put(f"/api/chats/{key}/skill", json={"name": None}).json() == {"skill": None}
-        assert "BETA RULES" not in c.get(f"/api/chats/{key}/context").json()["system"]
+        assert context["skill"] == "beta" and context["skills"] == ["beta"]
+        assert str((library / "beta.md").resolve()) in context["system"]
+        assert c.put(f"/api/chats/{key}/skill", json={"names": []}).json() == {"skills": [], "skill": None}
+        assert str((library / "beta.md").resolve()) not in c.get(f"/api/chats/{key}/context").json()["system"]
 
 
 def test_stop_ends_the_run_and_the_chat_stays_usable(tmp_path):
@@ -345,8 +357,9 @@ def test_task_scheduler_applies_selected_skill(tmp_path):
             ws.receive_json()
             assert rt.tick_schedules(now=r["schedule"]["next_run"] + 1) == [tid]
             assert until(ws, "done")[-1]["answer"] == "done with skill"
-        assert "DIGEST RULES" in systems[-1]
-        assert c.get(f"/api/chats/{task['chat_key']}/context").json()["skill"] == "digest"
+        assert str((lib / "digest.md").resolve()) in systems[-1]
+        assert "DIGEST RULES" not in systems[-1]
+        assert c.get(f"/api/chats/{task['chat_key']}/context").json()["skills"] == ["digest"]
 
 
 def test_stale_schedule_completion_cannot_settle_a_replacement_claim(tmp_path, monkeypatch):
@@ -748,9 +761,167 @@ def test_tree_dirs_only_and_root_vs_task_scope(tmp_path):
         task_dirs = c.get("/api/tree", params={"task": task["id"], "dirs_only": "true"}).json()
         assert [e["path"] for e in task_dirs] == ["nested"]
 
-        # Index HTML exposes both the folder picker and tree scope controls
+        # Index HTML exposes folder picker, tree scope, model switcher, and multi-select skills
         html = c.get("/").text
         assert 'id="taskFolderPickBtn"' in html
         assert 'id="taskFolderPicker"' in html
         assert 'id="treeScopeSwitch"' in html
         assert 'id="treeTaskHere"' in html
+        assert 'id="modelPopover"' in html
+        assert 'id="skillBadge"' in html
+
+
+def test_multi_select_pointer_skills_and_multi_root_discovery(tmp_path):
+    from kentc_agent.adapters.tools import CORE_TOOLS
+
+    ws = tmp_path / "ws"
+    (ws / "skills").mkdir(parents=True)
+    (ws / ".agents" / "skills" / "agent-pack").mkdir(parents=True)
+    lib = tmp_path / "kentc-skills"
+    lib.mkdir()
+
+    # Workspace skill (.skill.md) overrides bundled skill of the same name
+    (ws / "skills" / "shared.skill.md").write_text("---\ndescription: Workspace override.\n---\nWS BODY", encoding="utf-8")
+    (lib / "shared.md").write_text("---\ndescription: Bundled version.\n---\nBUNDLED BODY", encoding="utf-8")
+    (lib / "external-guide.md").write_text("---\ndescription: External long skill.\n---\nLONG EXTERNAL BODY", encoding="utf-8")
+    (ws / ".agents" / "skills" / "agent-pack" / "SKILL.md").write_text(
+        "---\ndescription: Folder skill.\n---\nFOLDER SKILL BODY", encoding="utf-8"
+    )
+
+    rt = Runtime(ws, Settings(), StreamingLLM(), lib, user_models_config=tmp_path / "no-models.yaml")
+    with TestClient(create_app(rt)) as c:
+        listed = {s["name"]: s for s in c.get("/api/skills").json()}
+        assert set(listed) == {"shared", "external-guide", "agent-pack"}
+        assert listed["shared"]["source"] == "workspace"
+        assert listed["shared"]["filename"] == "shared.skill.md"
+        assert listed["external-guide"]["source"] == "kentc-agent"
+        assert listed["agent-pack"]["source"] == "workspace"
+        assert listed["agent-pack"]["filename"] == "SKILL.md"
+
+        # Preview works for external skill outside workspace
+        pv = c.get("/api/skills/external-guide").json()
+        assert "LONG EXTERNAL BODY" in pv["text"]
+        assert c.get("/api/skills/missing-skill").status_code == 404
+
+        # Enable multiple skills at once -> pointer-only prompt (no full bodies inlined)
+        key = c.post("/api/chats").json()["key"]
+        res = c.put(f"/api/chats/{key}/skill", json={"names": ["shared", "external-guide", "agent-pack"]}).json()
+        assert res["skills"] == ["shared", "external-guide", "agent-pack"]
+
+        ctx_data = c.get(f"/api/chats/{key}/context").json()
+        assert ctx_data["skills"] == ["shared", "external-guide", "agent-pack"]
+        assert "## Enabled Skills (read on demand)" in ctx_data["system"]
+        assert "MUST read its file with `read`" in ctx_data["system"]
+        assert listed["external-guide"]["path"] in ctx_data["system"]
+        assert listed["shared"]["path"] in ctx_data["system"]
+        assert "LONG EXTERNAL BODY" not in ctx_data["system"]
+        assert "WS BODY" not in ctx_data["system"]
+
+        # Agent's read tool can read the external skill even when confine_reads is enabled
+        chat = rt.chat(key)
+        chat.ctx.confine_reads = True
+        read_out = CORE_TOOLS["read"].run(chat.ctx, {"path": listed["external-guide"]["path"]})
+        assert "LONG EXTERNAL BODY" in read_out
+
+    # Persists all enabled skills across restart
+    rt2 = Runtime(ws, Settings(), StreamingLLM(), lib, user_models_config=tmp_path / "no-models.yaml")
+    with TestClient(create_app(rt2)) as c:
+        ctx_after = c.get(f"/api/chats/{key}/context").json()
+        assert ctx_after["skills"] == ["shared", "external-guide", "agent-pack"]
+
+
+def test_multi_provider_model_profiles_and_switching(tmp_path, monkeypatch):
+    from kentc_breezeman import models as models_mod
+
+    ws = tmp_path / "ws"
+    cfg_dir = ws / STATE_DIR
+    cfg_dir.mkdir(parents=True)
+    monkeypatch.setenv("TEST_OR_KEY", "sk-or-secret-value")
+    (cfg_dir / "models.yaml").write_text(
+        """
+default: local-strata
+profiles:
+  local-strata:
+    label: Local Strata
+    provider: openai
+    base_url: http://127.0.0.1:8081/v1
+    model: local-qwen
+  openrouter-fast:
+    label: OpenRouter Fast
+    provider: openrouter
+    model: qwen/qwen3.8-flash
+    api_key_env: TEST_OR_KEY
+  company-qwen:
+    label: Company Coordinator
+    provider: qwen38
+    qwen_backend: coordinator
+    qwen_context_window: 60000
+""",
+        encoding="utf-8",
+    )
+
+    class StubProviderLLM:
+        def __init__(self, settings):
+            self.settings = settings
+
+        def info(self, *, refresh=False):
+            ctx = 60000 if self.settings.provider == "qwen38" else 131072
+            return ModelInfo(self.settings.model or f"{self.settings.provider}-auto", ctx, False)
+
+        def chat(self, messages, *, tools=None, max_tokens=1024, effort=None, on_delta=None):
+            return Reply(content=f"from:{self.settings.provider}:{self.settings.model}", finish="stop")
+
+    monkeypatch.setattr(models_mod, "create_llm", lambda s: StubProviderLLM(s))
+
+    rt = Runtime(ws, Settings(), StreamingLLM(), user_models_config=tmp_path / "no-user-models.yaml")
+    with TestClient(create_app(rt)) as c:
+        listed = c.get("/api/models").json()
+        assert listed["default"] == "local-strata"
+        by_id = {p["id"]: p for p in listed["profiles"]}
+        assert {"default", "local-strata", "openrouter-fast", "company-qwen"} <= set(by_id)
+        # Secrets must never leak to the browser
+        assert "sk-or-secret-value" not in str(listed)
+        assert by_id["openrouter-fast"]["has_api_key"] is True
+        assert by_id["company-qwen"]["qwen_backend"] == "coordinator"
+
+        key = c.post("/api/chats").json()["key"]
+        with c.websocket_connect(f"/ws/{key}") as ws_conn:
+            hello = ws_conn.receive_json()
+            assert hello["model_profile"] == "local-strata"
+
+            # Switch this chat to company-qwen
+            sw = c.put(f"/api/chats/{key}/model", json={"profile": "company-qwen"}).json()
+            assert sw["profile"] == "company-qwen"
+            assert sw["model"]["online"] is True
+            assert sw["model"]["context"] == 60000
+            ev = ws_conn.receive_json()
+            assert ev["type"] == "model" and ev["profile"] == "company-qwen"
+
+            # Chat uses the switched provider
+            ws_conn.send_json({"type": "chat", "text": "hi", "attachments": []})
+            assert until(ws_conn, "done")[-1]["answer"].startswith("from:qwen38:")
+
+        # Health scoped to chat reports switched profile
+        h = c.get("/api/health", params={"chat": key}).json()
+        assert h["model"]["profile"] == "company-qwen"
+        assert h["model"]["context"] == 60000
+
+        # Switch workspace default to openrouter-fast for new chats
+        dres = c.put("/api/models/default", json={"profile": "openrouter-fast"}).json()
+        assert dres["default"] == "openrouter-fast"
+        key2 = c.post("/api/chats").json()["key"]
+        assert c.get(f"/api/chats/{key2}/context").json()["model_profile"] == "openrouter-fast"
+
+        # Reload picks up a newly added profile from models.yaml without restart
+        (cfg_dir / "models.yaml").write_text(
+            (cfg_dir / "models.yaml").read_text(encoding="utf-8") + "\n  chatgpt-sub:\n    label: ChatGPT\n    provider: chatgpt\n",
+            encoding="utf-8",
+        )
+        reloaded = c.post("/api/models/reload").json()
+        assert any(p["id"] == "chatgpt-sub" for p in reloaded["profiles"])
+
+    # Restart preserves per-chat and default profile selections
+    rt2 = Runtime(ws, Settings(), StreamingLLM(), user_models_config=tmp_path / "no-user-models.yaml")
+    with TestClient(create_app(rt2)) as c:
+        assert c.get("/api/models").json()["default"] == "openrouter-fast"
+        assert c.get(f"/api/chats/{key}/context").json()["model_profile"] == "company-qwen"

@@ -28,7 +28,7 @@ from kentc_agent.skills import SkillError
 from . import focus_store
 from . import graphs as graph_store
 from . import workspace as wsfiles
-from .runtime import Chat, ChatBusy, Runtime, list_skills
+from .runtime import Chat, ChatBusy, Runtime
 
 ROOT = Path(__file__).resolve().parents[2]
 WEB = ROOT / "web" / "breezeman"
@@ -130,13 +130,54 @@ def create_app(runtime: Runtime, token: str = "") -> FastAPI:
         return await run_in_threadpool(focus_store.run_focus_command, ws_root, text, runtime.llm)
 
     @app.get("/api/health")
-    def health() -> dict[str, Any]:
+    def health(chat: str = "", profile: str = "") -> dict[str, Any]:
+        pid = profile.strip()
+        if not pid and chat.strip():
+            try:
+                pid = chat_of(chat.strip()).profile_id
+            except HTTPException:
+                pid = runtime.models.chat_profile_id(chat.strip())
         try:
-            info = runtime.llm.info(refresh=True)
-            model = {"online": True, "id": info.id, "context": info.context_window}
-        except LLMError as e:
-            model = {"online": False, "error": str(e)}
+            model = runtime.models.health(pid or None)
+        except KeyError as e:
+            raise HTTPException(404, str(e)) from None
         return {"model": model, "workspace": str(ws_root), "name": ws_root.name}
+
+    @app.get("/api/models")
+    def models_list() -> dict[str, Any]:
+        return {"default": runtime.models.default_profile_id, "profiles": runtime.models.list_profiles()}
+
+    @app.post("/api/models/reload")
+    def models_reload() -> dict[str, Any]:
+        profiles = bad_request(runtime.models.reload)
+        return {"default": runtime.models.default_profile_id, "profiles": profiles}
+
+    @app.put("/api/models/default")
+    def models_set_default(body: dict[str, Any]) -> dict[str, Any]:
+        profile = body.get("profile")
+        if not isinstance(profile, str) or not profile.strip():
+            raise HTTPException(400, "profile must be a non-empty string")
+        try:
+            return runtime.set_default_model(profile.strip())
+        except KeyError as e:
+            raise HTTPException(404, str(e)) from None
+        except (LLMError, ValueError) as e:
+            raise HTTPException(400, str(e)) from None
+
+    @app.put("/api/chats/{key}/model")
+    def set_chat_model(key: str, body: dict[str, Any]) -> dict[str, Any]:
+        chat = chat_of(key)
+        profile = body.get("profile")
+        if not isinstance(profile, str) or not profile.strip():
+            raise HTTPException(400, "profile must be a non-empty string")
+        try:
+            return chat.set_model(profile.strip())
+        except ChatBusy as e:
+            raise HTTPException(409, str(e)) from None
+        except KeyError as e:
+            raise HTTPException(404, str(e)) from None
+        except (LLMError, ValueError) as e:
+            raise HTTPException(400, str(e)) from None
 
     def workspace_of(task: str = "") -> Path:
         if not task:
@@ -350,20 +391,36 @@ def create_app(runtime: Runtime, token: str = "") -> FastAPI:
 
     @app.get("/api/skills")
     def skills() -> list[dict[str, str]]:
-        return list_skills(runtime.skills)
+        return runtime.list_skills()
+
+    @app.get("/api/skills/{name}")
+    def read_skill(name: str) -> dict[str, Any]:
+        try:
+            return runtime.read_skill(name)
+        except SkillError as e:
+            raise HTTPException(404, str(e)) from None
+        except OSError as e:
+            raise HTTPException(500, str(e)) from None
 
     @app.put("/api/chats/{key}/skill")
     def set_skill(key: str, body: dict[str, Any]) -> dict[str, Any]:
-        chat, name = chat_of(key), body.get("name")
-        if name is not None and not isinstance(name, str):
-            raise HTTPException(400, "name must be a skill name or null")
+        chat = chat_of(key)
+        if "names" in body:
+            names = body.get("names")
+            if not isinstance(names, list) or any(not isinstance(n, str) for n in names):
+                raise HTTPException(400, "names must be a list of skill names")
+        else:
+            name = body.get("name")
+            if name is not None and not isinstance(name, str):
+                raise HTTPException(400, "name must be a skill name or null")
+            names = [name] if name else []
         try:
-            chat.set_skill(name or None)
+            selected = chat.set_skills(names)
         except ChatBusy as e:
             raise HTTPException(409, str(e)) from None
         except SkillError as e:
             raise HTTPException(400, str(e)) from None
-        return {"skill": chat.skill}
+        return {"skills": selected, "skill": chat.skill}
 
     @app.get("/api/chats/{key}/requirements")
     def get_requirements(key: str) -> dict[str, Any]:

@@ -145,7 +145,8 @@
     attachments: [], selectedDir: '', treeScope: 'task',
     openDirsByScope: { root: new Set(JSON.parse(localStorage.getItem('breezeman-open-dirs') || '[]')) },
     block: null, lastUserText: null, tasks: [], activeTaskId: null, ctx: null, ctxStale: true, unread: 0,
-    pending: {}, lastFeed: null, liveFilter: 'all', ctxFilter: 'all', runStart: 0, skill: null, skills: null,
+    pending: {}, lastFeed: null, liveFilter: 'all', ctxFilter: 'all', runStart: 0,
+    selectedSkills: [], skills: null, modelProfiles: [], defaultModelProfile: 'default', modelProfile: 'default',
   };
 
   // ---------------------------------------------------------------- panels
@@ -255,27 +256,130 @@
     if (compactLayout.matches) setPanel('left', false);
   }
 
-  // ---------------------------------------------------------------- health
+  // ---------------------------------------------------------------- health & model switcher
+  function applyModelHealth(m) {
+    const pill = $('#modelPill');
+    const txt = $('#modelPillText');
+    if (!pill || !txt) return;
+    if (m?.profile) S.modelProfile = m.profile;
+    const prefix = m?.label ? `${m.label} · ` : '';
+    if (m?.online) {
+      pill.className = 'pill model-btn ok';
+      txt.textContent = `${prefix}${m.id} · ${fmtTok(m.context)}`;
+      pill.title = `${txt.textContent} (click to switch profile)`;
+      if (m.context) { S.window = m.context; meter(); }
+    } else {
+      pill.className = 'pill model-btn bad';
+      txt.textContent = m?.label ? `${m.label} · offline` : 'model offline';
+      pill.title = m?.error || 'model offline (click to switch profile)';
+    }
+    renderModelPopover();
+  }
   async function health() {
     const pill = $('#modelPill');
+    const txt = $('#modelPillText');
     try {
-      const h = await api('api/health');
-      if (h.model.online) {
-        pill.className = 'pill ok';
-        pill.lastElementChild.textContent = `${h.model.id} · ${fmtTok(h.model.context)}`;
-        pill.title = pill.lastElementChild.textContent;
-        if (!S.window) { S.window = h.model.context; meter(); }
-      } else {
-        pill.className = 'pill bad';
-        pill.lastElementChild.textContent = 'model offline';
-        pill.title = h.model.error;
-      }
+      const qs = S.key ? `?chat=${encodeURIComponent(S.key)}` : '';
+      const h = await api(`api/health${qs}`);
+      applyModelHealth(h.model);
     } catch (e) {
-      pill.className = 'pill bad';
-      pill.lastElementChild.textContent = 'server unreachable';
+      pill.className = 'pill model-btn bad';
+      txt.textContent = 'server unreachable';
       pill.title = e.message;
     }
   }
+  async function loadModels(reload = false) {
+    try {
+      const data = await api(reload ? 'api/models/reload' : 'api/models', reload ? { method: 'POST' } : {});
+      S.modelProfiles = data.profiles || [];
+      S.defaultModelProfile = data.default || 'default';
+      if (!S.modelProfiles.some(p => p.id === S.modelProfile)) S.modelProfile = S.defaultModelProfile;
+      renderModelPopover();
+    } catch (e) {
+      if (reload) toast(e.message, true);
+    }
+  }
+  function renderModelPopover() {
+    const list = $('#modelList');
+    if (!list) return;
+    if (!S.modelProfiles.length) {
+      list.innerHTML = '<div class="placeholder">No model profiles loaded.</div>';
+      return;
+    }
+    list.innerHTML = S.modelProfiles.map(p => {
+      const on = p.id === S.modelProfile;
+      const isDef = p.id === S.defaultModelProfile;
+      const meta = p.model || p.base_url || p.provider;
+      return `<div class="model-opt${on ? ' on' : ''}${S.busy ? ' disabled' : ''}" role="radio" tabindex="0" aria-checked="${on}" data-profile="${esc(p.id)}" title="${esc(p.base_url || p.provider)}">
+        <div class="model-opt-top">
+          <strong>${esc(p.label)}</strong>
+          <span class="provider-badge ${esc(p.provider)}">${esc(p.provider)}</span>
+        </div>
+        <div class="model-opt-meta">
+          <span>${esc(meta)}</span>
+          ${isDef ? '<span class="model-def-tag">default</span>' : `<button class="model-def-btn" type="button" data-set-default="${esc(p.id)}" title="Set as default for new chats">Set default</button>`}
+        </div>
+      </div>`;
+    }).join('');
+  }
+  function setModelPopoverOpen(open) {
+    const pop = $('#modelPopover');
+    const btn = $('#modelPill');
+    if (!pop || !btn) return;
+    pop.hidden = !open;
+    btn.setAttribute('aria-expanded', String(open));
+    if (open) loadModels(false);
+  }
+  $('#modelPill').onclick = () => setModelPopoverOpen($('#modelPopover').hidden);
+  $('#modelReloadBtn').onclick = async () => {
+    await loadModels(true);
+    await health();
+    toast('Reloaded models.yaml');
+  };
+  $('#modelList').addEventListener('click', async e => {
+    const defBtn = e.target.closest('[data-set-default]');
+    if (defBtn) {
+      e.stopPropagation();
+      const pid = defBtn.dataset.setDefault;
+      try {
+        const r = await api('api/models/default', {
+          method: 'PUT', headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ profile: pid }),
+        });
+        S.defaultModelProfile = r.default;
+        renderModelPopover();
+        toast(`Default model profile set to “${pid}”`);
+      } catch (err) { toast(err.message, true); }
+      return;
+    }
+    const row = e.target.closest('.model-opt');
+    if (!row || row.classList.contains('disabled') || !S.key) return;
+    const pid = row.dataset.profile;
+    if (!pid || pid === S.modelProfile) { setModelPopoverOpen(false); return; }
+    try {
+      const r = await api(`api/chats/${encodeURIComponent(S.key)}/model`, {
+        method: 'PUT', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ profile: pid }),
+      });
+      S.modelProfile = r.profile;
+      applyModelHealth(r.model);
+      setModelPopoverOpen(false);
+      toast(`Switched chat model to “${r.model?.label || r.profile}”`);
+    } catch (err) { toast(err.message, true); }
+  });
+  $('#modelList').addEventListener('keydown', e => {
+    if (e.key !== 'Enter' && e.key !== ' ') return;
+    const row = e.target.closest('.model-opt');
+    if (row && !e.target.closest('button')) { e.preventDefault(); row.click(); }
+  });
+  document.addEventListener('click', e => {
+    const pop = $('#modelPopover');
+    if (!pop || pop.hidden) return;
+    if (!e.target.closest('#modelPopover') && !e.target.closest('#modelPill')) setModelPopoverOpen(false);
+  });
+  document.addEventListener('keydown', e => {
+    if (e.key === 'Escape' && $('#modelPopover') && !$('#modelPopover').hidden) setModelPopoverOpen(false);
+  });
 
   // ---------------------------------------------------------------- task manager
   const activeTask = () => S.tasks.find(t => t.id === S.activeTaskId) || null;
@@ -1404,6 +1508,7 @@ nodes:
     $('#sendBtn').hidden = !!S.busy;
     $('#compactBtn').disabled = !!S.busy;
     renderSkills();
+    renderModelPopover();
     connState();
   }
   function meter() {
@@ -1708,8 +1813,13 @@ nodes:
       case 'stopping':
         feedCard('status', ev, 'stop requested · ends at the next token or tool call');
         break;
-      case 'skill':
-        feedCard('status', ev, ev.skill ? `◇ skill loaded · ${esc(ev.skill)}` : '◇ skill removed');
+      case 'skill': {
+        const list = Array.isArray(ev.skills) ? ev.skills : (ev.skill ? [ev.skill] : []);
+        feedCard('status', ev, list.length ? `◇ skills enabled · ${esc(list.join(', '))}` : '◇ skills cleared');
+        break;
+      }
+      case 'model':
+        feedCard('status', ev, `◈ model switched · ${esc(ev.model?.label || ev.profile || '')}`);
         break;
       case 'error':
         if (ev.run) feedCard('error', ev, `ERROR · ${esc(ev.message)}`);
@@ -1723,7 +1833,8 @@ nodes:
   function contextItems(c) {
     const items = [{ group: 'system', role: 'system', title: 'System prompt', text: c.system }];
     if (c.persona) items.push({ group: 'system', role: 'system', title: 'Persona', text: c.persona });
-    if (c.instructions) items.push({ group: 'system', role: 'system', title: c.skill ? `Skill · ${c.skill}` : 'Instructions', text: c.instructions });
+    const skillNames = Array.isArray(c.skills) ? c.skills : (c.skill ? [c.skill] : []);
+    if (c.instructions) items.push({ group: 'system', role: 'system', title: skillNames.length ? `Skills (${skillNames.length}) · ${skillNames.join(', ')}` : 'Instructions', text: c.instructions });
     if (c.checkpoint) items.push({ group: 'memory', role: 'memory', title: 'Checkpoint (compacted history)', text: c.checkpoint });
     c.topics.forEach(t => items.push({ group: 'memory', role: 'memory', title: `topic · ${t.slug}`, text: t.text }));
     if (c.topics_error) items.push({ group: 'memory', role: 'memory', title: 'topic notes unavailable', text: c.topics_error });
@@ -1850,36 +1961,79 @@ nodes:
     if (panelOpen('right') && activeTab() === 'context') loadContext();
   }
 
-  // ---------------------------------------------------------------- skill panel (one skill per chat)
+  // ---------------------------------------------------------------- skill panel (multi-select pointers)
   async function loadSkills() {
     try { S.skills = await api('api/skills'); } catch (e) { $('#skillList').innerHTML = `<div class="placeholder">${esc(e.message)}</div>`; return; }
     renderSkills();
     renderSchedule();
   }
   function renderSkills() {
-    $('#skillDot').hidden = !S.skill;
+    const badge = $('#skillBadge');
+    const count = S.selectedSkills.length;
+    if (badge) {
+      badge.hidden = !count;
+      badge.textContent = String(count);
+    }
+    const clearBtn = $('#skillClearBtn');
+    if (clearBtn) { clearBtn.hidden = !count; clearBtn.disabled = !!S.busy; }
     if (!S.skills) return;
-    const opts = [{ name: null, description: 'No skill: base prompt, AGENTS.md and persona only.' }, ...S.skills];
-    $('#skillList').innerHTML = opts.map(o => {
-      const on = (o.name || null) === (S.skill || null);
-      return `<button class="skill-opt${on ? ' on' : ''}" role="radio" aria-checked="${on}" data-name="${esc(o.name || '')}"${S.busy ? ' disabled title="The agent is running; change the skill when it is idle"' : ''}>`
-        + `<span class="radio" aria-hidden="true"></span><b>${esc(o.name || 'None')}</b><small>${esc(o.description || '')}</small></button>`;
-    }).join('') + (S.skills.length ? '' : '<div class="placeholder">The skill library has no &lt;name&gt;.md files.</div>');
+    const q = ($('#skillSearch')?.value || '').trim().toLowerCase();
+    const filtered = S.skills.filter(o => !q || `${o.name} ${o.description || ''} ${o.source || ''}`.toLowerCase().includes(q));
+    if (!filtered.length) {
+      $('#skillList').innerHTML = `<div class="placeholder">${S.skills.length ? `No skills match “${esc(q)}”.` : 'No skills found in workspace or kentc-agent skills folders.'}</div>`;
+      return;
+    }
+    const selectedSet = new Set(S.selectedSkills);
+    $('#skillList').innerHTML = filtered.map(o => {
+      const on = selectedSet.has(o.name);
+      return `<div class="skill-opt${on ? ' on' : ''}${S.busy ? ' disabled' : ''}" role="checkbox" tabindex="0" aria-checked="${on}" data-name="${esc(o.name)}" title="${esc(o.path || o.name)}">`
+        + `<span class="check" aria-hidden="true">✓</span>`
+        + `<div class="skill-opt-head"><b>${esc(o.name)}</b>`
+        + (o.source ? `<span class="skill-src ${esc(o.source)}">${esc(o.source)}</span>` : '')
+        + `<button class="skill-view" type="button" data-preview-skill="${esc(o.name)}" title="Preview ${esc(o.filename || o.name)}">View</button></div>`
+        + `<small>${esc(o.description || o.filename || '')}</small></div>`;
+    }).join('');
   }
-  $('#skillList').onclick = async e => {
-    const b = e.target.closest('.skill-opt');
-    if (!b || b.disabled || !S.key) return;
-    const name = b.dataset.name || null;
-    if (name === S.skill) return;
+  async function saveSelectedSkills(names) {
+    if (!S.key) return;
     try {
       const r = await api(`api/chats/${encodeURIComponent(S.key)}/skill`, {
-        method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ name }) });
-      S.skill = r.skill;
+        method: 'PUT', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ names }),
+      });
+      S.selectedSkills = Array.isArray(r.skills) ? r.skills : (r.skill ? [r.skill] : []);
       renderSkills();
       contextChanged();
-      toast(r.skill ? `Skill “${r.skill}” loaded for this chat` : 'Skill removed from this chat');
+      toast(S.selectedSkills.length ? `Enabled ${S.selectedSkills.length} skill pointer${S.selectedSkills.length > 1 ? 's' : ''}` : 'Cleared enabled skills');
     } catch (err) { toast(err.message, true); }
-  };
+  }
+  $('#skillSearch').addEventListener('input', renderSkills);
+  $('#skillClearBtn').onclick = () => { if (!S.busy && S.selectedSkills.length) saveSelectedSkills([]); };
+  $('#skillRefreshBtn').onclick = async () => { await loadSkills(); toast('Rescanned skills folders'); };
+  $('#skillList').addEventListener('click', async e => {
+    const viewBtn = e.target.closest('[data-preview-skill]');
+    if (viewBtn) {
+      e.stopPropagation();
+      try {
+        const s = await api(`api/skills/${encodeURIComponent(viewBtn.dataset.previewSkill)}`);
+        showDialog(s.name, `${s.source} · ${s.path} · ${fmtSize(s.size)}`, `<div class="md">${md(s.text)}</div>`, null);
+      } catch (err) { toast(err.message, true); }
+      return;
+    }
+    const row = e.target.closest('.skill-opt');
+    if (!row || row.classList.contains('disabled') || !S.key) return;
+    const name = row.dataset.name;
+    if (!name) return;
+    const next = S.selectedSkills.includes(name)
+      ? S.selectedSkills.filter(x => x !== name)
+      : [...S.selectedSkills, name];
+    await saveSelectedSkills(next);
+  });
+  $('#skillList').addEventListener('keydown', e => {
+    if (e.key !== 'Enter' && e.key !== ' ') return;
+    const row = e.target.closest('.skill-opt');
+    if (row && !e.target.closest('button')) { e.preventDefault(); row.click(); }
+  });
 
   // ---------------------------------------------------------------- socket
   function connState() {
@@ -1916,8 +2070,11 @@ nodes:
   }
   function hello(h) {
     S.seq = h.seq;
-    S.skill = h.skill || null;
+    S.selectedSkills = Array.isArray(h.skills) ? h.skills : (h.skill ? [h.skill] : []);
+    if (h.model_profile) S.modelProfile = h.model_profile;
     renderSkills();
+    renderModelPopover();
+    health();
     S.tokens = h.tokens || S.tokens;
     S.window = h.window || S.window;
     meter();
@@ -1951,7 +2108,18 @@ nodes:
     if (ev.type === 'error' && !ev.run) toast(ev.message, true);
     if (ev.type === 'error' && ev.run) toast(`Agent error: ${ev.message}`, true);
     if (ev.type === 'compaction' || ev.type === 'tool_end') S.ctxStale = true;
-    if (ev.type === 'skill') { S.skill = ev.skill || null; renderSkills(); contextChanged(); }
+    if (ev.type === 'skill') {
+      S.selectedSkills = Array.isArray(ev.skills) ? ev.skills : (ev.skill ? [ev.skill] : []);
+      renderSkills();
+      contextChanged();
+    }
+    if (ev.type === 'model') {
+      if (ev.profile) S.modelProfile = ev.profile;
+      if (ev.model) applyModelHealth(ev.model);
+      if (ev.tokens != null) S.tokens = ev.tokens;
+      if (ev.window) S.window = ev.window;
+      meter();
+    }
   }
 
   // ---------------------------------------------------------------- chats
@@ -2129,6 +2297,7 @@ nodes:
   // ---------------------------------------------------------------- start
   setTarget('');
   renderTree();
+  loadModels();
   health();
   setInterval(health, 30000);
   refreshTasks();

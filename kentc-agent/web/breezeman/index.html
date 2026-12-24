@@ -93,7 +93,19 @@
       </div>
     </section>
     <footer class="side-status">
-      <span class="pill" id="modelPill" title="LLM server"><span class="dot"></span><span>connecting…</span></span>
+      <div class="model-popover" id="modelPopover" hidden>
+        <div class="model-popover-head">
+          <strong>LLM Provider Profile</strong>
+          <button class="icon-btn" id="modelReloadBtn" type="button" title="Reload models.yaml from disk">↻</button>
+        </div>
+        <div class="model-list" id="modelList" role="radiogroup" aria-label="LLM provider profiles"></div>
+        <div class="caption model-foot">Switch profiles configured in <code>models.yaml</code></div>
+      </div>
+      <button class="pill model-btn" id="modelPill" type="button" aria-expanded="false" aria-controls="modelPopover" title="Switch LLM provider profile">
+        <span class="dot"></span>
+        <span id="modelPillText">connecting…</span>
+        <span class="model-caret" aria-hidden="true">▾</span>
+      </button>
     </footer>
     <div class="rail-label" aria-hidden="true">WORKSPACE</div>
     <div class="side-resizer" id="leftResizer" role="separator" aria-orientation="vertical" aria-label="Resize left sidebar" title="Drag to resize (double-click to reset)"></div>
@@ -241,7 +253,7 @@
       <div class="tabs" role="tablist">
         <button class="tab active" data-tab="live" role="tab">Live <span class="badge" id="liveBadge" hidden></span></button>
         <button class="tab" data-tab="context" role="tab">Context</button>
-        <button class="tab" data-tab="skills" role="tab">Skill <span class="skill-dot" id="skillDot" hidden title="A skill is loaded"></span></button>
+        <button class="tab" data-tab="skills" role="tab">Skill <span class="badge" id="skillBadge" hidden></span></button>
         <button class="tab" data-tab="schedule" role="tab">Schedule <span class="skill-dot" id="schedDot" hidden title="Schedule enabled"></span></button>
       </div>
       <button class="fold" id="rightFold" title="Fold agent panel" aria-label="Fold agent panel">»</button>
@@ -277,8 +289,13 @@
       <div class="ctx-list" id="ctxList"></div>
     </div>
     <div class="tab-body" id="skillsTab" hidden>
-      <div class="caption skill-note">One skill per chat. Its text joins the system prompt from the next message; the conversation stays. Saved with the chat.</div>
-      <div class="skill-list" id="skillList" role="radiogroup" aria-label="Skill for this chat"></div>
+      <div class="caption skill-note">Select one or more skills from workspace or kentc-agent. Only pointers join the system prompt — the agent reads each enabled skill once on demand.</div>
+      <div class="skill-bar">
+        <input class="input" id="skillSearch" type="search" placeholder="Filter skills…" aria-label="Filter skills">
+        <button class="btn secondary small" id="skillClearBtn" type="button" hidden>Clear</button>
+        <button class="icon-btn" id="skillRefreshBtn" type="button" title="Rescan skills folders">↻</button>
+      </div>
+      <div class="skill-list" id="skillList" role="group" aria-label="Skills for this chat"></div>
     </div>
     <div class="tab-body" id="scheduleTab" hidden>
       <div class="caption skill-note">Run a prompt on an interval inside the active task's workspace.</div>
