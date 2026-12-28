@@ -12,7 +12,9 @@ Config-driven QLoRA post-training pipeline (SFT or DPO) for
 - `prepare_dataset.py`: Local (0-CU) dataset downloader, curator, length profiler, and `.jsonl.gz` packer.
 - `run_on_colab.sh`: Local controller wrapping Google's official `google-colab-cli`.
 - `train_qwen38_openfrontier.py`: Remote GPU training script (`unsloth.FastModel` + TRL `SFTTrainer` / `DPOTrainer`, supports `--train-file` and `--resume-from-checkpoint`).
-- `research_plan.html`: Single-file interactive Traditional Chinese research guide (ink light-green theme, offline-ready).
+- `research_plan.html`: Single-file interactive Traditional Chinese research blueprint (ink light-green theme, offline-ready; includes `R=1` vs. `R=2` X-ray diagram).
+- `result_01.html`: Standalone interactive HTML report for Experiment 01 (`Run 0` vs. `Run 1a/1b` metrics & `α / β` gate opening trajectory).
+- `EXPERIMENTS.md`: Structured Markdown experiment log.
 - `RESEARCH_PLAN.md`: Markdown version of the multi-axis research plan and Run 0–3 ablation ladder.
 
 ## Quick Start
