@@ -1,0 +1,492 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="實驗覆盤 03（Run 2 深度解析）：EM 與 Hit Rate 辨析、K4V2 24 題逐題驗屍、GPU HBM vs. Host RAM 記憶體邊界，以及可分解 Two-Tier KV ＋ Loop-LoRA 架構定型。">
+<title>覆盤報告 03（Run 2 深度解析）｜可分解 Two-Tier KV、記憶體層級邊界與 K4V2 驗屍</title>
+<style>
+:root{
+  --paper:#f2f7f4;
+  --paper-soft:#f8fbf9;
+  --surface:#ffffff;
+  --surface-alt:#edf5f0;
+  --ink:#13221b;
+  --ink-soft:#2d4238;
+  --muted:#51695d;
+  --line:#cde0d5;
+  --line-strong:#8fb3a1;
+  --jade:#187352;
+  --jade-deep:#0f543b;
+  --jade-soft:#e1f3ea;
+  --jade-border:#96cdb5;
+  --teal:#1f6f78;
+  --teal-soft:#e4f3f5;
+  --teal-border:#9cccd2;
+  --amber:#96690a;
+  --amber-soft:#fcf5e1;
+  --amber-border:#e2ca8a;
+  --slate:#34578a;
+  --slate-soft:#eaf1fb;
+  --slate-border:#aec6ea;
+  --rose:#9a3442;
+  --rose-soft:#fdf0f1;
+  --rose-border:#e5b2b9;
+  --mono:ui-monospace,"SFMono-Regular",Menlo,Consolas,monospace;
+  --sans:-apple-system,BlinkMacSystemFont,"PingFang TC","Noto Sans TC","Microsoft JhengHei",sans-serif;
+  --serif:"Songti TC","Noto Serif TC",Georgia,"Times New Roman",serif;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth;scroll-padding-top:24px}
+body{
+  margin:0;color:var(--ink);background-color:var(--paper);
+  background-image:
+    linear-gradient(90deg, rgba(205,224,213,.45) 1px, transparent 1px),
+    linear-gradient(rgba(205,224,213,.45) 1px, transparent 1px);
+  background-size:28px 28px;
+  font:15.5px/1.78 var(--sans);
+  -webkit-font-smoothing:antialiased;
+}
+h1,h2,h3,h4,p{margin:0}
+h2,h3{line-height:1.35;letter-spacing:-.02em}
+h2{font-size:clamp(22px,3vw,30px)}
+h3{font-size:17.5px}
+p{max-width:76ch}
+a{color:var(--jade-deep);text-underline-offset:4px}
+code{
+  font-family:var(--mono);font-size:.88em;
+  background:var(--surface-alt);border:1px solid var(--line);
+  border-radius:5px;padding:1px 6px;color:var(--jade-deep);
+}
+.wrap{width:min(1120px,92%);margin:auto}
+
+.topbar{
+  position:sticky;top:0;z-index:20;
+  background:rgba(242,247,244,.94);backdrop-filter:blur(8px);
+  border-bottom:1px solid var(--line);
+}
+.topbar-inner{display:flex;align-items:center;gap:16px;min-height:66px;flex-wrap:wrap;padding:8px 0}
+.brand{display:flex;align-items:center;gap:10px;text-decoration:none;color:var(--ink);font-weight:750;font-size:16px}
+.brand-mark{
+  width:32px;height:32px;border-radius:9px;background:var(--ink);color:#8fe3be;
+  display:grid;place-items:center;font:700 13px var(--mono);
+}
+nav{display:flex;gap:12px;margin-left:auto;font-size:13.5px;font-weight:600;flex-wrap:wrap;align-items:center}
+nav a{text-decoration:none;color:var(--ink-soft)}
+nav a:hover{color:var(--jade-deep);text-decoration:underline}
+.pill-link{
+  padding:5px 11px;border-radius:8px;background:var(--jade-soft);
+  border:1px solid var(--jade-border);color:var(--jade-deep);text-decoration:none;font-weight:700;
+}
+.pill-link:hover{background:var(--ink);color:#fff;border-color:var(--ink);text-decoration:none}
+
+.hero{padding:42px 0 26px}
+.eyebrow{
+  display:inline-flex;align-items:center;gap:10px;
+  font:600 12px/1 var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--jade-deep);
+}
+.eyebrow:before{content:"";width:24px;border-top:2px solid var(--jade)}
+h1{
+  font-family:var(--serif);font-size:clamp(30px,4.4vw,46px);
+  line-height:1.18;letter-spacing:-.03em;margin:14px 0 14px;
+}
+h1 em{
+  font-style:normal;color:var(--jade-deep);
+  background:linear-gradient(transparent 62%, rgba(150,205,181,.55) 62%);
+  padding:0 4px;
+}
+.hero-lead{font-size:clamp(15.5px,1.5vw,17.2px);color:var(--ink-soft);max-width:80ch}
+
+.thesis-box{
+  margin-top:20px;padding:18px 22px;border-radius:13px;
+  background:#13221b;color:#e7f7ef;border:1px solid #264335;
+}
+.thesis-box .t-tag{font:700 11.5px var(--mono);letter-spacing:.08em;text-transform:uppercase;color:#8fe3be}
+.thesis-box p{margin-top:6px;font-size:16.5px;line-height:1.68;max-width:none;color:#f1fbf6}
+.thesis-box strong{color:#8fe3be}
+
+section{padding:24px 0}
+.sec-head{display:flex;align-items:baseline;justify-content:space-between;gap:16px;margin-bottom:15px;flex-wrap:wrap}
+.sec-tag{font:700 12px/1 var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--jade)}
+.panel{
+  background:var(--surface);border:1px solid var(--line);border-radius:14px;
+  padding:22px 24px;box-shadow:0 2px 10px rgba(19,34,27,.03);
+}
+.panel + .panel{margin-top:16px}
+.grid-2{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:16px}
+.grid-3{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:14px}
+.subcard{background:var(--paper-soft);border:1px solid var(--line);border-radius:11px;padding:15px 17px}
+.subcard h3{margin-bottom:6px;font-size:16px}
+.subcard p{font-size:14.2px;color:var(--ink-soft)}
+.badge{
+  display:inline-block;padding:2px 8px;border-radius:999px;
+  font:700 11.5px/1.4 var(--mono);vertical-align:middle;
+}
+.b-jade{background:var(--jade-soft);color:var(--jade-deep);border:1px solid var(--jade-border)}
+.b-teal{background:var(--teal-soft);color:var(--teal);border:1px solid var(--teal-border)}
+.b-amber{background:var(--amber-soft);color:var(--amber);border:1px solid var(--amber-border)}
+.b-rose{background:var(--rose-soft);color:var(--rose);border:1px solid var(--rose-border)}
+.b-slate{background:var(--slate-soft);color:var(--slate);border:1px solid var(--slate-border)}
+
+.callout{
+  margin-top:14px;padding:14px 18px;border-radius:11px;
+  border-left:4px solid var(--jade);background:var(--jade-soft);color:var(--ink);
+  font-size:14.4px;
+}
+.callout.warn{border-left-color:var(--amber);background:var(--amber-soft)}
+.callout.rose{border-left-color:var(--rose);background:var(--rose-soft)}
+
+table{width:100%;border-collapse:collapse;font-size:13.8px}
+th,td{padding:10px 10px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+th{font:700 12px/1.3 var(--mono);text-transform:uppercase;color:var(--muted);background:var(--paper-soft)}
+td.num,th.num{text-align:right;font-family:var(--mono)}
+tr.best-row{background:var(--jade-soft);font-weight:650}
+.table-wrap{overflow-x:auto}
+.svg-box{width:100%;overflow-x:auto;background:var(--paper-soft);border:1px solid var(--line);border-radius:11px;padding:16px}
+
+.pill-list{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.stat-pill{
+  padding:5px 11px;border-radius:8px;font:700 12.5px var(--mono);
+  background:var(--paper-soft);border:1px solid var(--line);color:var(--ink);
+}
+.stat-pill.good{background:var(--jade-soft);border-color:var(--jade-border);color:var(--jade-deep)}
+.stat-pill.bad{background:var(--rose-soft);border-color:var(--rose-border);color:var(--rose)}
+
+footer{
+  margin-top:34px;padding:24px 0 42px;border-top:1px solid var(--line);
+  font-size:13.5px;color:var(--muted);
+}
+.foot-inner{display:flex;justify-content:space-between;gap:14px;flex-wrap:wrap}
+@media print{.topbar{display:none}body{background:#fff}.panel,.subcard{break-inside:avoid}}
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="wrap topbar-inner">
+    <a class="brand" href="#">
+      <span class="brand-mark">R3</span>
+      <span>覆盤報告 03｜可分解 Two-Tier KV 與架構定型</span>
+    </a>
+    <nav>
+      <a href="#pivot">假設修正</a>
+      <a href="#metrics">EM 與 K4V2 驗屍</a>
+      <a href="#hierarchy">HBM 空間邊界</a>
+      <a href="#decomposable">可分解架構</a>
+      <a href="#next">下一步合體</a>
+      <a class="pill-link" href="result_03.html">← 報告 03</a>
+      <a class="pill-link" href="result_02.html">報告 02</a>
+      <a class="pill-link" href="research_plan.html">研究藍圖</a>
+    </nav>
+  </div>
+</header>
+
+<main class="wrap">
+  <section class="hero">
+    <span class="eyebrow">PEER REVIEW &amp; ARCHITECTURE SYNTHESIS · POST-RUN 2 (2026-12-29)</span>
+    <h1>架構覆盤 03：從「純量化 KV」轉向<br><em>可分解時空 Two-Tier KV ＋ Loop-LoRA</em></h1>
+    <p class="hero-lead">
+      本覆盤整理 <code>Experiment 01–03 (Run 0 / Run 1 / Run 2)</code> 的關鍵實證，回答三個核心審查問題：
+      (1) 我們的整體構想究竟哪裡成立、哪裡被數據修正；
+      (2) 為什麼 <code>K4V2 Loop-2</code> 命中率高達 <code>91.7%</code> 卻只有 <code>8.33% EM</code>；
+      (3) <code>Pool-8× + Loop-2</code> 的空間紅利到底省在哪一層記憶體、與 <code>Loop-LoRA + U-Net β</code> 如何合體。
+    </p>
+
+    <div class="thesis-box">
+      <div class="t-tag">CORE ARCHITECTURE STATEMENT（定型論述）</div>
+      <p>
+        把 KV Cache 拆解為<strong>「常駐 GPU HBM 的低頻粗表（<code>Pool-8×</code> FP16，僅 1/8 長度）」</strong>＋<strong>「按需稀疏搬運的高頻原值（Tier-2 FP16，僅 ~7% 區塊）」</strong>，再結合 <strong>Gated Loop-LoRA ＋ U-Net 捷徑 <code>β</code></strong>，把「粗定位（Loop 1）」與「精讀推理（Loop 2）」做成可分解的兩段式架構——實測在 GPU HBM 拿到 <strong>5.00× KV 壓縮</strong>、<strong>-32.1% 解碼加速</strong>與 <strong>91.67% 精準值召回</strong>。
+      </p>
+    </div>
+  </section>
+
+  <!-- Section 1: Hypothesis Audit & Pivot -->
+  <section id="pivot">
+    <div class="sec-head">
+      <div>
+        <div class="sec-tag">01 · WHAT WORKED VS. WHAT PIVOTED</div>
+        <h2>核心假設檢核：已證實的支柱 vs. 被數據修正的直覺</h2>
+      </div>
+      <span class="badge b-jade">Data-Driven Pivot</span>
+    </div>
+
+    <div class="grid-3">
+      <div class="subcard" style="border-color:var(--jade-border);background:var(--jade-soft)">
+        <span class="badge b-jade">已證實 · 支柱 A</span>
+        <h3 style="margin-top:8px">Loop-LoRA ＋ U-Net 捷徑 <code>β</code></h3>
+        <p>
+          <code>result_02.html</code> 證明：只加 <strong>2 個標量 <code>(α, β)</code>（8 Bytes）</strong> 就無偏打贏獨立重訓的 <code>Ref_T1</code>，且 <code>T=1 &gt; T=2 &gt; T=3</code> 嚴格單調遞減；當深度加到 <code>T=3</code> 並混入 Lean 4 時，<code>tanh(β)</code> 主動升至 <strong><code>+0.22</code></strong>，證實 U-Net 捷徑在深層迴圈中負責錨定原始語意。
+        </p>
+      </div>
+
+      <div class="subcard" style="border-color:var(--jade-border);background:var(--jade-soft)">
+        <span class="badge b-jade">已證實 · 支柱 B</span>
+        <h3 style="margin-top:8px">時空 <code>Pool-8×</code> ＋ Loop-2 稀疏回查</h3>
+        <p>
+          <code>result_03.html</code> 證明：零權重訓練下，<code>Pool-8×</code> 單輪雖因資料處理不等式歸零（<code>0.00%</code>），但接上差分注意力路由＋邊界 Halo 後，精準值召回跳到 <strong><code>91.67% (22/24)</code></strong>（<code>PPL 113.0 → 1.77</code>），同時省 <strong><code>5.00×</code> HBM KV</strong> 且解碼快 <strong><code>32.1%</code></strong>。
+        </p>
+      </div>
+
+      <div class="subcard" style="border-color:var(--rose-border);background:var(--rose-soft)">
+        <span class="badge b-rose">被實測修正 · 勿押錯軸</span>
+        <h3 style="margin-top:8px">純量化 KV（<code>K2V2 / K4V2</code>）無法取代池化</h3>
+        <p>
+          原以為靠 bit-width 量化就能達到同等效果，但實測顯示：<code>K2V2</code> 直接讓 Loop 1 致盲（針點排名掉到 <code>#28–#51</code>）；<code>K4V2 + Loop-2</code> 即使拉回 Top-8 原值，仍被剩餘 93% 帶 2-bit 雜訊的背景槽淹沒，EM 僅 <strong><code>8.33%</code></strong>（寬鬆去格式後亦僅 <code>33.3%</code>），且解碼反慢 <code>+3.0%</code>。
+        </p>
+      </div>
+    </div>
+
+    <div class="callout warn">
+      <strong>誠實科學邊界（尚未合體）：</strong>目前支柱 A（<code>Exp 02</code>，未壓縮 KV 上訓練 Loop-LoRA）與支柱 B（<code>Run 2</code>，原版凍結 <code>Qwen3-4B</code> 上跑 <code>Pool-8×</code> Two-Tier KV）是<strong>分開驗證</strong>的；端到端合體訓練（讓 <code>Loop-LoRA + β</code> 直接在 <code>Pool-8×</code> Two-Tier KV 裡學習路由與融合）是下一輪 <code>Run 2+1 Joint</code> 的明確目標。
+    </div>
+  </section>
+
+  <!-- Section 2: EM vs Hit Rate & K4V2 Forensics -->
+  <section id="metrics">
+    <div class="sec-head">
+      <div>
+        <div class="sec-tag">02 · METRIC AUDIT &amp; K4V2 FORENSICS</div>
+        <h2><code>EM</code> 指標定義 ＆ 為什麼 <code>K4V2</code> 命中率 <code>91.7%</code> 卻只有 <code>8.33% EM</code>？</h2>
+      </div>
+    </div>
+
+    <div class="grid-2">
+      <div class="panel">
+        <h3 style="margin-bottom:10px">四個評測指標的精準定義</h3>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>指標</th>
+                <th>計算定義</th>
+                <th>白話比喻</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>Loop-1 Hit Rate</strong></td>
+                <td>Top-8 候選塊是否包含標準答案所在區塊（事後診斷，模型不可見）</td>
+                <td>「有沒有翻到書裡對的那一頁」</td>
+              </tr>
+              <tr>
+                <td><strong>EM（Exact Match）</strong></td>
+                <td>貪婪輸出<strong>第一行</strong>去前後標點後，是否一字不差包含標準答案（二元 0/1）</td>
+                <td>「第一口唸出來必須一碼不錯、格式全對」</td>
+              </tr>
+              <tr>
+                <td><strong>寬鬆值匹配</strong></td>
+                <td>忽略可選 <code>0x</code>、<code>$</code>、逗號與多餘 <code>&lt;/think&gt;</code> 後比對核心數值／代碼</td>
+                <td>「不管格式囉嗦，核心數字有沒有唸對」</td>
+              </tr>
+              <tr>
+                <td><strong>Char F1 / Ans NLL</strong></td>
+                <td>字元重疊 F1 與標準答案 token 的 teacher-forcing 交叉熵</td>
+                <td>「對一半或底層機率的連續量尺」</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="panel">
+        <h3 style="margin-bottom:10px"><code>K4V2 + Loop-2</code> 24 題逐題驗屍真相</h3>
+        <p style="font-size:14.2px;color:var(--ink-soft)">
+          檢查 <code>run2_two_tier_kv_results.json</code> 全部 24 筆原始輸出後，<code>K4V2 Loop-2</code> 落敗的原因並非評分標準太嚴苛，而是<strong>兩層疊加效應</strong>：
+        </p>
+        <ol style="margin:10px 0 10px 20px;font-size:14.2px;color:var(--ink-soft);line-height:1.7">
+          <li><strong>格式漂移（吃掉嚴格 EM）</strong>：6 題（<code>#05, #15, #17, #18, #19, #21</code>）核心數字其實正確，但模型第一行多吐出 <code>&lt;/think&gt;\n\n</code> 或省略 <code>$ / 0x</code>，被嚴格 EM 判 0。</li>
+          <li><strong>背景雜訊污染（根本硬傷）</strong>：就算把 <code>&lt;/think&gt; / $ / , / 0x</code> <strong>全部寬容濾掉</strong>，<code>K4V2 Loop-2</code> 仍只有 <strong><code>8/24 (33.33%)</code></strong>——與單輪 <code>K4V2 Tier-1</code> 的 <code>8/24 (33.33%)</code> <strong>零淨提升</strong>！</li>
+        </ol>
+        <div class="pill-list">
+          <span class="stat-pill">Full FP16 寬鬆：24/24 (100%)</span>
+          <span class="stat-pill good">Pool-8× Diff-Halo：22/24 (91.7%)</span>
+          <span class="stat-pill bad">K4V2 Tier-1：8/24 (33.3%)</span>
+          <span class="stat-pill bad">K4V2 Loop-2：8/24 (33.3%)</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="panel" style="margin-top:16px">
+      <h3 style="margin-bottom:10px">實證證據：<code>K4V2 Loop-2</code> 明明 <code>hit = 1</code>（原值塊已還原 FP16），為何尾碼依然亂碼？</h3>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>樣本</th>
+              <th>標準答案</th>
+              <th><code>K4V2 T=1</code> 輸出</th>
+              <th><code>K4V2 Loop-2</code> 輸出（<code>hit=1</code>）</th>
+              <th><code>Pool-8× Diff-Halo</code> 輸出</th>
+              <th>機制診斷</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><code>#12</code></td>
+              <td><code>VER-3405-WFCG</code></td>
+              <td><code>The exact Primary...</code></td>
+              <td style="color:var(--rose)"><code>VER-3405-9X2T</code></td>
+              <td style="color:var(--jade-deep);font-weight:700"><code>VER-3405-WFCG</code> ✓</td>
+              <td>前段對、後半 4 碼被 3,480 個 2-bit 背景槽沖花</td>
+            </tr>
+            <tr>
+              <td><code>#07</code></td>
+              <td><code>0xBC62F6C8</code></td>
+              <td><code>0xBC62F6C8</code></td>
+              <td style="color:var(--rose)"><code>0xBCAA3608.00000...</code></td>
+              <td style="color:var(--jade-deep);font-weight:700"><code>BC62F6C8</code>（8碼全對）</td>
+              <td>混合精度（93% 2-bit ＋ 7% FP16）反造成分佈失衡</td>
+            </tr>
+            <tr>
+              <td><code>#13</code></td>
+              <td><code>$192,990.41</code></td>
+              <td><code>1192990.41</code></td>
+              <td style="color:var(--rose)"><code>1000092.21</code></td>
+              <td style="color:var(--jade-deep);font-weight:700"><code>$192,990.41</code> ✓</td>
+              <td>2-bit V 背景雜訊進入 <code>Σ α_j V_j</code> 干擾進位數字</td>
+            </tr>
+            <tr>
+              <td><code>#23</code></td>
+              <td><code>0x203989F3</code></td>
+              <td><code>&lt;/think&gt; 5203989F3</code></td>
+              <td style="color:var(--rose)"><code>0x29892074</code></td>
+              <td style="color:var(--jade-deep);font-weight:700"><code>203989F3</code>（8碼全對）</td>
+              <td>Pool-8× 將背景壓短 8×，徹底消除分母干擾</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- Section 3: Memory Hierarchy & True Space Gain -->
+  <section id="hierarchy">
+    <div class="sec-head">
+      <div>
+        <div class="sec-tag">03 · SYSTEM MEMORY HIERARCHY</div>
+        <h2>空間到底省在哪一層？GPU HBM vs. Host RAM 邊界圖解</h2>
+      </div>
+      <span class="badge b-teal">評審必問的系統級澄清</span>
+    </div>
+
+    <div class="panel">
+      <div class="svg-box">
+        <svg viewBox="0 0 920 260" width="100%" style="min-width:640px" role="img" aria-label="Two-Tier KV memory hierarchy diagram">
+          <!-- GPU HBM Box -->
+          <rect x="16" y="18" width="460" height="224" rx="14" fill="#e1f3ea" stroke="#187352" stroke-width="2"/>
+          <text x="34" y="44" font-size="14" font-weight="800" fill="#0f543b">GPU HBM（昂貴稀缺 · 決定 OOM 與解碼速度的真瓶頸）</text>
+          <text x="34" y="64" font-size="12.5" font-family="ui-monospace,monospace" fill="#187352">活躍 KV 佔用：0.20×（5.00× 壓縮）｜解碼延遲：-32.1%</text>
+
+          <!-- Tier 1 Resident -->
+          <rect x="34" y="80" width="424" height="58" rx="9" fill="#ffffff" stroke="#8fb3a1" stroke-width="1.5"/>
+          <text x="48" y="102" font-size="13" font-weight="750" fill="#13221b">Tier-1 常駐粗表：Pool-8× FP16（範數保留 Haar 池化）</text>
+          <text x="48" y="122" font-size="12" font-family="ui-monospace,monospace" fill="#51695d">長度 N/8（3,742 → 524 槽）· 保留低頻語意目錄 · Loop 1 掃描用</text>
+
+          <!-- Loop-2 Active Slot -->
+          <rect x="34" y="152" width="424" height="72" rx="9" fill="#ffffff" stroke="#187352" stroke-width="2"/>
+          <text x="48" y="174" font-size="13" font-weight="750" fill="#0f543b">Loop-2 動態拼接工作區：Top-8 塊精準 FP16（~7% 序列）</text>
+          <text x="48" y="194" font-size="12" font-family="ui-monospace,monospace" fill="#2d4238">總活躍槽 = 524(粗) − 32(取代) + 256(精) ≈ 748 槽（5.00×）</text>
+          <text x="48" y="212" font-size="12" font-family="ui-monospace,monospace" fill="#187352">Softmax 自動對 Top-8 精準塊施加 8× 密度放大 → 91.7% 召回</text>
+
+          <!-- Arrow PCIe -->
+          <line x1="590" y1="186" x2="466" y2="186" stroke="#1f6f78" stroke-width="3"/>
+          <polygon points="462,186 474,179 474,193" fill="#1f6f78"/>
+          <rect x="486" y="146" width="96" height="32" rx="6" fill="#e4f3f5" stroke="#1f6f78"/>
+          <text x="534" y="160" text-anchor="middle" font-size="11.5" font-weight="750" fill="#1f6f78">僅搬運 ~7%</text>
+          <text x="534" y="173" text-anchor="middle" font-size="10.5" font-family="ui-monospace,monospace" fill="#1f6f78">PCIe / CXL</text>
+
+          <!-- Host RAM / NVMe Box -->
+          <rect x="594" y="18" width="310" height="224" rx="14" fill="#eaf1fb" stroke="#34578a" stroke-width="2"/>
+          <text x="612" y="44" font-size="14" font-weight="800" fill="#34578a">Host CPU RAM / NVMe（大容量廉價層）</text>
+          <text x="612" y="64" font-size="12.5" font-family="ui-monospace,monospace" fill="#34578a">如 MI300X 節點 240GB RAM / 5TB NVMe</text>
+
+          <rect x="612" y="82" width="274" height="66" rx="9" fill="#ffffff" stroke="#aec6ea" stroke-width="1.5"/>
+          <text x="624" y="103" font-size="12.5" font-weight="750" fill="#13221b">原型現況（Run 2）：FP16 原始區塊庫</text>
+          <text x="624" y="122" font-size="11.8" font-family="ui-monospace,monospace" fill="#51695d">不佔 GPU HBM · 僅供 Top-k 按需讀取</text>
+          <text x="624" y="138" font-size="11.8" font-family="ui-monospace,monospace" fill="#51695d">（用廉價 Host RAM 換 5× 珍貴 HBM）</text>
+
+          <rect x="612" y="160" width="274" height="64" rx="9" fill="#fcf5e1" stroke="#e2ca8a" stroke-width="1.5"/>
+          <text x="624" y="181" font-size="12.5" font-weight="750" fill="#96690a">進階優化（下一步）：高頻殘差壓縮</text>
+          <text x="624" y="200" font-size="11.8" font-family="ui-monospace,monospace" fill="#51695d">Δ = X − Pool(X)（零均值、小動態範圍）</text>
+          <text x="624" y="216" font-size="11.8" font-family="ui-monospace,monospace" fill="#51695d">壓成 FP8/INT4 → Host 端再省 2×–4×</text>
+        </svg>
+      </div>
+
+      <div class="callout" style="margin-top:14px">
+        <strong>為什麼在長文本（32K–64K）優勢還會更大？</strong>
+        因為 <code>Pool-8×</code> 佔用 <code>N/8</code>，而 Loop-2 召回的 <code>Top-k</code>（如 <code>8–12</code> 塊 = <code>256–384</code> tokens）幾乎不隨文件長度線性增長；因此在 3.7K 時活躍壓縮比是 <code>5.00×</code>，拉長到 32K–64K 時理論上會逼近 <strong><code>6.5×–7.5×</code></strong>（待 MI300X 實測驗證）。
+      </div>
+    </div>
+  </section>
+
+  <!-- Section 4: Decomposable Architecture & Next Milestone -->
+  <section id="decomposable">
+    <div class="sec-head">
+      <div>
+        <div class="sec-tag">04 · DECOMPOSABLE DESIGN &amp; ROADMAP</div>
+        <h2>「雙重分解」與下一步合體路線（<code>Run 2+1 Joint</code>）</h2>
+      </div>
+    </div>
+
+    <div class="grid-2">
+      <div class="panel">
+        <h3>兩層「可分解性（Decomposability）」</h3>
+        <div class="subcard" style="margin-top:10px">
+          <h3>1. 記憶的時空分解（Run 2 已實證）</h3>
+          <p>
+            <strong>低頻語意（Where is it?）</strong>交給常駐 HBM 的 <code>Pool-8×</code> FP16 粗表負責翻目錄；
+            <strong>高頻精準值（What are the digits?）</strong>交給按需回填的 Tier-2 原值區塊負責精讀。
+          </p>
+        </div>
+        <div class="subcard" style="margin-top:10px">
+          <h3>2. 運算與融合的深度分解（Exp 02 已驗證原型）</h3>
+          <p>
+            <strong>Gated Loop-LoRA（<code>α</code>）</strong>讓同一組共享權重在第 1 輪專精粗檢索、第 2 輪專精細推導；
+            <strong>U-Net 捷徑（<code>β</code>）</strong>把 Loop 1 的全局語意錨點 <code>h_in</code> 直接送進 Loop 2，避免只讀局部 Top-8 精準塊時失去整份文件的上下文結構。
+          </p>
+        </div>
+      </div>
+
+      <div class="panel" id="next">
+        <h3>三個明確的下一步里程碑</h3>
+        <div class="table-wrap" style="margin-top:10px">
+          <table>
+            <thead>
+              <tr>
+                <th>里程碑</th>
+                <th>目標</th>
+                <th>預期驗證點</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr class="best-row">
+                <td><strong>M1 · <code>Run 2+1 Joint</code></strong></td>
+                <td>把 <code>Exp 02</code> 的 <code>Loop-LoRA + β</code> 直接訓練在 <code>Pool-8×</code> Two-Tier KV 之上</td>
+                <td>教會模型主動強化 Loop-1 檢索頭，補齊剩餘 <code>2/24</code> 題 Lean 4 漏失，衝向 <strong>≥95%</strong> 召回</td>
+              </tr>
+              <tr>
+                <td><strong>M2 · 輕量路由核心</strong></td>
+                <td>將 Loop-1 權重擷取從 full-layer eager attention 換成輕量 <code>Q·K_coarse</code> 區塊點積</td>
+                <td>把 Loop-1 額外延遲壓到 <code>&lt;20 ms</code>，讓端到端（Loop 1 + Loop 2）總耗時也明顯快於 Full FP16</td>
+              </tr>
+              <tr>
+                <td><strong>M3 · 規模化實測</strong></td>
+                <td>移上 <strong>AMD MI300X (192GB)</strong> / A100 跑 <code>Qwen3.8-27B</code> 與 <code>Riemann-8K-SFT</code>（32K–64K）</td>
+                <td>驗證 <code>6×–7×</code> 活躍 KV 壓縮＋真實長證明 <code>pass@1</code>，並疊加 <code>Tier-2</code> 高頻殘差 FP8/INT4 壓縮</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <footer>
+    <div class="foot-inner">
+      <span>review_result_03.html · Post-Run 2 Architecture Review &amp; Forensics (2026-12-29)</span>
+      <span><a href="result_03.html">報告 03 (Run 2)</a> · <a href="result_02.html">報告 02</a> · <a href="review_result_01.html">覆盤 01</a> · <a href="result_01.html">報告 01</a> · <a href="research_plan.html">研究藍圖</a></span>
+    </div>
+  </footer>
+</main>
+</body>
+</html>
