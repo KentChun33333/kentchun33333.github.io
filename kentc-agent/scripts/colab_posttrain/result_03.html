@@ -160,6 +160,32 @@ tr.ceiling-row{background:var(--slate-soft)}
 .eq-box .hl{color:#8fe3be;font-weight:700}
 .eq-box .dim{color:#8ea89c}
 
+.code-wrap{
+  margin-top:12px;border-radius:11px;overflow:hidden;border:1px solid #22382d;background:#13221b;
+}
+.code-bar{
+  display:flex;align-items:center;justify-content:space-between;gap:10px;
+  padding:8px 14px;background:#1b3026;border-bottom:1px solid #284235;
+  font:600 12.5px var(--mono);color:#a7d9c2;
+}
+.copy-btn{
+  padding:3px 10px;font:600 12px var(--mono);border-radius:6px;
+  background:#244033;color:#dff5ea;border:1px solid #3c6552;
+}
+.copy-btn:hover{background:#8fe3be;color:#13221b;border-color:#8fe3be}
+pre.py-code{
+  margin:0;padding:16px 18px;overflow-x:auto;
+  font:500 13px/1.65 var(--mono);color:#e4f4ec;
+}
+.kv-stat-row{
+  display:grid;grid-template-columns:repeat(auto-fit,minmax(175px,1fr));gap:10px;margin-top:12px;
+}
+.kv-stat{
+  background:var(--paper-soft);border:1px solid var(--line);border-radius:9px;padding:10px 13px;
+}
+.kv-stat .ks-l{font:600 11.5px var(--mono);color:var(--muted);text-transform:uppercase}
+.kv-stat .ks-v{font:800 15.5px var(--mono);color:var(--ink);margin-top:3px}
+
 .hm-cell{
   display:inline-block;min-width:56px;padding:4px 8px;border-radius:7px;
   font:700 12.5px var(--mono);text-align:center;
@@ -200,6 +226,7 @@ footer{
       <a href="#summary">主表</a>
       <a href="#pareto">帕累托曲線</a>
       <a href="#mechanism">為什麼池化贏量化</a>
+      <a href="#kv-viz">圖解與 PyTorch</a>
       <a href="#matrix">領域×深度</a>
       <a href="#forensics">真實輸出驗屍</a>
       <a class="pill-link" href="result_02.html">← 報告 02</a>
@@ -437,6 +464,49 @@ footer{
         <p style="font-size:14px;color:var(--ink-soft)">
           效果立竿見影：Loop-1 <strong>完整覆蓋針點全區間（Full-Span Hit Rate）</strong>從 <code>83.3%</code> 升至 <strong><code>91.7%</code></strong>，<code>Lean 4</code> 精準 EM 翻倍（<code>33.3% → 66.7%</code>），<code>audit_id</code> 衝上 <strong><code>100.0%</code></strong>，整體 Answer NLL 再砍近半（<code>0.9901 → 0.5687</code>）。
         </p>
+      </div>
+    </div>
+
+    <!-- Interactive KV Layout Visualizer & PyTorch Implementation -->
+    <div id="kv-viz" class="panel" style="margin-top:18px">
+      <div style="display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:10px;margin-bottom:10px">
+        <h3>互動圖解：<code>Pool-8×</code> vs. <code>K2V2</code> vs. <code>K4V2</code> 記憶體槽位與 Softmax 訊噪比</h3>
+        <span class="badge b-teal">點擊切換 5 種 KV 佈局</span>
+      </div>
+      <div class="controls" id="kvModeTabs">
+        <button data-kv="full">Full FP16 (1.0×)</button>
+        <button data-kv="k2v2">K2V2 (6.1×)</button>
+        <button data-kv="k4v2_l2">K4V2 + Loop-2 (3.5×)</button>
+        <button data-kv="pool8_t1">Pool-8× T=1 (7.1×)</button>
+        <button class="active" data-kv="pool8_l2">Pool-8× + Loop-2 ★ (5.0×)</button>
+      </div>
+      <div class="svg-box" id="kvLayoutBox"></div>
+      <div class="kv-stat-row">
+        <div class="kv-stat"><div class="ks-l">活躍 KV 壓縮</div><div class="ks-v" id="kvComp"></div></div>
+        <div class="kv-stat"><div class="ks-l">值精準匹配 / EM</div><div class="ks-v" id="kvAcc"></div></div>
+        <div class="kv-stat"><div class="ks-l">Softmax 針點訊噪</div><div class="ks-v" id="kvSnr"></div></div>
+        <div class="kv-stat"><div class="ks-l">T4 解碼延遲</div><div class="ks-v" id="kvLat"></div></div>
+      </div>
+      <p id="kvDesc" style="margin-top:10px;font-size:14px;color:var(--ink-soft)"></p>
+    </div>
+
+    <div class="panel" style="margin-top:16px">
+      <div style="display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:10px;margin-bottom:10px">
+        <h3>核心 PyTorch 實作（擷取自已驗證之 <code>two_tier_kv_eval.py</code>）</h3>
+        <span class="badge b-jade">零客製 CUDA Kernel · 原生 PyTorch + DynamicCache</span>
+      </div>
+      <div class="controls" id="pyCodeTabs">
+        <button class="active" data-py="pool">1. Pool-8× 範數保留池化</button>
+        <button data-py="quant">2. K2V2 / K4V2 分組量化</button>
+        <button data-py="route">3. Loop-1 差分注意力＋Halo</button>
+        <button data-py="splice">4. Loop-2 稀疏原值拼接</button>
+      </div>
+      <div class="code-wrap">
+        <div class="code-bar">
+          <span id="pyFileTag">two_tier_kv_eval.py · pool_chunk_norm_preserved()</span>
+          <button class="copy-btn" id="copyPyBtn" type="button">Copy PyTorch</button>
+        </div>
+        <pre class="py-code"><code id="pyCodeBody" style="background:none;border:none;padding:0;color:inherit"></code></pre>
       </div>
     </div>
   </section>
@@ -784,6 +854,270 @@ footer{
     `;
   }
 
+  const kvModes = {
+    full: {
+      comp: "1.00× (3,742 槽)", acc: "100% / 87.5%", snr: "1× (基準上限)", lat: "2,315 ms (基準)",
+      tone: "#34578a", badge: "無壓縮天花板：每個 token 都佔完整 FP16 槽位",
+      desc: "所有 3,742 個 token 的 K（檢索鍵）與 V（數值載荷）都以 16-bit 完整保留。準確率最高（24/24 值全對），但長文本下 KV 顯存與頻寬隨長度 N 線性暴漲。",
+      bgSlots: 16, bgBitsK: "FP16", bgBitsV: "FP16", bgNoise: false, bgPooled: false,
+      needleSlots: 16, needleBitsK: "FP16", needleBitsV: "FP16", needleExact: true,
+      needleOutput: "euler_tail_8193_v6  ✓", snrPct: 70
+    },
+    k2v2: {
+      comp: "6.06× (3,742 槽)", acc: "0% (Loop-1 致盲)", snr: "崩潰 (K 雜訊淹沒)", lat: "~2,470 ms (更慢)",
+      tone: "#9a3442", badge: "純 2-bit 量化（K2V2）：槽位沒變少，K 與 V 全被壓成 4 個粗糙刻度",
+      desc: "序列長度維持 3,742 槽，但每個數值只剩 2-bit（0, 1, 2, 3）。2-bit 雜訊破壞 Q·K 內積方向，診斷顯示針點排名從 #1 暴跌至 #28–#51，連 Loop 1 都找不到針點位置。",
+      bgSlots: 16, bgBitsK: "2-bit", bgBitsV: "2-bit", bgNoise: true, bgPooled: false,
+      needleSlots: 16, needleBitsK: "2-bit", needleBitsV: "2-bit", needleExact: false,
+      needleOutput: "y 4 06 45 43  ✗ (亂碼)", snrPct: 8
+    },
+    k4v2_l2: {
+      comp: "3.50× (3,742 槽)", acc: "— / 8.33% EM", snr: "被 93% 雜訊槽稀釋", lat: "2,386 ms (+3.0%)",
+      tone: "#96690a", badge: "非對稱量化＋Loop-2（K4V2）：拉回針點原值，但 3,480 個雜訊背景槽還在",
+      desc: "K 用 4-bit 保住路由（Loop 1 命中 91.7%），Loop 2 也成功還原 Top-8 塊為 FP16。但剩餘 93% 背景干擾仍佔滿 3,480 個帶 2-bit V 雜訊的槽位，在 softmax 分母裡淹沒正確答案，且沒縮短序列導致解碼反慢 +3.0%。",
+      bgSlots: 16, bgBitsK: "4-bit", bgBitsV: "2-bit", bgNoise: true, bgPooled: false,
+      needleSlots: 16, needleBitsK: "FP16", needleBitsV: "FP16", needleExact: true,
+      needleOutput: "Projectt: Solstice... ✗", snrPct: 24
+    },
+    pool8_t1: {
+      comp: "7.14× (524 槽)", acc: "0.0% / 0.0% EM", snr: "語意在、數字糊掉", lat: "1,910 ms (-17.5%)",
+      tone: "#96690a", badge: "時空池化單輪（Pool-8× T=1）：每 8 token 併 1 槽，精準數字被平均糊掉",
+      desc: "每 8 個連續 token 壓成 1 個範數保留的 Haar/均值向量（長度直接縮 8×）。低頻語意線索留存於粗 K，讓 Loop 1 能把正確區塊排在 #2–#3；但高頻精準數字在粗 V 裡被塗抹（資料處理不等式），單輪直接 0/24。",
+      bgSlots: 2, bgBitsK: "8→1", bgBitsV: "8→1", bgNoise: false, bgPooled: true,
+      needleSlots: 2, needleBitsK: "8→1", needleBitsV: "8→1", needleExact: false,
+      needleOutput: "The exact Lean 4... ✗", snrPct: 18
+    },
+    pool8_l2: {
+      comp: "5.00× (748 槽)", acc: "91.7% / 75.0% EM", snr: "8× 訊噪比自動放大!", lat: "1,572 ms (-32.1% 更快)",
+      tone: "#187352", badge: "時空池化＋Loop-2 Diff-Halo ★：背景壓短 8×、僅針點展開原值 → 雙贏",
+      desc: "Loop 1 掃描 524 個粗槽並以 ReLU(A_last − A_first) 扣除 sink，鎖定針點與邊界 Halo {b, b+1, b−1}；Loop 2 只把 Top-8 塊還原為 32 槽精準 FP16，其餘 93% 背景維持 8× 壓縮（每塊僅 4 槽）。正確塊在 softmax 自動獲得 8× 密度優勢，22/24 復活且解碼快 32.1%！",
+      bgSlots: 2, bgBitsK: "8→1", bgBitsV: "8→1", bgNoise: false, bgPooled: true,
+      needleSlots: 16, needleBitsK: "FP16", needleBitsV: "FP16", needleExact: true,
+      needleOutput: "euler_tail_8193_v6  ✓", snrPct: 95
+    }
+  };
+
+  function drawKvSlots(x0, y, count, w, gap, fill, stroke, dashed){
+    let s = "";
+    for (let i = 0; i < count; i++) {
+      const x = x0 + i * (w + gap);
+      s += `<rect x="${x}" y="${y}" width="${w}" height="24" rx="3" fill="${fill}" stroke="${stroke}" stroke-width="1.2" ${dashed ? 'stroke-dasharray="2,2"' : ''}/>`;
+    }
+    return s;
+  }
+
+  function renderKvMode(key){
+    const m = kvModes[key];
+    const slotW = 10, gap = 2.5;
+    const bgW = m.bgSlots * (slotW + gap) - gap;
+    const ndW = m.needleSlots * (slotW + gap) - gap;
+    const bx1 = 22, nx = bx1 + bgW + 22, bx2 = nx + ndW + 22;
+    const endX = bx2 + bgW;
+    const W = Math.max(660, endX + 26);
+
+    const bgFill = m.bgNoise ? "#fdf0f1" : (m.bgPooled ? "#e3ebe6" : "#eaf1fb");
+    const bgStroke = m.bgNoise ? "#9a3442" : (m.bgPooled ? "#51695d" : "#34578a");
+    const ndFill = m.needleExact ? "#d5efe2" : "#fcf5e1";
+    const ndStroke = m.needleExact ? "#187352" : "#96690a";
+    const bgLbl = m.bgPooled ? "干擾背景 (8→1 縮短)" : `干擾背景 (${m.bgBitsK}/${m.bgBitsV})`;
+    const ndLbl = m.needleExact ? "針點區塊 (FP16 原值)" : `針點區塊 (${m.needleBitsK}/${m.needleBitsV})`;
+    const snrW = W - 44, ndShare = (snrW * m.snrPct / 100).toFixed(1);
+
+    document.getElementById("kvLayoutBox").innerHTML = `
+      <svg viewBox="0 0 ${W} 202" width="100%" style="min-width:540px" role="img" aria-label="KV layout comparison">
+        <text x="22" y="20" font-size="13" font-weight="750" fill="${m.tone}">${m.badge}</text>
+        <text x="${bx1}" y="44" font-size="12" fill="#51695d">${bgLbl}</text>
+        <text x="${nx}" y="44" font-size="12" font-weight="700" fill="${ndStroke}">${ndLbl}</text>
+
+        <text x="5" y="67" font-size="12.5" font-family="ui-monospace,monospace" font-weight="700" fill="#13221b">K</text>
+        ${drawKvSlots(bx1, 51, m.bgSlots, slotW, gap, bgFill, bgStroke, m.bgNoise)}
+        ${drawKvSlots(nx, 51, m.needleSlots, slotW, gap, ndFill, ndStroke, !m.needleExact)}
+        ${drawKvSlots(bx2, 51, m.bgSlots, slotW, gap, bgFill, bgStroke, m.bgNoise)}
+
+        <text x="5" y="99" font-size="12.5" font-family="ui-monospace,monospace" font-weight="700" fill="#13221b">V</text>
+        ${drawKvSlots(bx1, 83, m.bgSlots, slotW, gap, bgFill, bgStroke, m.bgNoise)}
+        ${drawKvSlots(nx, 83, m.needleSlots, slotW, gap, ndFill, ndStroke, !m.needleExact)}
+        ${drawKvSlots(bx2, 83, m.bgSlots, slotW, gap, bgFill, bgStroke, m.bgNoise)}
+
+        <line x1="${bx1}" y1="118" x2="${endX}" y2="118" stroke="#8fb3a1" stroke-width="1.5"/>
+        <text x="${bx1}" y="135" font-size="12" font-family="ui-monospace,monospace" fill="#51695d">活躍 KV 寬度 = ${m.comp}</text>
+        <text x="${W - 22}" y="135" text-anchor="end" font-size="12.5" font-family="ui-monospace,monospace" font-weight="700" fill="${m.needleExact && key !== 'k4v2_l2' ? '#187352' : '#9a3442'}">輸出：${m.needleOutput}</text>
+
+        <text x="22" y="160" font-size="12" fill="#51695d">Softmax 分母有效訊號佔比（針點精準訊號 vs. 背景干擾）</text>
+        <rect x="22" y="168" width="${snrW}" height="20" rx="6" fill="${bgFill}" stroke="#cde0d5"/>
+        <rect x="22" y="168" width="${ndShare}" height="20" rx="6" fill="${m.tone}"/>
+        <text x="32" y="182" font-size="12" font-family="ui-monospace,monospace" font-weight="700" fill="${m.snrPct > 45 ? '#ffffff' : '#13221b'}">${m.snr}</text>
+      </svg>
+    `;
+    document.getElementById("kvComp").textContent = m.comp;
+    document.getElementById("kvAcc").textContent = m.acc;
+    document.getElementById("kvSnr").textContent = m.snr;
+    document.getElementById("kvLat").textContent = m.lat;
+    document.getElementById("kvDesc").textContent = m.desc;
+  }
+
+  const pySnippets = {
+    pool: {
+      tag: "two_tier_kv_eval.py · Axis 2+3: Pool-8× Norm-Preserved Haar Pooling",
+      code: `import math, torch
+
+def pool_chunk_norm_preserved(
+    k_chunk: torch.Tensor,   # [B, H_kv, L_block, D]  (post-RoPE Keys)
+    v_chunk: torch.Tensor,   # [B, H_kv, L_block, D]  (Values)
+    stride: int = 8,         # 8 tokens -> 1 coarse vector (8x fewer slots)
+) -> tuple[torch.Tensor, torch.Tensor]:
+    """Time-space Haar DC pooling with L2 norm preservation on K."""
+    length = k_chunk.shape[-2]
+    num_sub = math.ceil(length / stride)
+    k_out, v_out = [], []
+    for s_idx in range(num_sub):
+        st, ed = s_idx * stride, min(length, (s_idx + 1) * stride)
+        ks = k_chunk[:, :, st:ed, :].float()
+        vs = v_chunk[:, :, st:ed, :].float()
+
+        k_mean = ks.mean(dim=-2, keepdim=True)
+        # Prevent post-RoPE phase cancellation from shrinking ||K|| vs sink/local keys
+        avg_norm = ks.norm(dim=-1, keepdim=True).mean(dim=-2, keepdim=True)
+        cur_norm = k_mean.norm(dim=-1, keepdim=True).clamp(min=1e-6)
+        k_scaled = k_mean * (avg_norm / cur_norm)
+
+        k_out.append(k_scaled.to(k_chunk.dtype))
+        v_out.append(vs.mean(dim=-2, keepdim=True).to(v_chunk.dtype))
+    return torch.cat(k_out, dim=-2), torch.cat(v_out, dim=-2)`
+    },
+    quant: {
+      tag: "two_tier_kv_eval.py · Axis 1: K2V2 / K4V2 Asymmetric Per-Group Quantization",
+      code: `import torch
+
+def quantize_dequantize_asymmetric(
+    x: torch.Tensor,         # [B, H_kv, N_body, head_dim]
+    bits: int = 2,           # K2V2: K=2,V=2 | K4V2: K=4,V=2
+    group_size: int = 64,    # 2 groups per head_dim=128
+) -> torch.Tensor:
+    """Per-group asymmetric k-bit quantization (leaves sequence length N unchanged)."""
+    orig_dtype, orig_shape = x.dtype, x.shape
+    last_dim = orig_shape[-1]
+    xf = x.float().reshape(*orig_shape[:-1], last_dim // group_size, group_size)
+
+    qmax = float((1 << bits) - 1)             # 2-bit -> 3 levels; 4-bit -> 15 levels
+    x_min = xf.amin(dim=-1, keepdim=True)
+    x_max = xf.amax(dim=-1, keepdim=True)
+    scale = (x_max - x_min).clamp(min=1e-6) / qmax
+
+    q = torch.round((xf - x_min) / scale).clamp(0.0, qmax)
+    return (q * scale + x_min).reshape(orig_shape).to(orig_dtype)
+
+# Example: K4V2 keeps K at 4-bit (preserves Q*K routing) and crushes V to 2-bit
+# k_t1 = quantize_dequantize_asymmetric(k_body, bits=4, group_size=64)
+# v_t1 = quantize_dequantize_asymmetric(v_body, bits=2, group_size=64)`
+    },
+    route: {
+      tag: "two_tier_kv_eval.py · Loop-1 Differential Attention + Boundary Halo (Zero Labels)",
+      code: `import torch, torch.nn.functional as F
+
+def route_topk_blocks_diff_halo(
+    attentions: tuple[torch.Tensor, ...],     # Loop-1 attention maps on Tier-1 Pool-8x
+    block_slot_ranges: list[tuple[int, int]], # Coarse slot span per block b in [0..M-1]
+    top_k: int = 8,                           # Fixed budget: 8 blocks x 32 = 256 tokens (~7%)
+    top_heads: int = 4,                       # Aggregate top retrieval heads per layer
+) -> list[int]:
+    L = len(attentions)
+    l_start, l_end = int(round(L * 0.33)), int(round(L * 0.85))  # Retrieval-head middle layers
+    M = len(block_slot_ranges)
+    scores = torch.zeros(M, dtype=torch.float32)
+
+    for li in range(l_start, l_end):
+        att = attentions[li][0].float()       # [H_q, q_len, L_tier1]
+        # Subtract query token 0 ("Question:") to cancel query-independent attention sinks!
+        att_h = F.relu(att[:, -1, :] - att[:, 0, :])
+        block_mass = torch.stack(
+            [att_h[:, st:ed].sum(dim=-1) for (st, ed) in block_slot_ranges], dim=1
+        )                                     # [H_q, M]
+        top_vals, _ = torch.topk(block_mass, k=min(top_heads, block_mass.shape[0]), dim=0)
+        scores += top_vals.mean(dim=0).cpu()
+
+    # Boundary Halo expansion {b, b+1, b-1} strictly capped at top_k (zero extra KV budget)
+    ranked = sorted(range(M), key=lambda i: float(scores[i]), reverse=True)
+    selected, seen = [], set()
+    for b in ranked:
+        for cand in (b, b + 1, b - 1):
+            if 0 <= cand < M and cand not in seen:
+                selected.append(cand); seen.add(cand)
+                if len(selected) >= top_k:
+                    return selected
+    return selected`
+    },
+    splice: {
+      tag: "two_tier_kv_eval.py · Loop-2 Sparse Exact Tier-2 Splicing (5.00× Active KV)",
+      code: `import torch
+
+def build_pool_loop2_kv(
+    full_kv: list[tuple[torch.Tensor, torch.Tensor]],       # Offloaded Tier-2 exact FP16 KV
+    pool_tier1_kv: list[tuple[torch.Tensor, torch.Tensor]], # Resident Tier-1 Pool-8x KV
+    block_ranges: list[tuple[int, int]],                    # Original [st, ed) per block
+    slot_ranges: list[tuple[int, int]],                     # Coarse [st, ed) per block
+    selected_blocks: set[int],                              # Loop-1 Top-8 blocks
+    sink_tokens: int = 32,
+    local_tokens: int = 32,
+) -> list[tuple[torch.Tensor, torch.Tensor]]:
+    """Splice exact FP16 tokens ONLY for Top-k blocks; keep 93% background 8x pooled!
+    Because original RoPE is baked into full_kv, pass global position_ids=N_ctx+step
+    at decode time -> 5.00x smaller KV, 8x softmax SNR boost, and -32.1% faster decode.
+    """
+    spliced = []
+    n_ctx = full_kv[0][0].shape[-2]
+    body_end = n_ctx - local_tokens
+    for (k_full, v_full), (k_t1, v_t1) in zip(full_kv, pool_tier1_kv):
+        k_parts = [k_full[:, :, :sink_tokens, :]]
+        v_parts = [v_full[:, :, :sink_tokens, :]]
+        for b, ((o_st, o_ed), (c_st, c_ed)) in enumerate(zip(block_ranges, slot_ranges)):
+            if b in selected_blocks:
+                k_parts.append(k_full[:, :, o_st:o_ed, :])  # 32 exact FP16 slots
+                v_parts.append(v_full[:, :, o_st:o_ed, :])
+            else:
+                k_parts.append(k_t1[:, :, c_st:c_ed, :])    # 4 coarse Pool-8x slots
+                v_parts.append(v_t1[:, :, c_st:c_ed, :])
+        if local_tokens > 0:
+            k_parts.append(k_full[:, :, body_end:, :])
+            v_parts.append(v_full[:, :, body_end:, :])
+        spliced.append((torch.cat(k_parts, dim=-2), torch.cat(v_parts, dim=-2)))
+    return spliced`
+    }
+  };
+
+  let curPyKey = "pool";
+  function renderPyCode(key){
+    curPyKey = key;
+    document.getElementById("pyFileTag").textContent = pySnippets[key].tag;
+    document.getElementById("pyCodeBody").textContent = pySnippets[key].code;
+    document.getElementById("copyPyBtn").textContent = "Copy PyTorch";
+  }
+
+  document.getElementById("kvModeTabs").addEventListener("click", e => {
+    const btn = e.target.closest("button[data-kv]");
+    if (!btn) return;
+    document.querySelectorAll("#kvModeTabs button").forEach(b => b.classList.remove("active"));
+    btn.classList.add("active");
+    renderKvMode(btn.dataset.kv);
+  });
+
+  document.getElementById("pyCodeTabs").addEventListener("click", e => {
+    const btn = e.target.closest("button[data-py]");
+    if (!btn) return;
+    document.querySelectorAll("#pyCodeTabs button").forEach(b => b.classList.remove("active"));
+    btn.classList.add("active");
+    renderPyCode(btn.dataset.py);
+  });
+
+  document.getElementById("copyPyBtn").addEventListener("click", () => {
+    const txt = pySnippets[curPyKey].code;
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(txt).then(() => {
+        document.getElementById("copyPyBtn").textContent = "Copied!";
+      });
+    }
+  });
+
   document.getElementById("metricTabs").addEventListener("click", e => {
     const btn = e.target.closest("button[data-metric]");
     if (!btn) return;
@@ -802,6 +1136,8 @@ footer{
 
   renderBars("val");
   renderPareto();
+  renderKvMode("pool8_l2");
+  renderPyCode("pool");
   renderCase(0);
 })();
 </script>
