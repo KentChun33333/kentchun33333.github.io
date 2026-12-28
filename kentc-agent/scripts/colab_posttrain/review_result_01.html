@@ -1,0 +1,491 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="實驗覆盤 01：對照開源 Looped-Qwen3.8 / Ouro、檢核 T=1..3 共享 (α, β) 數學完備性，並全面稽核 Run 0 vs Run 1 的 4 項實驗偏差與 Experiment 02 無偏設計。">
+<title>實驗覆盤 01｜Looped-Qwen3.8 對照、T=1..3 數學檢核與偏差稽核</title>
+<style>
+:root{
+  --paper:#f2f7f4;
+  --paper-soft:#f8fbf9;
+  --surface:#ffffff;
+  --surface-alt:#edf5f0;
+  --ink:#13221b;
+  --ink-soft:#2d4238;
+  --muted:#51695d;
+  --line:#cde0d5;
+  --line-strong:#8fb3a1;
+  --jade:#187352;
+  --jade-deep:#0f543b;
+  --jade-soft:#e1f3ea;
+  --jade-border:#96cdb5;
+  --teal:#1f6f78;
+  --teal-soft:#e4f3f5;
+  --teal-border:#9cccd2;
+  --amber:#96690a;
+  --amber-soft:#fcf5e1;
+  --amber-border:#e2ca8a;
+  --rust:#a53c32;
+  --rust-soft:#fbeceb;
+  --rust-border:#e6b4af;
+  --slate:#34578a;
+  --slate-soft:#eaf1fb;
+  --slate-border:#aec6ea;
+  --mono:ui-monospace,"SFMono-Regular",Menlo,Consolas,monospace;
+  --sans:-apple-system,BlinkMacSystemFont,"PingFang TC","Noto Sans TC","Microsoft JhengHei",sans-serif;
+  --serif:"Songti TC","Noto Serif TC",Georgia,"Times New Roman",serif;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth;scroll-padding-top:24px}
+body{
+  margin:0;
+  color:var(--ink);
+  background-color:var(--paper);
+  background-image:
+    linear-gradient(90deg, rgba(205,224,213,.45) 1px, transparent 1px),
+    linear-gradient(rgba(205,224,213,.45) 1px, transparent 1px);
+  background-size:28px 28px;
+  font:15.5px/1.78 var(--sans);
+  -webkit-font-smoothing:antialiased;
+}
+h1,h2,h3,h4,p{margin:0}
+h2,h3{line-height:1.35;letter-spacing:-.02em}
+h2{font-size:clamp(22px,3vw,30px)}
+h3{font-size:17.5px}
+p{max-width:74ch}
+a{color:var(--jade-deep);text-underline-offset:4px}
+code{
+  font-family:var(--mono);font-size:.9em;
+  background:var(--surface-alt);border:1px solid var(--line);
+  border-radius:5px;padding:1px 6px;color:var(--jade-deep);
+}
+button{
+  font:inherit;font-weight:600;color:var(--ink);background:#fff;
+  border:1.5px solid var(--line-strong);border-radius:8px;padding:6px 13px;cursor:pointer;
+  transition:background .15s,border-color .15s,color .15s;
+}
+button:focus-visible,a:focus-visible{outline:3px solid var(--jade);outline-offset:3px}
+.wrap{width:min(1120px,92%);margin:auto}
+
+.topbar{
+  position:sticky;top:0;z-index:20;
+  background:rgba(242,247,244,.92);backdrop-filter:blur(8px);
+  border-bottom:1px solid var(--line);
+}
+.topbar-inner{display:flex;align-items:center;gap:18px;min-height:66px}
+.brand{display:flex;align-items:center;gap:10px;text-decoration:none;color:var(--ink);font-weight:750;font-size:16px}
+.brand-mark{
+  width:32px;height:32px;border-radius:9px;background:var(--ink);color:#f3d285;
+  display:grid;place-items:center;font:700 12.5px var(--mono);
+}
+nav{display:flex;gap:clamp(10px,1.8vw,20px);margin-left:auto;font-size:13.8px;font-weight:600;flex-wrap:wrap;align-items:center}
+nav a{text-decoration:none;color:var(--ink-soft)}
+nav a:hover{color:var(--jade-deep);text-decoration:underline}
+.pill-link{
+  padding:4px 11px;border-radius:8px;
+  background:var(--jade-soft);border:1px solid var(--jade-border);
+  color:var(--jade-deep);text-decoration:none;font-weight:700;
+}
+.pill-link:hover{background:var(--ink);color:#fff;border-color:var(--ink);text-decoration:none}
+
+.hero{padding:42px 0 30px}
+.eyebrow{
+  display:inline-flex;align-items:center;gap:10px;
+  font:600 12px/1 var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--amber);
+}
+.eyebrow:before{content:"";width:24px;border-top:2px solid var(--amber)}
+h1{
+  font-family:var(--serif);font-size:clamp(31px,4.4vw,48px);
+  line-height:1.16;letter-spacing:-.03em;margin:14px 0 14px;
+}
+h1 em{
+  font-style:normal;color:var(--jade-deep);
+  background:linear-gradient(transparent 62%, rgba(226,202,138,.55) 62%);
+  padding:0 4px;
+}
+.hero-lead{font-size:clamp(15.5px,1.5vw,17.5px);color:var(--ink-soft);max-width:78ch}
+
+.chapter{margin-top:46px;padding-top:26px;border-top:1.5px solid var(--line)}
+.section-head{display:flex;align-items:baseline;gap:14px;margin-bottom:16px;flex-wrap:wrap}
+.sec-num{font:700 14px/1 var(--mono);color:var(--jade-deep);border-top:2.5px solid var(--jade);padding-top:5px}
+.sec-kicker{margin-left:auto;font:600 12px/1 var(--mono);letter-spacing:.06em;color:var(--muted);text-transform:uppercase}
+.lead-p{font-size:15.8px;color:var(--ink-soft);margin-bottom:16px;max-width:80ch}
+
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:14px;overflow:hidden;margin-top:16px}
+.panel-head{
+  display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;
+  padding:13px 18px;background:var(--paper-soft);border-bottom:1px solid var(--line);
+}
+.panel-body{padding:18px 20px}
+
+.math-box{
+  background:var(--surface);border:1.5px solid var(--jade-border);border-left:4px solid var(--jade);
+  border-radius:12px;padding:16px 20px;margin:16px 0;
+}
+.math-title{font:700 11.8px/1 var(--mono);letter-spacing:.07em;color:var(--jade-deep);text-transform:uppercase;margin-bottom:8px}
+.equation{font-family:var(--serif);font-size:clamp(16.5px,1.9vw,20px);color:var(--ink);overflow-x:auto;padding:4px 0;line-height:1.75}
+.math-note{margin-top:8px;font-size:14px;color:var(--muted)}
+
+.grid-2{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-top:16px}
+.grid-3{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-top:16px}
+.subcard{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:16px 18px}
+.subcard h4{font-size:15.5px;margin:8px 0 6px}
+.subcard p{font-size:14px;color:var(--ink-soft)}
+
+.badge{
+  display:inline-flex;align-items:center;padding:3px 9px;border-radius:6px;
+  font:650 11.8px/1.3 var(--mono);border:1px solid transparent;
+}
+.b-jade{background:var(--jade-soft);color:var(--jade-deep);border-color:var(--jade-border)}
+.b-teal{background:var(--teal-soft);color:var(--teal);border-color:var(--teal-border)}
+.b-amber{background:var(--amber-soft);color:var(--amber);border-color:var(--amber-border)}
+.b-rust{background:var(--rust-soft);color:var(--rust);border-color:var(--rust-border)}
+.b-slate{background:var(--slate-soft);color:var(--slate);border-color:var(--slate-border)}
+
+.sheet{margin-top:16px;background:#fff;border:1px solid var(--line);border-radius:12px;overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:14px;text-align:left}
+th,td{padding:11px 15px;border-bottom:1px solid #e4efe9;vertical-align:top}
+thead th{background:var(--surface-alt);color:var(--ink);font-weight:700;font-size:12.8px;border-bottom:1px solid var(--line)}
+tbody tr:last-child td{border-bottom:none}
+td{font-variant-numeric:tabular-nums}
+
+.tab-track{display:inline-flex;gap:5px;padding:4px;background:#e2eee7;border-radius:10px;flex-wrap:wrap}
+.tab-track button{border:1px solid transparent;background:transparent;color:var(--ink-soft);padding:5px 12px;font-size:13.2px}
+.tab-track button:hover:not([aria-selected="true"]){background:rgba(255,255,255,.7);border-color:var(--line-strong)}
+.tab-track button[aria-selected="true"]{background:var(--ink);color:#fff;border-color:var(--ink)}
+
+.audit-grid{
+  display:grid;grid-template-columns:repeat(4,1fr);gap:10px;
+  padding:16px 18px;background:#fbfdfb;
+  background-image:
+    linear-gradient(90deg, rgba(205,224,213,.45) 1px, transparent 1px),
+    linear-gradient(rgba(205,224,213,.45) 1px, transparent 1px);
+  background-size:24px 24px;
+}
+.audit-btn{
+  display:flex;flex-direction:column;align-items:flex-start;text-align:left;gap:6px;
+  padding:13px 14px;border-radius:11px;border:1.5px solid var(--line-strong);background:#fff;
+}
+.audit-btn strong{font-size:14.5px;line-height:1.35}
+.audit-btn small{font:700 11px var(--mono);color:var(--muted)}
+.audit-btn[aria-pressed="true"]{
+  background:var(--amber-soft);border:2px solid var(--amber);color:var(--ink);
+}
+.audit-detail{
+  display:grid;grid-template-columns:1.1fr 1.6fr 1.3fr;gap:18px;
+  padding:18px 20px;border-top:1px solid var(--line);font-size:14.2px;background:#fff;
+}
+.audit-detail>div+div{padding-left:18px;border-left:1px solid var(--line)}
+.kicker-mini{display:block;font:700 11.5px var(--mono);letter-spacing:.06em;text-transform:uppercase;color:var(--jade-deep);margin-bottom:6px}
+
+.callout{
+  margin-top:16px;padding:14px 18px;border-radius:10px;
+  border:1px solid var(--jade-border);background:var(--jade-soft);font-size:14.2px;
+}
+.callout.warn{border-color:var(--amber-border);background:var(--amber-soft)}
+.callout strong{color:var(--jade-deep)}
+.callout.warn strong{color:var(--amber)}
+
+footer{
+  margin:52px 0 34px;padding-top:18px;border-top:1px solid var(--line);
+  font-size:13px;color:var(--muted);display:flex;justify-content:space-between;flex-wrap:wrap;gap:10px;
+}
+@media (max-width:900px){
+  .grid-2,.grid-3,.audit-grid,.audit-detail{grid-template-columns:1fr}
+  .audit-detail>div+div{padding-left:0;border-left:none;border-top:1px solid var(--line);padding-top:14px}
+}
+@media print{.topbar{display:none}body{background:#fff}.panel,.subcard,.math-box{break-inside:avoid}}
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="wrap topbar-inner">
+    <a class="brand" href="#top">
+      <span class="brand-mark">RV1</span>
+      <span>實驗覆盤 01｜審查與無偏升級</span>
+    </a>
+    <nav aria-label="覆盤導覽">
+      <a href="#s1">01 對照開源</a>
+      <a href="#s2">02 T=1..3 數學檢核</a>
+      <a href="#s3">03 四大偏差稽核</a>
+      <a href="#s4">04 Experiment 02 設計</a>
+      <a class="pill-link" href="result_01.html">← 實驗報告 01</a>
+      <a class="pill-link" href="research_plan.html">研究藍圖</a>
+    </nav>
+  </div>
+</header>
+
+<main id="top" class="wrap">
+  <section class="hero">
+    <div class="eyebrow">Peer-Review &amp; Ablation Audit · Post-Experiment 01 · 2026-12-29</div>
+    <h1><em>Result 01 深度覆盤</em>：<br>對照開源 Looped-Qwen3.8、T=1..3 完備性與四項偏差防堵</h1>
+    <p class="hero-lead">
+      在 <code>Result 01</code> 跑出 <code>Run 1b</code> 正訊號後，本文件以嚴格審稿人視角回頭檢視三個核心問題：
+      ① 我們與開源 <code>Looped-Qwen3.8</code> / <code>Ouro</code> 的本質差異；
+      ② 動態切換 <code>T = 1, 2, 3</code> 時為何 <code>T=1</code> 無需 <code>β</code>、<code>T=3</code> 無需額外 <code>γ / ζ</code>；
+      ③ 現行消融設計中 <strong>4 個必須堵住的實驗偏差</strong>（包含為何絕不能省掉獨立的 <code>Ref_T1</code> 參考訓練）。
+    </p>
+  </section>
+
+  <!-- SECTION 1: COMPARISON WITH OPEN-SOURCE LOOPED-QWEN3.8 / OURO -->
+  <section id="s1" class="chapter">
+    <div class="section-head">
+      <span class="sec-num">01</span>
+      <h2>對照開源前沿：<code>Looped-Qwen3.8</code> / <em>Closing the Loop</em> / <code>Ouro</code> vs. 我們的實作</h2>
+      <span class="sec-kicker">Landscape Benchmark</span>
+    </div>
+    <p class="lead-p">
+      開源社群的 <code>Looped-Qwen3.8</code>（<code>loopedqwen</code>）與論文 <em>Closing the Loop</em>、ByteDance <code>Ouro</code> 皆支援推論時自由切換 <code>T = 1, 2, 3...</code>。將我們 <code>Run 1b</code> 與升級後的共享權重版本放在同一張表對照，優缺點一目了然：
+    </p>
+
+    <div class="sheet">
+      <table>
+        <thead>
+          <tr>
+            <th>比較維度</th>
+            <th>開源 <code>Looped-Qwen3.8</code> / <em>Closing the Loop</em> / <code>Ouro</code></th>
+            <th>我們 <code>Result 01</code>（<code>Run 1b</code>）</th>
+            <th>升級版共享架構（已實作，待 <code>Result 02</code> 實測）</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>推論動態切換 <code>T</code></strong></td>
+            <td>支援任意 <code>T = 1, 2, 3...</code>（可搭 entropy early-exit）</td>
+            <td>可切 <code>T=1</code>（關 α）或 <code>T=2</code>；<code>T≥3</code> 被 per-step 陣列寫死</td>
+            <td><strong>原生支援任意 <code>T = 1, 2, 3...</code></strong>（<code>set_active_loops(T)</code>）</td>
+          </tr>
+          <tr>
+            <td><strong>迴圈參數共享</strong></td>
+            <td>共享單一 input-mixing scalar 與區塊權重</td>
+            <td>每輪獨立陣列（造成 <code>T=3</code> 比 <code>T=2</code> 多參數的混淆）</td>
+            <td><strong>單一共享對 <code>(α, β)</code> ＋單一低秩投影</strong>（任何 <code>T</code> 皆僅 <code>323 KB</code>）</td>
+          </tr>
+          <tr>
+            <td><strong>訓練出口策略</strong></td>
+            <td>Smoothed Multi-Exit Loss（同時優化 <code>T=1, 2, 3</code> 出口）</td>
+            <td>僅優化 <code>T=2</code> 單一出口</td>
+            <td><code>--train-loops 2,3</code> 聚焦 <code>T∈{2,3}</code>，並以獨立 <code>Ref_T1</code> 無偏對照</td>
+          </tr>
+          <tr>
+            <td><strong>冷啟動與穩定性</strong></td>
+            <td><code>Ouro</code> 需 STARS 頻譜正則化或大量 token 轉換</td>
+            <td><strong>Zero-Init 雙閥門</strong>（Step 0 精準等價原模型，零遺忘）</td>
+            <td>保留 Zero-Init 雙閥門＋有界凸組合，外加 <code>--loop-rank 0</code> 純深度模式</td>
+          </tr>
+          <tr>
+            <td><strong>後續 KV 整合</strong></td>
+            <td>主打壓縮顯式 <code>&lt;think&gt;</code> token 數（~240–260 MB adapter）</td>
+            <td>天生對齊 <strong>Run 2 Two-Tier KV</strong>（Loop 1 粗掃 → Loop 2 回查）</td>
+            <td><code>T=1</code> 零開銷直通；<code>T≥2</code> 啟動 <code>β</code> 錨定與稀疏 KV 回查</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- SECTION 2: T=1, T=2, T=3 MATH COMPLETENESS -->
+  <section id="s2" class="chapter">
+    <div class="section-head">
+      <span class="sec-num">02</span>
+      <h2>數學檢核：為何 <code>T=1</code> 不需 <code>β</code>、<code>T=3</code> 也不需新增 <code>γ / ζ</code>？</h2>
+      <span class="sec-kicker">Markov Convex Recurrence</span>
+    </div>
+
+    <div class="panel">
+      <div class="panel-head">
+        <h3>互動檢視不同深度 <code>T</code> 的展開公式（單一共享對 <code>(α, β)</code>）</h3>
+        <div class="tab-track" role="tablist" aria-label="深度 T 公式切換">
+          <button type="button" role="tab" data-tmode="1" aria-selected="false">T = 1（無 α、無 β）</button>
+          <button type="button" role="tab" data-tmode="2" aria-selected="false">T = 2（1 輪反思）</button>
+          <button type="button" role="tab" data-tmode="3" aria-selected="true">T = 3（2 輪反思 · 免 γ/ζ）</button>
+        </div>
+      </div>
+      <div class="panel-body" id="tFormulaView"></div>
+    </div>
+
+    <div class="math-box">
+      <div class="math-title">Why T=3 Does Not Blow Up · 有界凸組合（Bounded Convex Interpolation）</div>
+      <div class="equation">
+        h<sup>(r+1)</sup> = h<sup>(r)</sup> + tanh(α)·( h̃<sup>(r)</sup> − h<sup>(r)</sup> ) = <strong>(1 − tanh(α))</strong>·h<sup>(r)</sup> + <strong>tanh(α)</strong>·h̃<sup>(r)</sup>
+      </div>
+      <p class="math-note">
+        ① <strong>一階 Markov 狀態已完備</strong>：<code>h^(2)</code> 本就累積了 <code>h^(1)</code>，加上每輪都由共享 <code>β·h_in</code> 重新錨定原題（進入 <code>QwenDecoderLayer</code> 時還有 RMSNorm 穩住尺度），因此 <code>T=3, 4</code> <strong>完全不需要新增 <code>γ·h^(1)</code> 或 <code>ζ·h^(2)</code></strong>；<br>
+        ② <strong>凸組合保證不發散</strong>：只要 <code>tanh(α) ∈ (0, 1)</code>，每輪都是新舊狀態的加權插值，避免多輪疊代 norm 滾雪球爆炸。只有當未來需要「感知第幾輪」或「動態停機」時，才改加輕量深度位置編碼 <code>e(r)</code> 或線性 <code>Halt Head</code>。
+      </p>
+    </div>
+  </section>
+
+  <!-- SECTION 3: 4 BIAS & ABLATION AUDIT ITEMS -->
+  <section id="s3" class="chapter">
+    <div class="section-head">
+      <span class="sec-num">03</span>
+      <h2>嚴格審稿人自我稽核：4 個必須堵住的實驗偏差與邏輯漏洞</h2>
+      <span class="sec-kicker">Click Each Audit Item</span>
+    </div>
+    <p class="lead-p">
+      如果只看 <code>Result 01</code> 數字就急著下結論，很容易踩進以下四個隱藏偏差。點選任一張稽核卡檢視「為什麼有偏差」與「我們在 <code>Experiment 02</code> 的修正解法」：
+    </p>
+
+    <div class="panel">
+      <div class="audit-grid" role="group" aria-label="四大偏差稽核項目">
+        <button type="button" class="audit-btn" data-audit="0" aria-pressed="true">
+          <span class="badge b-rust">高危偏差 · #01</span>
+          <strong>缺少獨立 <code>Ref_T1</code> 參考訓練</strong>
+          <small>Train-Test Distribution Mismatch</small>
+        </button>
+        <button type="button" class="audit-btn" data-audit="1" aria-pressed="false">
+          <span class="badge b-amber">中危偏差 · #02</span>
+          <strong><code>+81,922</code> 參數混淆純深度</strong>
+          <small>Parameter vs. Depth Confounder</small>
+        </button>
+        <button type="button" class="audit-btn" data-audit="2" aria-pressed="false">
+          <span class="badge b-teal">工程偏差 · #03</span>
+          <strong>微批次隨機抽樣 <code>T∈{2,3}</code> 失衡</strong>
+          <small>Gradient Accumulation Skew</small>
+        </button>
+        <button type="button" class="audit-btn" data-audit="3" aria-pressed="false">
+          <span class="badge b-slate">報告偏差 · #04</span>
+          <strong>冷啟動時間與動態 VRAM 幻覺</strong>
+          <small>Cold-Start &amp; Unsloth GC Effect</small>
+        </button>
+      </div>
+      <div class="audit-detail" id="auditDetail"></div>
+    </div>
+  </section>
+
+  <!-- SECTION 4: EXPERIMENT 02 UNBIASED DESIGN -->
+  <section id="s4" class="chapter">
+    <div class="section-head">
+      <span class="sec-num">04</span>
+      <h2>升級藍圖：下一輪無偏實驗設計（<code>Experiment 02</code> → <code>result_02.html</code>）</h2>
+      <span class="sec-kicker">Unbiased 3-Run Protocol</span>
+    </div>
+    <p class="lead-p">
+      堵住上述 4 個洞後，<code>Experiment 02</code> 在同一份混合資料集（<code>openfrontier_riemann_sft_1000.jsonl.gz</code>：800 通用推理 ＋ 200 Lean 4 形式化證明）上，用三條無偏對照線一次回答所有關鍵問題：
+    </p>
+
+    <div class="sheet">
+      <table>
+        <thead>
+          <tr>
+            <th>實驗組</th>
+            <th>訓練模式</th>
+            <th>額外 Loop 參數</th>
+            <th>評測橫掃</th>
+            <th>回答的核心科學問題</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>Exp 2.0 · <code>Ref_T1</code></strong></td>
+            <td>獨立標準 LoRA（<code>--train-loops 1</code>）</td>
+            <td><code>0</code></td>
+            <td><code>T = 1</code></td>
+            <td><strong>唯一無偏基準線</strong>（避免拿沒練過 <code>T=1</code> 的模型當假想敵）</td>
+          </tr>
+          <tr style="background:var(--amber-soft)">
+            <td><strong>Exp 2.1 · 純深度對照</strong></td>
+            <td>確定性輪替 <code>2,3,2,3</code> + <code>--loop-rank 0</code></td>
+            <td><strong>僅 2 個純量（α, β）</strong></td>
+            <td><code>T = 1, 2, 3</code></td>
+            <td><strong>終極消融</strong>：零額外 MLP 參數下，純靠重算中段層 ℬ 能否打贏 <code>Ref_T1</code>？</td>
+          </tr>
+          <tr style="background:var(--jade-soft)">
+            <td><strong>Exp 2.2 · 完整 Shared Loop-LoRA</strong></td>
+            <td>確定性輪替 <code>2,3,2,3</code> + <code>--loop-rank 16</code></td>
+            <td><code>+81,922</code>（323 KB）</td>
+            <td><code>T = 1, 2, 3</code></td>
+            <td>比較 <code>T=2</code> vs <code>T=3</code> 深度曲線，並量出 <code>Model_T23(T=1)</code> vs <code>Ref_T1</code> 的退化幅度</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="callout">
+      <strong>升級實作檢查清單（跑 <code>Experiment 02</code> 前僅需 2 個小改動）：</strong>
+      ① <code>train_qwen38_openfrontier.py</code> 已完成<strong>共享權重 <code>(α, β)</code> ＋ <code>--train-loops</code> ＋ <code>--eval-loops 1,2,3</code></strong>（commit <code>ef4c5817</code> / <code>kc2-lab@9388fb8</code>）；
+      ② 待補上 <strong><code>--loop-rank 0</code>（純 2-scalar 模式）</strong>、<strong>確定性輪替 <code>2,3,2,3</code></strong>，以及在 <code>run_summary.json</code> 分開紀錄純 <code>train_runtime</code>（扣除載模編譯）即可零偏差開跑！
+    </div>
+  </section>
+
+  <footer>
+    <span>review_result_01.html · Peer-Review &amp; Ablation Audit (2026-12-29)</span>
+    <span><a href="result_01.html">實驗報告 01</a> · <a href="research_plan.html">研究藍圖</a></span>
+  </footer>
+</main>
+
+<script>
+(function(){
+  /* 1. T=1, T=2, T=3 Formula Switcher */
+  const tModes = {
+    "1": {
+      badge: "零額外計算 · 繞過 α, β, ΔW_loop",
+      formula: "h^(1) = ℬ_(θ + ΔW)( h_in )",
+      body: "當 T = 1 時，模型只通過中段區塊一次就直接輸出，完全不進入迴圈，因此<strong>既沒有 β，也沒有 α，也沒有 ΔW_loop</strong>。推論切 T=1 就是最純粹的高速標準 QLoRA。"
+    },
+    "2": {
+      badge: "1 輪潛在反思 · Run 1b 已驗證有效",
+      formula: "loop_in^(1) = h^(1) + tanh(β)·h_in  →  h^(2) = (1 − tanh(α))·h^(1) + tanh(α)·[ ℬ(loop_in^(1)) + ΔW_loop(loop_in^(1)) ]",
+      body: "進入第 2 輪時，<strong>β</strong> 把原題入口 <code>h_in</code> 混回初稿 <code>h^(1)</code> 防止離題，重用同一組凍結底模 <code>ℬ</code> 算出修正版，再由 <strong>α</strong> 以凸組合採納（Run 1b 實測收斂在 α=+22.6%、β=+16.9%）。"
+    },
+    "3": {
+      badge: "2 輪潛在反思 · 共用同一對 (α, β)，無需 γ / ζ",
+      formula: "r = 1, 2:  loop_in^(r) = h^(r) + tanh(β)·h_in  →  h^(r+1) = (1 − tanh(α))·h^(r) + tanh(α)·[ ℬ(loop_in^(r)) + ΔW_loop(loop_in^(r)) ]",
+      body: "第 3 輪完全複用同一對共享 <code>(α, β)</code> 與 <code>ΔW_loop</code>，<strong>不需要新增 γ 或 ζ</strong>：一來 <code>h^(2)</code> 已透過殘差承載 <code>h^(1)</code>，二來固定參數量（+0 額外參數）讓 <code>T=2</code> 與 <code>T=3</code> 的比較 100% 純粹屬於遞迴深度效應。"
+    }
+  };
+  const tTabs = Array.from(document.querySelectorAll("[data-tmode]"));
+  const tView = document.getElementById("tFormulaView");
+  function renderT(k){
+    tTabs.forEach(b => b.setAttribute("aria-selected", String(b.dataset.tmode === k)));
+    const m = tModes[k];
+    tView.innerHTML =
+      `<div style="margin-bottom:8px"><span class="badge b-jade">${m.badge}</span></div>` +
+      `<div style="font:650 14.5px/1.6 var(--mono);background:var(--surface-alt);border:1px solid var(--line);border-radius:8px;padding:10px 14px;margin-bottom:10px;overflow-x:auto">${m.formula}</div>` +
+      `<p style="max-width:none;font-size:14.5px;color:var(--ink-soft)">${m.body}</p>`;
+  }
+  tTabs.forEach(b => b.addEventListener("click", () => renderT(b.dataset.tmode)));
+  renderT("3");
+
+  /* 2. Four Bias & Ablation Audit Cards */
+  const audits = [
+    {
+      title: "為什麼必須獨立訓練 Ref_T1？",
+      risk: "若模型只在 T∈{2, 3} 訓練（從未看過 T=1 出口），主幹 LoRA 會依賴後續迴圈收尾。評測時硬切 T=1 屬於 train-test mismatch，會人為壓低 T=1 分數，製造「T=2, 3 大勝 T=1」的偏差假象。",
+      fix: "訓練獨立的 Ref_T1（標準 T=1 LoRA）當唯一無偏基線；拿 Model_T23(T=2, 3) 與 Ref_T1 公平對決，並另以 Model_T23(T=1) vs Ref_T1 精準量測「無 Multi-Exit 時硬切 T=1 的退化量」。"
+    },
+    {
+      title: "如何排除「靠多塞 8 萬參數贏」的質疑？",
+      risk: "Run 1b 的 loop_down / loop_up（rank=16）多引入了 +81,922 個可訓練參數（+0.248%）。嚴格審稿人可質疑：Eval Loss 降 −0.0042 究竟是重算中段 4 層的深度紅利，還是單純多一層小型 MLP 的功勞？",
+      fix: "在 Experiment 02 加入 --loop-rank 0 對照組（拿掉 loop_down/up，全模型僅增 α、β 共 2 個純量參數）。若只靠 2 個純量就能贏過 Ref_T1，即可 100% 證明純粹深度增益。"
+    },
+    {
+      title: "如何消除 T∈{2, 3} 抽樣比例失衡？",
+      risk: "以隨機亂數在每個 micro-batch 抽 T=2 或 T=3，在 60 steps 下可能出現比例歪斜，甚至同一組 grad_accum=4 全部抽到 T=3，拉高梯度方差且讓 T=2/3 受訓步數不等。",
+      fix: "將 _choose_t() 改為確定性輪替（2, 3, 2, 3...），保證每一個 optimizer step（grad_accum=4）內精準包含 2 筆 T=2 與 2 筆 T=3，完全消除抽樣偏斜。"
+    },
+    {
+      title: "如何避免被冷啟動時間與 VRAM 誤導？",
+      risk: "Run 0b 在冷機首跑（扛了下載 398 份權重＋Triton 首次編譯，elapsed=529.9s、VRAM=11.60GB），Run 1b 接在熱機上跑（elapsed=463.0s、VRAM=10.79GB），容易誤以為 Loop-LoRA 反而更快更省顯存。",
+      fix: "永遠拆開報告「純 train_runtime（扣掉載模與編譯）」與「steps/sec」，誠實揭露 T=2 與 T=3 在中段層增加的實際 FLOPs 與延遲成本。"
+    }
+  ];
+  const auditBtns = Array.from(document.querySelectorAll("[data-audit]"));
+  const auditDetail = document.getElementById("auditDetail");
+  function renderAudit(idx){
+    auditBtns.forEach((b, i) => b.setAttribute("aria-pressed", String(i === idx)));
+    const a = audits[idx];
+    auditDetail.innerHTML =
+      `<div><span class="kicker-mini">AUDIT #0${idx + 1} · 稽核焦點</span><strong>${a.title}</strong></div>` +
+      `<div><span class="kicker-mini" style="color:var(--rust)">潛在偏差來源</span><p style="max-width:none">${a.risk}</p></div>` +
+      `<div><span class="kicker-mini">Experiment 02 修正方案</span><p style="max-width:none;color:var(--jade-deep);font-weight:600">${a.fix}</p></div>`;
+  }
+  auditBtns.forEach(b => b.addEventListener("click", () => renderAudit(Number(b.dataset.audit))));
+  renderAudit(0);
+})();
+</script>
+</body>
+</html>

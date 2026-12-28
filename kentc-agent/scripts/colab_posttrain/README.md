@@ -14,6 +14,7 @@ Config-driven QLoRA post-training pipeline (SFT or DPO) for
 - `train_qwen38_openfrontier.py`: Remote GPU training script (`unsloth.FastModel` + TRL `SFTTrainer` / `DPOTrainer`, supports `--train-file` and `--resume-from-checkpoint`).
 - `research_plan.html`: Single-file interactive Traditional Chinese research blueprint (ink light-green theme, offline-ready; includes `R=1` vs. `R=2` X-ray diagram).
 - `result_01.html`: Standalone interactive HTML report for Experiment 01 (`Run 0` vs. `Run 1a/1b` metrics & `α / β` gate opening trajectory).
+- `review_result_01.html`: Peer-review & ablation audit of Experiment 01 (open-source `Looped-Qwen3.8` comparison, `T=1..3` math check, 4 bias audits, and Experiment 02 unbiased protocol).
 - `EXPERIMENTS.md`: Structured Markdown experiment log.
 - `RESEARCH_PLAN.md`: Markdown version of the multi-axis research plan and Run 0–3 ablation ladder.
 
