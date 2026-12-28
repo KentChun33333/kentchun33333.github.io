@@ -2294,6 +2294,46 @@ nodes:
     if (key && key !== S.key) openChat(key);
   });
 
+  // ---------------------------------------------------------------- theme (light / dark)
+  const THEME_KEY = 'breezeman-theme';
+  function resolveTheme() {
+    const cur = document.documentElement.dataset.theme;
+    if (cur === 'dark' || cur === 'light') return cur;
+    const saved = localStorage.getItem(THEME_KEY);
+    if (saved === 'dark' || saved === 'light') return saved;
+    return window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+  }
+  function applyTheme(theme, persist = false) {
+    const mode = theme === 'dark' ? 'dark' : 'light';
+    document.documentElement.dataset.theme = mode;
+    if (persist) {
+      try { localStorage.setItem(THEME_KEY, mode); } catch {}
+    }
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.setAttribute('content', mode === 'dark' ? '#0f1714' : '#FDFEFD');
+    const btn = $('#themeToggle');
+    if (btn) {
+      const next = mode === 'dark' ? 'light' : 'dark';
+      btn.textContent = mode === 'dark' ? '☀' : '☾';
+      btn.title = `Switch to ${next} theme`;
+      btn.setAttribute('aria-label', `Switch to ${next} theme`);
+      btn.setAttribute('aria-pressed', String(mode === 'dark'));
+    }
+  }
+  const themeBtn = $('#themeToggle');
+  if (themeBtn) {
+    themeBtn.onclick = () => {
+      const next = resolveTheme() === 'dark' ? 'light' : 'dark';
+      applyTheme(next, true);
+    };
+  }
+  window.addEventListener('storage', e => {
+    if (e.key === THEME_KEY && (e.newValue === 'dark' || e.newValue === 'light')) {
+      applyTheme(e.newValue, false);
+    }
+  });
+  applyTheme(resolveTheme(), false);
+
   // ---------------------------------------------------------------- start
   setTarget('');
   renderTree();

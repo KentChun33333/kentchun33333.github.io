@@ -5,6 +5,19 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#FDFEFD">
 <title>Breezeman · kentc-agent</title>
+<script>
+(() => {
+  try {
+    const saved = localStorage.getItem('breezeman-theme');
+    const theme = (saved === 'dark' || saved === 'light')
+      ? saved
+      : (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+    document.documentElement.dataset.theme = theme;
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.setAttribute('content', theme === 'dark' ? '#0f1714' : '#FDFEFD');
+  } catch {}
+})();
+</script>
 <link rel="stylesheet" href="assets/breezeman.css">
 </head>
 <body>
@@ -13,6 +26,7 @@
   <aside class="side left" id="leftPanel" aria-label="Breezeman navigation and workspace">
     <header class="side-head left-heading">
       <div class="brand"><span class="brand-mark" aria-hidden="true">B</span><strong>Breezeman</strong><small class="mono">Kent Chiu</small></div>
+      <button class="icon-btn theme-btn" id="themeToggle" type="button" title="Switch to dark theme" aria-label="Switch to dark theme" aria-pressed="false">☾</button>
       <button class="fold" id="leftFold" type="button" title="Toggle left sidebar" aria-label="Toggle left sidebar" aria-controls="leftActions" aria-expanded="true">«</button>
     </header>
     <div class="left-actions" id="leftActions" role="group" aria-label="Workspace actions">

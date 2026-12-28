@@ -4,15 +4,31 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>焦點儀表板 · Breezeman</title>
+  <script>
+    (() => {
+      try {
+        const saved = localStorage.getItem('breezeman-theme');
+        const theme = (saved === 'dark' || saved === 'light')
+          ? saved
+          : (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+        document.documentElement.dataset.theme = theme;
+      } catch {}
+    })();
+  </script>
   <style>
     :root {
+      color-scheme: light;
       --bg: #f6f6f0;
+      --topbar-bg: rgba(246, 246, 240, 0.94);
       --surface: #ffffff;
       --surface-alt: #eef2ee;
       --surface-mint: #eef6f2;
+      --card-bg: #fcfcfa;
+      --card-border: #e3e9e5;
       --border: #cfd9d2;
       --border-strong: #7b9187;
       --border-mint: #a8c9ba;
+      --box-shadow: 0 2px 10px rgba(11, 83, 63, 0.04);
 
       --ink: #0f241d;
       --ink-soft: #354c44;
@@ -20,6 +36,7 @@
 
       --accent: #0b533f;
       --accent-hover: #084232;
+      --on-accent: #ffffff;
 
       --work: #0b5c43;
       --work-soft: #dff1e9;
@@ -41,6 +58,41 @@
       --ease: cubic-bezier(0.22, 1, 0.36, 1);
     }
 
+    :root[data-theme="dark"] {
+      color-scheme: dark;
+      --bg: #0f1714;
+      --topbar-bg: rgba(15, 23, 20, 0.92);
+      --surface: #16211d;
+      --surface-alt: #1e2c27;
+      --surface-mint: #143329;
+      --card-bg: #1b2823;
+      --card-border: #2a3c35;
+      --border: #2a3c35;
+      --border-strong: #466055;
+      --border-mint: #286651;
+      --box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
+
+      --ink: #e7f0eb;
+      --ink-soft: #b8cdc3;
+      --muted: #93aba0;
+
+      --accent: #2db889;
+      --accent-hover: #259e75;
+      --on-accent: #071913;
+
+      --work: #6de0b6;
+      --work-soft: #133126;
+      --work-border: #255c48;
+
+      --side: #8bb6ff;
+      --side-soft: #15253d;
+      --side-border: #2a497a;
+
+      --other: #f3c962;
+      --other-soft: #2f2614;
+      --other-border: #664e1e;
+    }
+
     * { box-sizing: border-box; margin: 0; padding: 0; }
     body {
       background: var(--bg);
@@ -60,7 +112,7 @@
       top: 0;
       z-index: 40;
       height: 54px;
-      background: rgba(246, 246, 240, 0.94);
+      background: var(--topbar-bg);
       backdrop-filter: blur(10px);
       border-bottom: 1px solid var(--border);
       padding: 0 22px;
@@ -81,8 +133,26 @@
       background: var(--surface);
     }
     .back-link:hover { border-color: var(--accent); color: var(--accent); }
+    .theme-btn {
+      width: 28px;
+      height: 28px;
+      display: inline-grid;
+      place-items: center;
+      border-radius: 7px;
+      border: 1px solid var(--border-strong);
+      background: var(--surface);
+      color: var(--ink);
+      font-size: 13px;
+      cursor: pointer;
+    }
+    .theme-btn:hover { border-color: var(--accent); background: var(--surface-mint); }
     .brand { font-family: var(--serif); font-size: 1.12rem; font-weight: 700; color: var(--ink); }
 
+    .tb-right {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
     .tb-metrics {
       display: flex;
       align-items: center;
@@ -130,7 +200,7 @@
       border-radius: var(--radius);
       padding: 14px 16px;
       margin-bottom: 18px;
-      box-shadow: 0 2px 10px rgba(11, 83, 63, 0.04);
+      box-shadow: var(--box-shadow);
     }
     .agent-form {
       display: flex;
@@ -148,13 +218,13 @@
       outline: none;
       transition: border-color 0.15s ease, background 0.15s ease;
     }
-    .agent-input:focus { border-color: var(--accent); background: #ffffff; }
+    .agent-input:focus { border-color: var(--accent); background: var(--surface); }
     .agent-send {
       padding: 10px 18px;
       border-radius: 9px;
       border: 1px solid var(--accent);
       background: var(--accent);
-      color: #ffffff;
+      color: var(--on-accent);
       font-weight: 700;
       font-size: 0.86rem;
       cursor: pointer;
@@ -223,7 +293,7 @@
       font-size: 0.7rem;
       padding: 2px 7px;
       border-radius: 5px;
-      background: #ffffff;
+      background: var(--surface);
       border: 1px solid var(--work-border);
       color: var(--work);
       font-weight: 600;
@@ -280,14 +350,14 @@
 
     .cards { display: flex; flex-direction: column; gap: 7px; }
     .card {
-      border: 1px solid #e3e9e5;
-      background: #fcfcfa;
+      border: 1px solid var(--card-border);
+      background: var(--card-bg);
       border-radius: 9px;
       padding: 10px 12px;
       transition: all 0.14s var(--ease);
       cursor: pointer;
     }
-    .card:hover { border-color: var(--border-strong); background: #ffffff; }
+    .card:hover { border-color: var(--border-strong); background: var(--surface); }
     .card.is-focus {
       border-color: var(--work-border);
       background: var(--surface-mint);
@@ -308,7 +378,7 @@
       border-radius: 4px;
       border: 1px solid;
     }
-    .prio-P0 { background: var(--accent); border-color: var(--accent); color: #ffffff; }
+    .prio-P0 { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
     .prio-P1 { background: var(--surface); border-color: var(--border-strong); color: var(--ink); }
     .prio-P2 { background: var(--bg); border-color: var(--border); color: var(--muted); }
 
@@ -350,16 +420,19 @@
       <a class="back-link" href="/">&larr; Breezeman</a>
       <span class="brand">焦點儀表板</span>
     </div>
-    <div class="tb-metrics tnum">
-      <div class="alloc-mini">
-        <span id="allocText">工作 50% · 副業 35% · 其他 15%</span>
-        <div class="alloc-bar">
-          <div id="barW" style="width:50%;background:var(--work)"></div>
-          <div id="barS" style="width:35%;background:var(--side)"></div>
-          <div id="barO" style="width:15%;background:var(--other)"></div>
+    <div class="tb-right">
+      <div class="tb-metrics tnum">
+        <div class="alloc-mini">
+          <span id="allocText">工作 50% · 副業 35% · 其他 15%</span>
+          <div class="alloc-bar">
+            <div id="barW" style="width:50%;background:var(--work)"></div>
+            <div id="barS" style="width:35%;background:var(--side)"></div>
+            <div id="barO" style="width:15%;background:var(--other)"></div>
+          </div>
         </div>
+        <span class="kpi-pill" id="kpiPill">焦點 0 / 總計 0</span>
       </div>
-      <span class="kpi-pill" id="kpiPill">焦點 0 / 總計 0</span>
+      <button class="theme-btn" id="themeToggle" type="button" title="切換深色主題" aria-label="切換深色主題" aria-pressed="false">☾</button>
     </div>
   </header>
 
@@ -515,7 +588,37 @@
       }
     }
 
+    function applyTheme(theme, persist = false) {
+      const mode = theme === 'dark' ? 'dark' : 'light';
+      document.documentElement.dataset.theme = mode;
+      if (persist) {
+        try { localStorage.setItem('breezeman-theme', mode); } catch {}
+      }
+      const btn = document.getElementById('themeToggle');
+      if (btn) {
+        btn.textContent = mode === 'dark' ? '☀' : '☾';
+        const label = mode === 'dark' ? '切換淺色主題' : '切換深色主題';
+        btn.title = label;
+        btn.setAttribute('aria-label', label);
+        btn.setAttribute('aria-pressed', String(mode === 'dark'));
+      }
+    }
+
     async function init() {
+      applyTheme(document.documentElement.dataset.theme || 'light', false);
+      const themeBtn = document.getElementById('themeToggle');
+      if (themeBtn) {
+        themeBtn.addEventListener('click', () => {
+          const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+          applyTheme(next, true);
+        });
+      }
+      window.addEventListener('storage', e => {
+        if (e.key === 'breezeman-theme' && (e.newValue === 'dark' || e.newValue === 'light')) {
+          applyTheme(e.newValue, false);
+        }
+      });
+
       const res = await fetch('/api/focus');
       state = await res.json();
       render();
