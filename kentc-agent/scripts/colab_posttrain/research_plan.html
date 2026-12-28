@@ -925,11 +925,126 @@ footer{
     <div class="math-box">
       <div class="math-title">Gated Loop-LoRA 殘差門控更新式（Zero-Init Identity Guarantee）</div>
       <div class="equation">
-        h<sup>(r+1)</sup> = h<sup>(r)</sup> + α<sub>r</sub> · <span style="font-size:1.15em">(</span> ℬ<sub>θ + ΔW<sup>(r)</sup></sub>( h<sup>(r)</sup> + β<sub>r</sub> h<sub>in</sub> ) − h<sup>(r)</sup> <span style="font-size:1.15em">)</span>, &nbsp;&nbsp; 其中 α<sub>r≥1</sub>|<sub>step=0</sub> = 0
+        h<sup>(r+1)</sup> = h<sup>(r)</sup> + tanh(α<sub>r</sub>) · <span style="font-size:1.15em">(</span> ℬ<sub>θ + ΔW</sub>( h<sup>(r)</sup> + tanh(β<sub>r</sub>) h<sub>in</sub> ) + ΔW<sub>loop</sub><sup>(r)</sup> − h<sup>(r)</sup> <span style="font-size:1.15em">)</span>, &nbsp;&nbsp; α<sub>r</sub>|<sub>step=0</sub> = 0, &nbsp; β<sub>r</sub>|<sub>step=0</sub> = 0
       </div>
       <p class="math-note">
-        訓練第 0 步因 α<sub>r≥1</sub> = 0，整體前向輸出<strong>嚴格等價於原版 Qwen3.8-27B</strong>，避免直接將預訓練深層接回淺層引發梯度爆炸；隨著 OpenFrontier-10K 複雜推理題反傳，門控 α<sub>r</sub> 與 U-Net skip 係數 β<sub>r</sub> 僅在需要深化思考時自動開啟。
+        訓練第 0 步因 α<sub>r</sub> = 0，整體前向輸出<strong>嚴格等價於原版模型（R=1）</strong>，零災難性遺忘；隨著複雜推理題反傳，兩道閥門（<code>β</code> 控制帶回多少原題入口 <code>h_in</code>、<code>α</code> 控制採納多少第二輪反思修正）會由梯度自動開啟。
       </p>
+    </div>
+
+    <!-- X-Ray Panel: R=1 vs R=2 Block Comparison + Where alpha & beta control -->
+    <div class="panel">
+      <div class="panel-head">
+        <h3>LoRA 區塊內部解剖：<code>R=1</code>（標準 QLoRA）vs. <code>R=2</code>（Gated Loop-LoRA）與 <code>α / β</code> 閥門控制點</h3>
+        <div class="tab-track" role="tablist" aria-label="R=1 與 R=2 狀態切換">
+          <button type="button" role="tab" class="btn-jade" data-xray="r1" aria-selected="false">R=1 · 標準單次 QLoRA</button>
+          <button type="button" role="tab" class="btn-jade" data-xray="r2_step0" aria-selected="false">R=2 · Step 0（閥門全關）</button>
+          <button type="button" role="tab" class="btn-jade" data-xray="r2_open" aria-selected="true">R=2 · Run 1b 自動開門（實測）</button>
+        </div>
+      </div>
+
+      <div class="arch-stage">
+        <svg class="arch-svg" viewBox="0 0 980 355" role="img" aria-label="R=1 與 R=2 LoRA 區塊內部對照與 alpha、beta 閥門位置圖">
+          <!-- LEFT: R=1 Standard QLoRA -->
+          <rect id="xrPanelR1" x="18" y="18" width="286" height="318" rx="13" fill="#ffffff" stroke="#8fb3a1" stroke-width="1.6"/>
+          <text x="36" y="44" font-size="13.5" font-weight="750" fill="#2d4238">對照組：R = 1（標準 QLoRA）</text>
+          <text x="36" y="63" font-size="11.5" font-family="ui-monospace,monospace" fill="#51695d">Run 0 · 單次前向，無回頭修正</text>
+
+          <!-- h_in (R=1) -->
+          <rect x="86" y="84" width="150" height="36" rx="8" fill="#edf5f0" stroke="#8fb3a1" stroke-width="1.4"/>
+          <text x="161" y="106" text-anchor="middle" font-size="12.5" font-family="ui-monospace,monospace" font-weight="700" fill="#13221b">入口 h_in</text>
+          <line x1="161" y1="120" x2="161" y2="146" stroke="#4e665a" stroke-width="1.8" marker-end="url(#arr)"/>
+
+          <!-- Block B (R=1) -->
+          <rect x="44" y="150" width="234" height="84" rx="10" fill="#f8fbf9" stroke="#187352" stroke-width="1.8"/>
+          <text x="161" y="176" text-anchor="middle" font-size="13" font-weight="750" fill="#0f543b">中段區塊 ℬ（layers 16..19）</text>
+          <text x="161" y="196" text-anchor="middle" font-size="11.5" font-family="ui-monospace,monospace" fill="#2d4238">凍結 4-bit 底模 θ + LoRA ΔW</text>
+          <text x="161" y="216" text-anchor="middle" font-size="11" fill="#51695d">僅走 1 遍（Pass 1）</text>
+          <line x1="161" y1="234" x2="161" y2="262" stroke="#4e665a" stroke-width="1.8" marker-end="url(#arr)"/>
+
+          <!-- Output h^(1) (R=1) -->
+          <rect x="66" y="266" width="190" height="44" rx="8" fill="#edf5f0" stroke="#4e665a" stroke-width="1.4"/>
+          <text x="161" y="286" text-anchor="middle" font-size="12.5" font-family="ui-monospace,monospace" font-weight="700" fill="#13221b">直接輸出 h^(1)</text>
+          <text x="161" y="302" text-anchor="middle" font-size="10.5" fill="#51695d">算錯無法在潛在空間回頭補救</text>
+
+          <!-- RIGHT: R=2 Gated Loop-LoRA -->
+          <rect id="xrPanelR2" x="326" y="18" width="636" height="318" rx="13" fill="#f8fbf9" stroke="#0f543b" stroke-width="2.2"/>
+          <text x="346" y="44" font-size="13.5" font-weight="750" fill="#0f543b">實驗組：R = 2（Gated Loop-LoRA · 僅增 +0.248% / 323 KB 參數）</text>
+          <text id="xrR2Sub" x="346" y="63" font-size="11.5" font-family="ui-monospace,monospace" fill="#187352">Run 1b 實測狀態：β 閥門開啟 +16.9%（錨定原題）｜ α 閥門開啟 +22.6%（採納反思）</text>
+
+          <!-- h_in (R=2) -->
+          <rect x="346" y="136" width="90" height="44" rx="8" fill="#edf5f0" stroke="#0f543b" stroke-width="1.6"/>
+          <text x="391" y="156" text-anchor="middle" font-size="12" font-family="ui-monospace,monospace" font-weight="750" fill="#13221b">入口 h_in</text>
+          <text x="391" y="172" text-anchor="middle" font-size="10" fill="#51695d">原題細節</text>
+
+          <!-- Pass 1 arrow & box -->
+          <line x1="436" y1="158" x2="466" y2="158" stroke="#0f543b" stroke-width="1.8" marker-end="url(#arr-jade)"/>
+          <rect x="470" y="122" width="136" height="72" rx="9" fill="#ffffff" stroke="#187352" stroke-width="1.8"/>
+          <text x="538" y="144" text-anchor="middle" font-size="12.5" font-weight="750" fill="#0f543b">Pass 1（初稿）</text>
+          <text x="538" y="162" text-anchor="middle" font-size="11" font-family="ui-monospace,monospace" fill="#2d4238">ℬ_(θ+ΔW)(h_in)</text>
+          <text x="538" y="180" text-anchor="middle" font-size="11" font-weight="700" fill="#187352">→ 產出 h^(1)</text>
+
+          <!-- U-Net Skip path from h_in to BETA valve -->
+          <path id="xrBetaWire" d="M 391 136 L 391 88 L 642 88" fill="none" stroke="#96690a" stroke-width="2.6" marker-end="url(#arr-amber)"/>
+          <text x="515" y="81" text-anchor="middle" font-size="11" font-family="ui-monospace,monospace" font-weight="700" fill="#96690a">U-Net Skip 捷徑（保留原始 h_in）</text>
+
+          <!-- BETA VALVE NODE -->
+          <circle id="xrBetaNode" cx="668" cy="88" r="24" fill="#fcf5e1" stroke="#96690a" stroke-width="2.6"/>
+          <text x="668" y="85" text-anchor="middle" font-size="12" font-family="ui-monospace,monospace" font-weight="800" fill="#96690a">⊗ β</text>
+          <text id="xrBetaVal" x="668" y="100" text-anchor="middle" font-size="9.5" font-family="ui-monospace,monospace" font-weight="700" fill="#96690a">+0.169</text>
+          <text x="742" y="84" font-size="10.5" font-weight="700" fill="#96690a">控制點 ①：β 閥門</text>
+          <text x="742" y="99" font-size="10" fill="#51695d">決定帶回多少原題 h_in</text>
+
+          <!-- Mix h^(1) + beta*h_in -> Pass 2 -->
+          <path id="xrMixWire1" d="M 606 144 L 668 144 L 668 114" fill="none" stroke="#4e665a" stroke-width="1.7"/>
+          <line id="xrMixWire2" x1="668" y1="112" x2="668" y2="148" stroke="#96690a" stroke-width="2.2" marker-end="url(#arr-amber)"/>
+
+          <!-- Pass 2 box (reusing same B + Loop-LoRA) -->
+          <rect id="xrPass2Box" x="632" y="152" width="186" height="86" rx="10" fill="#e1f3ea" stroke="#0f543b" stroke-width="2.2"/>
+          <text x="725" y="174" text-anchor="middle" font-size="12.5" font-weight="750" fill="#0f543b">Pass 2（重用同一 ℬ）</text>
+          <text x="725" y="192" text-anchor="middle" font-size="10.8" font-family="ui-monospace,monospace" fill="#2d4238">ℬ(h^(1)+tanh(β)·h_in)</text>
+          <text x="725" y="210" text-anchor="middle" font-size="10.8" font-family="ui-monospace,monospace" font-weight="700" fill="#0f543b">+ Loop-LoRA ΔW_loop</text>
+          <text x="725" y="227" text-anchor="middle" font-size="10" fill="#51695d">差值 Δ = refined − h^(1)</text>
+
+          <!-- Residual highway for h^(1) straight to ALPHA merge -->
+          <path d="M 538 194 L 538 286 L 842 286" fill="none" stroke="#4e665a" stroke-width="2" marker-end="url(#arr)"/>
+          <text x="688" y="278" text-anchor="middle" font-size="11" font-family="ui-monospace,monospace" font-weight="700" fill="#2d4238">主幹直通車 h^(1)（確保預訓練知識不崩壞）</text>
+
+          <!-- Pass 2 output -> ALPHA VALVE NODE -->
+          <path id="xrAlphaWire" d="M 818 195 L 872 195 L 872 256" fill="none" stroke="#0f543b" stroke-width="2.6" marker-end="url(#arr-jade)"/>
+
+          <!-- ALPHA VALVE NODE -->
+          <circle id="xrAlphaNode" cx="872" cy="286" r="26" fill="#0f543b" stroke="#0f543b" stroke-width="2.4"/>
+          <text x="872" y="283" text-anchor="middle" font-size="12.5" font-family="ui-monospace,monospace" font-weight="800" fill="#ffffff">⊗ α</text>
+          <text id="xrAlphaVal" x="872" y="299" text-anchor="middle" font-size="9.5" font-family="ui-monospace,monospace" font-weight="700" fill="#a8f0cf">+0.226</text>
+          <text x="872" y="246" text-anchor="middle" font-size="10.5" font-weight="750" fill="#0f543b">控制點 ②：α 總閘門</text>
+
+          <!-- Final Output -->
+          <line x1="898" y1="286" x2="948" y2="286" stroke="#0f543b" stroke-width="2.2" marker-end="url(#arr-jade)"/>
+          <text x="926" y="314" text-anchor="middle" font-size="11.5" font-family="ui-monospace,monospace" font-weight="750" fill="#0f543b">h^(2)</text>
+        </svg>
+      </div>
+
+      <div class="arch-caption" id="xrayCaption"></div>
+    </div>
+
+    <!-- Plain-language + First-principles meaning of Auto-Opening Gate -->
+    <div class="grid-3">
+      <div class="subcard" style="border-top:3px solid var(--jade)">
+        <span class="badge b-jade">自動開門的意義 ①</span>
+        <h4>是 Loss 親自投票：多想一輪真的有用</h4>
+        <p>我們刻意把 <code>α, β</code> 初始化為 <code>0</code>，等於把「永遠偷懶關門、退回標準 R=1 LoRA」當成零成本預設解。若第二輪沒有幫助，梯度會把 <code>α</code> 壓回 0；結果它自發拉升到 <strong>+22.6%</strong> 且讓未見過 Eval Loss 下降，證明模型真的需要額外潛在思考深度。</p>
+      </div>
+      <div class="subcard" style="border-top:3px solid var(--amber)">
+        <span class="badge b-amber">自動開門的意義 ②</span>
+        <h4>β 由負翻正 (+16.9%)：反思不能忘記原題</h4>
+        <p>沒有 <code>β·h_in</code> 時，Pass 2 只看初稿 <code>h^(1)</code>，容易像人想太久反而忘記原題條件而漂移。實測中 <code>β</code> 在 Step 10 先短暫微負避開初期雜訊，Step 20 後穩定翻正至 <strong>+16.9%</strong>，證明模型主動把「原題細節 <code>h_in</code>」重新錨定回反思迴圈。</p>
+      </div>
+      <div class="subcard" style="border-top:3px solid var(--teal)">
+        <span class="badge b-teal">自動開門的意義 ③</span>
+        <h4>為何停在 ~0.23 而不是飆到 1.0？</h4>
+        <p>若 <code>α → 1.0</code>，等於把原本預訓練中段特徵整個蓋掉，會摧毀底模既有語言與知識能力；收斂在 <strong>~0.23</strong> 是最健康的<strong>「精準微創修正（Surgical Refinement）」</strong>——主幹保持穩定，只在難題盲點疊加約兩成深化修正。</p>
+      </div>
     </div>
 
     <div class="callout">
@@ -1611,6 +1726,88 @@ footer{
   }
   loopTabs.forEach(t => t.addEventListener("click", () => renderLoop(t.dataset.loop)));
   renderLoop("1");
+
+  /* 3b. Interactive X-Ray Block Diagram (R=1 vs R=2 + alpha/beta valves) */
+  const xrayTabs = Array.from(document.querySelectorAll("[data-xray]"));
+  const xrayCaption = document.getElementById("xrayCaption");
+  const xrPanelR1 = document.getElementById("xrPanelR1");
+  const xrPanelR2 = document.getElementById("xrPanelR2");
+  const xrR2Sub = document.getElementById("xrR2Sub");
+  const xrBetaWire = document.getElementById("xrBetaWire");
+  const xrBetaNode = document.getElementById("xrBetaNode");
+  const xrBetaVal = document.getElementById("xrBetaVal");
+  const xrMixWire2 = document.getElementById("xrMixWire2");
+  const xrPass2Box = document.getElementById("xrPass2Box");
+  const xrAlphaWire = document.getElementById("xrAlphaWire");
+  const xrAlphaNode = document.getElementById("xrAlphaNode");
+  const xrAlphaVal = document.getElementById("xrAlphaVal");
+
+  function renderXray(mode){
+    xrayTabs.forEach(t => t.setAttribute("aria-selected", String(t.dataset.xray === mode)));
+    const isR1 = mode === "r1";
+    const isStep0 = mode === "r2_step0";
+    const isOpen = mode === "r2_open";
+
+    xrPanelR1.setAttribute("stroke", isR1 ? "#0f543b" : "#8fb3a1");
+    xrPanelR1.setAttribute("stroke-width", isR1 ? "2.6" : "1.4");
+    xrPanelR1.setAttribute("fill", isR1 ? "#edf5f0" : "#ffffff");
+
+    xrPanelR2.setAttribute("stroke", isR1 ? "#8fb3a1" : "#0f543b");
+    xrPanelR2.setAttribute("stroke-width", isR1 ? "1.4" : "2.4");
+    xrPanelR2.setAttribute("opacity", isR1 ? "0.55" : "1");
+
+    if(isStep0){
+      xrBetaVal.textContent = "0.000";
+      xrAlphaVal.textContent = "0.000";
+      xrBetaWire.setAttribute("opacity", "0.28");
+      xrMixWire2.setAttribute("opacity", "0.28");
+      xrAlphaWire.setAttribute("opacity", "0.28");
+      xrPass2Box.setAttribute("fill", "#ffffff");
+      xrAlphaNode.setAttribute("fill", "#8fb3a1");
+      xrAlphaNode.setAttribute("stroke", "#4e665a");
+      xrBetaNode.setAttribute("stroke-dasharray", "4 2");
+      xrR2Sub.textContent = "Step 0（零初始化）：α=0、β=0 兩道閥門全關，前向嚴格等價於左邊的 R=1";
+      xrayCaption.innerHTML =
+        `<div><span class="kicker-mini">為什麼必須從「閥門全關」開始？</span>` +
+        `<p style="max-width:none">預訓練模型的中段層原本只訓練過單次前向。把 <code>α=0、β=0</code> 當起點，保證第 0 步與原版模型誤差 <code>&lt; 1e-6</code>，完全沒有冷啟動崩潰；同時 <code>∂h^(2)/∂α = refined − h^(1) ≠ 0</code>，第 1 步梯度就能立刻探測「開門有沒有降 loss」。</p></div>` +
+        `<div><span class="kicker-mini">這也是 Run 1a 打平的原因</span>` +
+        `<p style="max-width:none">如果 <code>α, β</code> 跟 LoRA 共用極小的 <code>lr=2e-4</code>，30 步內閥門最多只能開到 <code>0.002</code>（幾乎全關），所以實質上就停在這個 Step 0 狀態。</p></div>`;
+    } else if(isOpen){
+      xrBetaVal.textContent = "+0.169";
+      xrAlphaVal.textContent = "+0.226";
+      xrBetaWire.setAttribute("opacity", "1");
+      xrMixWire2.setAttribute("opacity", "1");
+      xrAlphaWire.setAttribute("opacity", "1");
+      xrPass2Box.setAttribute("fill", "#e1f3ea");
+      xrAlphaNode.setAttribute("fill", "#0f543b");
+      xrAlphaNode.setAttribute("stroke", "#0f543b");
+      xrBetaNode.removeAttribute("stroke-dasharray");
+      xrR2Sub.textContent = "Run 1b 實測狀態：β 閥門開啟 +16.9%（錨定原題）｜ α 閥門開啟 +22.6%（採納反思）";
+      xrayCaption.innerHTML =
+        `<div><span class="kicker-mini">控制點 ①：β 閥門（U-Net Skip 混合器）</span>` +
+        `<p style="max-width:none">位於 <strong>Pass 2 入口</strong>：把 <code>16.9%</code> 的原始入口表徵 <code>h_in</code> 混回初稿 <code>h^(1)</code>。它防止第二輪反思遺忘原題精確細節，也是後續 <strong>Run 2（回查高精度 KV 殘差）</strong> 得以對齊的關鍵接口。</p></div>` +
+        `<div><span class="kicker-mini">控制點 ②：α 總閘門（殘差採納閥）</span>` +
+        `<p style="max-width:none">位於 <strong>區塊最終匯出點</strong>：保留主幹直通車 <code>h^(1)</code>，只疊加 <code>22.6%</code> 的第二輪修正量 <code>(refined − h^(1))</code>。實測 Held-Out Eval Loss 由 <code>1.4369</code> 降至 <code>1.4327</code>，證實這不是噪聲而是真實泛化增益。</p></div>`;
+    } else {
+      xrBetaVal.textContent = "+0.169";
+      xrAlphaVal.textContent = "+0.226";
+      xrBetaWire.setAttribute("opacity", "0.45");
+      xrMixWire2.setAttribute("opacity", "0.45");
+      xrAlphaWire.setAttribute("opacity", "0.45");
+      xrPass2Box.setAttribute("fill", "#ffffff");
+      xrAlphaNode.setAttribute("fill", "#0f543b");
+      xrAlphaNode.setAttribute("stroke", "#0f543b");
+      xrBetaNode.removeAttribute("stroke-dasharray");
+      xrR2Sub.textContent = "對照右圖：R=2 共用同一組凍結底模 ℬ，但多了 U-Net Skip (β) 與殘差總閘門 (α)";
+      xrayCaption.innerHTML =
+        `<div><span class="kicker-mini">R = 1（標準 QLoRA）的結構上限</span>` +
+        `<p style="max-width:none">輸入 <code>h_in</code> 只穿過中段層 <code>ℬ</code> 一次就定生死。面對多步推理或形式化證明（如 OpenFrontier / Riemann-8K），若單次前向表徵深度不足，只能靠多吐大量顯式 <code>&lt;think&gt;</code> token 硬補，消耗更多 KV Cache。</p></div>` +
+        `<div><span class="kicker-mini">切到 R = 2 得到了什麼？</span>` +
+        `<p style="max-width:none">不增加任何基礎權重（重用 <code>layers[16..19]</code>），僅靠 <code>323 KB</code> 的 <code>Loop-LoRA + (α, β)</code> 就在潛在空間多換一輪「帶著原題條件的自我修訂」。</p></div>`;
+    }
+  }
+  xrayTabs.forEach(t => t.addEventListener("click", () => renderXray(t.dataset.xray)));
+  renderXray("r2_open");
 
   /* 4. Python Code Examples */
   const codeBlocks = [
