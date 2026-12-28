@@ -388,17 +388,26 @@ def attach_gated_loop_lora(
             self.active_loops: int | None = None  # None = sample from train_loops in train(), max in eval()
             self.l_start = l_start
             self.l_end = l_end
-            self.loop_rank = loop_rank
-            self.scale = 1.0 / math.sqrt(max(1, loop_rank))
+            self.loop_rank = max(0, int(loop_rank))
+            self.scale = (1.0 / math.sqrt(self.loop_rank)) if self.loop_rank > 0 else 0.0
             self.train_t_counts: dict[int, int] = {t: 0 for t in self.train_loops}
+            self._train_call_idx = 0
 
-            # Single shared pair (alpha, beta) + single shared low-rank projection -> works for ANY T >= 1
+            # Single shared pair (alpha, beta); optional shared low-rank projection when loop_rank > 0
             self.alpha = nn.Parameter(torch.zeros(1, dtype=torch.float32, device=device))
             self.beta = nn.Parameter(torch.zeros(1, dtype=torch.float32, device=device))
-            self.loop_down = nn.Linear(hidden_size, loop_rank, bias=False, device=device, dtype=torch.float32)
-            self.loop_up = nn.Linear(loop_rank, hidden_size, bias=False, device=device, dtype=torch.float32)
-            nn.init.kaiming_uniform_(self.loop_down.weight, a=math.sqrt(5))
-            nn.init.zeros_(self.loop_up.weight)
+            if self.loop_rank > 0:
+                self.loop_down: nn.Module | None = nn.Linear(
+                    hidden_size, self.loop_rank, bias=False, device=device, dtype=torch.float32
+                )
+                self.loop_up: nn.Module | None = nn.Linear(
+                    self.loop_rank, hidden_size, bias=False, device=device, dtype=torch.float32
+                )
+                nn.init.kaiming_uniform_(self.loop_down.weight, a=math.sqrt(5))
+                nn.init.zeros_(self.loop_up.weight)
+            else:
+                self.loop_down = None
+                self.loop_up = None
 
         def set_active_loops(self, t: int | None) -> None:
             """Pin runtime depth T (1, 2, 3, ...), or pass None to restore training sampler."""
@@ -410,7 +419,9 @@ def attach_gated_loop_lora(
             if self.active_loops is not None:
                 return self.active_loops
             if self.training:
-                t = self._rng.choice(self.train_loops)
+                # Deterministic alternation ensures exact balance inside each grad_accum step
+                t = self.train_loops[self._train_call_idx % len(self.train_loops)]
+                self._train_call_idx += 1
                 self.train_t_counts[t] = self.train_t_counts.get(t, 0) + 1
                 return t
             return max(self.train_loops)
@@ -455,8 +466,9 @@ def attach_gated_loop_lora(
                     for blk_layer in self._block_refs:
                         blk_out = blk_layer(tmp, *args, **kwargs_loop)
                         tmp = blk_out[0] if isinstance(blk_out, tuple) else blk_out
-                    delta = self.loop_up(self.loop_down(loop_in.float())) * self.scale
-                    tmp = tmp + delta.to(dtype=h.dtype)
+                    if self.loop_down is not None and self.loop_up is not None:
+                        delta = self.loop_up(self.loop_down(loop_in.float())) * self.scale
+                        tmp = tmp + delta.to(dtype=h.dtype)
                     h = h + alpha_val * (tmp - h)
             finally:
                 self._state["in_loop"] = False
@@ -465,6 +477,11 @@ def attach_gated_loop_lora(
             return (h, *out[1:]) if is_tuple else h
 
         def gate_summary(self) -> dict[str, Any]:
+            up_norm = (
+                round(float(self.loop_up.weight.detach().norm().item()), 6)
+                if self.loop_up is not None
+                else 0.0
+            )
             return {
                 "shared_weights": True,
                 "train_loops": self.train_loops,
@@ -475,7 +492,7 @@ def attach_gated_loop_lora(
                 "alpha_tanh": [round(float(x), 6) for x in torch.tanh(self.alpha.detach()).cpu().tolist()],
                 "beta_raw": [round(float(x), 6) for x in self.beta.detach().cpu().tolist()],
                 "beta_tanh": [round(float(x), 6) for x in torch.tanh(self.beta.detach()).cpu().tolist()],
-                "loop_up_norm": [round(float(self.loop_up.weight.detach().norm().item()), 6)],
+                "loop_up_norm": [up_norm],
             }
 
     tail_orig = layers[l_end - 1]
@@ -777,6 +794,8 @@ def run_sft(
         "eval_rows": len(eval_ds) if eval_ds is not None else 0,
         "global_step": result.global_step,
         "training_loss": float(result.training_loss),
+        "train_runtime_sec": round(float(result.metrics.get("train_runtime", 0.0)), 2),
+        "train_steps_per_sec": round(float(result.metrics.get("train_steps_per_second", 0.0)), 4),
     }
     if gate_trajectory:
         out_metrics["gate_trajectory"] = gate_trajectory
@@ -919,8 +938,8 @@ def save_and_export(
             "shared_weights": True,
             "alpha": loop_wrapper.alpha.detach().cpu(),
             "beta": loop_wrapper.beta.detach().cpu(),
-            "loop_down": loop_wrapper.loop_down.state_dict(),
-            "loop_up": loop_wrapper.loop_up.state_dict(),
+            "loop_down": loop_wrapper.loop_down.state_dict() if loop_wrapper.loop_down is not None else None,
+            "loop_up": loop_wrapper.loop_up.state_dict() if loop_wrapper.loop_up is not None else None,
             "summary": loop_wrapper.gate_summary(),
         }
         torch.save(loop_state, adapter_dir / "loop_state.pt")
