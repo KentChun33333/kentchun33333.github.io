@@ -16,6 +16,8 @@ Config-driven QLoRA post-training pipeline (SFT or DPO) for
 - `result_01.html`: Standalone interactive HTML report for Experiment 01 (`Run 0` vs. `Run 1a/1b` metrics & `α / β` gate opening trajectory).
 - `review_result_01.html`: Peer-review & ablation audit of Experiment 01 (open-source `Looped-Qwen3.8` comparison, `T=1..3` math check, 4 bias audits, and Experiment 02 unbiased protocol).
 - `result_02.html`: Standalone interactive HTML report for Experiment 02 (unbiased `Ref_T1` vs. pure `+2`-scalar `rank=0` vs. shared `r=16` across `T=1, 2, 3`).
+- `two_tier_kv_eval.py`: Run 2 zero-shot Two-Tier KV compression (`Pool-8×` & `K4V2`) + Loop-2 sparse residual retrieval benchmark (`--unit-test` for CPU verification).
+- `result_03.html`: Standalone interactive HTML report for Experiment 03 / Run 2 (`5.00×` Active KV compression, `0% → 91.67%` verbatim recall, `-32.1%` faster decode).
 - `EXPERIMENTS.md`: Structured Markdown experiment log.
 - `RESEARCH_PLAN.md`: Markdown version of the multi-axis research plan and Run 0–3 ablation ladder.
 

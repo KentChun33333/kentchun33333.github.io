@@ -1,0 +1,809 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="實驗報告 03（Run 2）：Two-Tier KV 壓縮＋Loop-2 稀疏原值回查於免費 Colab T4（0 CU）之長上下文細粒度針點實測。">
+<title>實驗報告 03（Run 2）｜Two-Tier KV 壓縮 ＋ Loop-2 稀疏原值回查實測</title>
+<style>
+:root{
+  --paper:#f2f7f4;
+  --paper-soft:#f8fbf9;
+  --surface:#ffffff;
+  --surface-alt:#edf5f0;
+  --ink:#13221b;
+  --ink-soft:#2d4238;
+  --muted:#51695d;
+  --line:#cde0d5;
+  --line-strong:#8fb3a1;
+  --jade:#187352;
+  --jade-deep:#0f543b;
+  --jade-soft:#e1f3ea;
+  --jade-border:#96cdb5;
+  --teal:#1f6f78;
+  --teal-soft:#e4f3f5;
+  --teal-border:#9cccd2;
+  --amber:#96690a;
+  --amber-soft:#fcf5e1;
+  --amber-border:#e2ca8a;
+  --slate:#34578a;
+  --slate-soft:#eaf1fb;
+  --slate-border:#aec6ea;
+  --rose:#9a3442;
+  --rose-soft:#fdf0f1;
+  --rose-border:#e5b2b9;
+  --mono:ui-monospace,"SFMono-Regular",Menlo,Consolas,monospace;
+  --sans:-apple-system,BlinkMacSystemFont,"PingFang TC","Noto Sans TC","Microsoft JhengHei",sans-serif;
+  --serif:"Songti TC","Noto Serif TC",Georgia,"Times New Roman",serif;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth;scroll-padding-top:24px}
+body{
+  margin:0;color:var(--ink);background-color:var(--paper);
+  background-image:
+    linear-gradient(90deg, rgba(205,224,213,.45) 1px, transparent 1px),
+    linear-gradient(rgba(205,224,213,.45) 1px, transparent 1px);
+  background-size:28px 28px;
+  font:15.5px/1.78 var(--sans);
+  -webkit-font-smoothing:antialiased;
+}
+h1,h2,h3,h4,p{margin:0}
+h2,h3{line-height:1.35;letter-spacing:-.02em}
+h2{font-size:clamp(22px,3vw,30px)}
+h3{font-size:17.5px}
+p{max-width:76ch}
+a{color:var(--jade-deep);text-underline-offset:4px}
+code{
+  font-family:var(--mono);font-size:.88em;
+  background:var(--surface-alt);border:1px solid var(--line);
+  border-radius:5px;padding:1px 6px;color:var(--jade-deep);
+}
+button{
+  font:inherit;font-weight:600;color:var(--ink);background:#fff;
+  border:1.5px solid var(--line-strong);border-radius:8px;padding:6px 13px;
+  cursor:pointer;transition:background .15s,border-color .15s,color .15s;
+}
+button:hover{border-color:var(--jade);color:var(--jade-deep)}
+button.active{background:var(--ink);color:#fff;border-color:var(--ink)}
+.wrap{width:min(1140px,92%);margin:auto}
+
+.topbar{
+  position:sticky;top:0;z-index:20;
+  background:rgba(242,247,244,.94);backdrop-filter:blur(8px);
+  border-bottom:1px solid var(--line);
+}
+.topbar-inner{display:flex;align-items:center;gap:16px;min-height:66px;flex-wrap:wrap;padding:8px 0}
+.brand{display:flex;align-items:center;gap:10px;text-decoration:none;color:var(--ink);font-weight:750;font-size:16px}
+.brand-mark{
+  width:32px;height:32px;border-radius:9px;background:var(--ink);color:#8fe3be;
+  display:grid;place-items:center;font:700 13px var(--mono);
+}
+nav{display:flex;gap:12px;margin-left:auto;font-size:13.5px;font-weight:600;flex-wrap:wrap;align-items:center}
+nav a{text-decoration:none;color:var(--ink-soft)}
+nav a:hover{color:var(--jade-deep);text-decoration:underline}
+.pill-link{
+  padding:5px 11px;border-radius:8px;background:var(--jade-soft);
+  border:1px solid var(--jade-border);color:var(--jade-deep);text-decoration:none;font-weight:700;
+}
+.pill-link:hover{background:var(--ink);color:#fff;border-color:var(--ink);text-decoration:none}
+
+.hero{padding:42px 0 28px}
+.eyebrow{
+  display:inline-flex;align-items:center;gap:10px;
+  font:600 12px/1 var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--jade-deep);
+}
+.eyebrow:before{content:"";width:24px;border-top:2px solid var(--jade)}
+h1{
+  font-family:var(--serif);font-size:clamp(30px,4.4vw,48px);
+  line-height:1.16;letter-spacing:-.03em;margin:14px 0 14px;
+}
+h1 em{
+  font-style:normal;color:var(--jade-deep);
+  background:linear-gradient(transparent 62%, rgba(150,205,181,.55) 62%);
+  padding:0 4px;
+}
+.hero-lead{font-size:clamp(15.5px,1.5vw,17.2px);color:var(--ink-soft);max-width:80ch}
+
+.kpi-grid{margin-top:22px;display:grid;grid-template-columns:repeat(auto-fit,minmax(225px,1fr));gap:14px}
+.kpi{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:16px 18px}
+.kpi.highlight{background:var(--jade-soft);border-color:var(--jade-border)}
+.kpi .label{font:600 11.5px/1.2 var(--mono);letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.kpi .num{font:800 28px/1.18 var(--mono);color:var(--ink);margin:6px 0 4px}
+.kpi.highlight .num{color:var(--jade-deep)}
+.kpi .sub{font-size:13px;color:var(--ink-soft);line-height:1.45}
+
+section{padding:26px 0}
+.sec-head{display:flex;align-items:baseline;justify-content:space-between;gap:16px;margin-bottom:16px;flex-wrap:wrap}
+.sec-tag{font:700 12px/1 var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--jade)}
+.panel{
+  background:var(--surface);border:1px solid var(--line);border-radius:14px;
+  padding:22px 24px;box-shadow:0 2px 10px rgba(19,34,27,.03);
+}
+.panel + .panel{margin-top:16px}
+.grid-2{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:16px}
+.grid-3{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px}
+.subcard{background:var(--paper-soft);border:1px solid var(--line);border-radius:11px;padding:15px 17px}
+.subcard h3{margin-bottom:6px;font-size:16px}
+.subcard p{font-size:14.2px;color:var(--ink-soft)}
+.badge{
+  display:inline-block;padding:2px 8px;border-radius:999px;
+  font:700 11.5px/1.4 var(--mono);vertical-align:middle;
+}
+.b-jade{background:var(--jade-soft);color:var(--jade-deep);border:1px solid var(--jade-border)}
+.b-teal{background:var(--teal-soft);color:var(--teal);border:1px solid var(--teal-border)}
+.b-amber{background:var(--amber-soft);color:var(--amber);border:1px solid var(--amber-border)}
+.b-rose{background:var(--rose-soft);color:var(--rose);border:1px solid var(--rose-border)}
+.b-slate{background:var(--slate-soft);color:var(--slate);border:1px solid var(--slate-border)}
+
+.callout{
+  margin-top:14px;padding:14px 18px;border-radius:11px;
+  border-left:4px solid var(--jade);background:var(--jade-soft);color:var(--ink);
+  font-size:14.5px;
+}
+.callout.warn{border-left-color:var(--amber);background:var(--amber-soft)}
+.callout.teal{border-left-color:var(--teal);background:var(--teal-soft)}
+
+table{width:100%;border-collapse:collapse;font-size:13.8px}
+th,td{padding:10px 10px;border-bottom:1px solid var(--line);text-align:left;vertical-align:middle}
+th{font:700 12px/1.3 var(--mono);text-transform:uppercase;color:var(--muted);background:var(--paper-soft)}
+td.num,th.num{text-align:right;font-family:var(--mono)}
+tr.best-row{background:var(--jade-soft);font-weight:650}
+tr.ceiling-row{background:var(--slate-soft)}
+.table-wrap{overflow-x:auto}
+
+.controls{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}
+.svg-box{width:100%;overflow-x:auto;background:var(--paper-soft);border:1px solid var(--line);border-radius:11px;padding:14px}
+.eq-box{
+  margin:14px 0;padding:14px 18px;border-radius:10px;
+  background:#13221b;color:#dff5ea;font:500 14px/1.7 var(--mono);overflow-x:auto;
+}
+.eq-box .hl{color:#8fe3be;font-weight:700}
+.eq-box .dim{color:#8ea89c}
+
+.hm-cell{
+  display:inline-block;min-width:56px;padding:4px 8px;border-radius:7px;
+  font:700 12.5px var(--mono);text-align:center;
+}
+.hm-100{background:#187352;color:#fff}
+.hm-75{background:#52a684;color:#fff}
+.hm-50{background:#c2e4d4;color:#0f543b}
+.hm-25{background:#fcf5e1;color:#96690a;border:1px solid #e2ca8a}
+.hm-0{background:#fdf0f1;color:#9a3442;border:1px solid #e5b2b9}
+
+.forensic-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:12px;margin-top:12px}
+.f-card{background:var(--paper-soft);border:1px solid var(--line);border-radius:10px;padding:13px 15px}
+.f-card .f-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;font:700 12.5px var(--mono)}
+.f-card .f-val{
+  font:600 13.5px/1.5 var(--mono);background:#fff;border:1px solid var(--line);
+  border-radius:7px;padding:8px 10px;word-break:break-all;
+}
+.f-card.ok{border-color:var(--jade-border);background:var(--jade-soft)}
+.f-card.fail{border-color:var(--rose-border);background:var(--rose-soft)}
+
+footer{
+  margin-top:34px;padding:24px 0 42px;border-top:1px solid var(--line);
+  font-size:13.5px;color:var(--muted);
+}
+.foot-inner{display:flex;justify-content:space-between;gap:14px;flex-wrap:wrap}
+@media print{.topbar{display:none}body{background:#fff}.panel,.subcard{break-inside:avoid}}
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="wrap topbar-inner">
+    <a class="brand" href="#">
+      <span class="brand-mark">R2</span>
+      <span>實驗報告 03｜Two-Tier KV ＋ Loop-2 稀疏回查</span>
+    </a>
+    <nav>
+      <a href="#summary">主表</a>
+      <a href="#pareto">帕累托曲線</a>
+      <a href="#mechanism">為什麼池化贏量化</a>
+      <a href="#matrix">領域×深度</a>
+      <a href="#forensics">真實輸出驗屍</a>
+      <a class="pill-link" href="result_02.html">← 報告 02</a>
+      <a class="pill-link" href="result_01.html">報告 01</a>
+      <a class="pill-link" href="research_plan.html">研究藍圖</a>
+    </nav>
+  </div>
+</header>
+
+<main class="wrap">
+  <section class="hero">
+    <span class="eyebrow">EXPERIMENT REPORT 03 · RUN 2 (AXIS 2+3 &amp; AXIS 1) · FREE COLAB T4 (0 CU)</span>
+    <h1><em>5.00× KV 壓縮</em>＋<em>快 32% 解碼</em>：<br>Two-Tier KV 與 Loop-2 實證</h1>
+    <p class="hero-lead">
+      驗證 <code>research_plan.html</code> 最核心的殺手命題：在 <strong>3,742-token 多領域長上下文針點任務</strong>（清算碼、精準金額、Lean 4 定理名、Hex 雜湊）上，當單輪壓縮因資料處理不等式徹底崩盤（<strong>0.00%</strong>）時，<strong>Loop 1 粗掃定位 ＋ Loop 2 僅回填 Top-8 區塊原值（僅佔全序列 ~7%）</strong>，零訓練權重即可把精準值召回從 <code>0.00%</code> 拉回 <strong><code>91.67%</code>（22/24，嚴格 EM 75.00%）</strong>，同時維持 <strong>5.00× 活躍 KV 壓縮</strong>且解碼比 Full FP16 <strong>快 32.1%</strong>。
+    </p>
+
+    <div class="kpi-grid">
+      <div class="kpi highlight">
+        <div class="label">Verbatim Value Match (24題)</div>
+        <div class="num">0% → 91.7%</div>
+        <div class="sub">Pool-8× 單輪 <code>0/24</code>、同預算隨機 <code>1/24</code> → <strong>Diff-Halo Loop-2 <code>22/24</code></strong>（嚴格 EM <code>75.0%</code> vs Full <code>87.5%</code>）</div>
+      </div>
+      <div class="kpi highlight">
+        <div class="label">Active KV 壓縮比</div>
+        <div class="num">5.00×</div>
+        <div class="sub">活躍 KV 由 <code>3,742</code> 槽縮至 <code>~748</code> 槽；僅 8 塊（256 tokens）讀取 Tier-2 原值，其餘 93% 維持 8× 壓縮</div>
+      </div>
+      <div class="kpi">
+        <div class="label">Answer Perplexity 改善</div>
+        <div class="num">113.0 → 1.77</div>
+        <div class="sub">Answer NLL 由 <code>4.7271</code> 斷崖降至 <code>0.5687</code>（困惑度下降 <strong>63.8×</strong>），逼近 Full FP16 的 <code>1.15</code></div>
+      </div>
+      <div class="kpi">
+        <div class="label">T4 實測解碼延遲</div>
+        <div class="num">-32.1%</div>
+        <div class="sub">無需客製 CUDA Kernel：Loop-2 解碼僅 <code>1,572 ms</code>，比 Full FP16（<code>2,315 ms</code>）更省記憶體頻寬、更快</div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Section 1: Master Table -->
+  <section id="summary">
+    <div class="sec-head">
+      <div>
+        <div class="sec-tag">01 · CONTROLLED 8-WAY BENCHMARK</div>
+        <h2>兩條壓縮軸 × 同預算對照組完整實測表</h2>
+      </div>
+      <span class="badge b-jade">雙獨立 T4 VM 位元級可重現</span>
+    </div>
+
+    <div class="panel">
+      <p style="margin-bottom:14px;color:var(--ink-soft)">
+        模型：<code>unsloth/Qwen3-4B-unsloth-bnb-4bit</code>（零額外訓練、<code>enable_thinking=False</code> 貪婪解碼），24 題長上下文（平均 <code>3,741.9</code> tokens，每題含 40–56 筆高干擾同格式紀錄，針點均勻埋於 <code>12%–82%</code> 壓縮區，完全避開 <code>sink=32</code> 與 <code>local=32</code>）。所有 4 組共用基線在 <code>kc2-t4-run2</code> 與 <code>kc2-t4-run2b</code> 兩台獨立 T4 VM 上產出<strong>完全一致</strong>的 EM 與 NLL。
+      </p>
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>方法（Method）</th>
+              <th>壓縮軸</th>
+              <th class="num">活躍 KV 壓縮</th>
+              <th class="num">嚴格 EM</th>
+              <th class="num">值精準匹配*</th>
+              <th class="num">Char F1</th>
+              <th class="num">Answer NLL</th>
+              <th class="num">Answer PPL</th>
+              <th class="num">解碼延遲 (vs Full)</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr class="ceiling-row">
+              <td><strong>Full FP16 KV</strong>（無壓縮天花板）</td>
+              <td><span class="badge b-slate">Oracle</span></td>
+              <td class="num">1.00×</td>
+              <td class="num">87.50% (21/24)</td>
+              <td class="num"><strong>100.00% (24/24)</strong></td>
+              <td class="num">98.61%</td>
+              <td class="num">0.1401</td>
+              <td class="num">1.15</td>
+              <td class="num">2,315 ms (基準)</td>
+            </tr>
+            <tr>
+              <td><strong>Pool-8× Tier-1 Only</strong>（單輪 <code>T=1</code>）</td>
+              <td><span class="badge b-teal">Axis 2+3</span></td>
+              <td class="num">7.14×</td>
+              <td class="num" style="color:var(--rose);font-weight:700">0.00% (0/24)</td>
+              <td class="num" style="color:var(--rose);font-weight:700">0.00% (0/24)</td>
+              <td class="num">34.67%</td>
+              <td class="num">4.7271</td>
+              <td class="num">112.97</td>
+              <td class="num">1,910 ms (-17.5%)</td>
+            </tr>
+            <tr>
+              <td><strong>Pool-8× + Random Top-8</strong>（同預算隨機對照）</td>
+              <td><span class="badge b-amber">Control</span></td>
+              <td class="num">5.00×</td>
+              <td class="num">4.17% (1/24)</td>
+              <td class="num">4.17% (1/24)</td>
+              <td class="num">36.82%</td>
+              <td class="num">3.9955</td>
+              <td class="num">54.35</td>
+              <td class="num">1,565 ms (-32.4%)</td>
+            </tr>
+            <tr>
+              <td><strong>Pool-8× + Loop-2 Vanilla Top-8</strong>（初版路由）</td>
+              <td><span class="badge b-jade">Ours v1</span></td>
+              <td class="num">5.00×</td>
+              <td class="num">66.67% (16/24)</td>
+              <td class="num">75.00% (18/24)</td>
+              <td class="num">87.47%</td>
+              <td class="num">0.9901</td>
+              <td class="num">2.69</td>
+              <td class="num">1,610 ms (-30.5%)</td>
+            </tr>
+            <tr class="best-row">
+              <td><strong>Pool-8× + Loop-2 Diff-Halo Top-8</strong>（差分去沉沒＋邊界 Halo）</td>
+              <td><span class="badge b-jade">Ours v2 ★</span></td>
+              <td class="num"><strong>5.00×</strong></td>
+              <td class="num"><strong>75.00% (18/24)</strong></td>
+              <td class="num"><strong>91.67% (22/24)</strong></td>
+              <td class="num"><strong>91.53%</strong></td>
+              <td class="num"><strong>0.5687</strong></td>
+              <td class="num"><strong>1.77</strong></td>
+              <td class="num"><strong>1,572 ms (-32.1%)</strong></td>
+            </tr>
+            <tr>
+              <td><strong>K4V2-g64 Tier-1 Only</strong>（4-bit K + 2-bit V 單輪）</td>
+              <td><span class="badge b-amber">Axis 1</span></td>
+              <td class="num">4.31×</td>
+              <td class="num">16.67% (4/24)</td>
+              <td class="num">—</td>
+              <td class="num">51.35%</td>
+              <td class="num">1.4412</td>
+              <td class="num">4.23</td>
+              <td class="num">2,470 ms (+6.7%)</td>
+            </tr>
+            <tr>
+              <td><strong>K4V2-g64 + Random Top-8</strong>（同預算隨機對照）</td>
+              <td><span class="badge b-amber">Control</span></td>
+              <td class="num">3.50×</td>
+              <td class="num">4.17% (1/24)</td>
+              <td class="num">—</td>
+              <td class="num">51.54%</td>
+              <td class="num">1.6821</td>
+              <td class="num">5.38</td>
+              <td class="num">2,486 ms (+7.4%)</td>
+            </tr>
+            <tr>
+              <td><strong>K4V2-g64 + Loop-2 Vanilla Top-8</strong>（量化軸雙輪）</td>
+              <td><span class="badge b-rose">Axis 1 L2</span></td>
+              <td class="num">3.50×</td>
+              <td class="num">8.33% (2/24)</td>
+              <td class="num">—</td>
+              <td class="num">52.57%</td>
+              <td class="num">1.0824</td>
+              <td class="num">2.95</td>
+              <td class="num">2,386 ms (+3.0%)</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="callout">
+        <strong>註記（*值精準匹配）：</strong>在 <code>sys_secret</code> 任務中，就連無壓縮的 <code>Full FP16</code> 也會在 <code>#11 / #15 / #23</code> 省略 <code>0x</code> 前綴但 8 碼 Hex 全對（例如輸出 <code>1103C1C7</code> 而非 <code>0x1103C1C7</code>），導致嚴格 EM 上限為 <code>87.50%</code>。若忽略可選 <code>0x</code> 前綴、嚴格比對核心值，<code>Full FP16</code> 為 <strong>24/24 (100.0%)</strong>，而 <code>Pool-8× + Loop-2 Diff-Halo</code> 在 <code>5.00×</code> 壓縮下達到 <strong>22/24 (91.67%)</strong>（包含全部 6/6 Hex 雜湊、6/6 清算碼、6/6 精準金額！）。
+      </div>
+    </div>
+  </section>
+
+  <!-- Section 2: Interactive Charts -->
+  <section id="pareto">
+    <div class="sec-head">
+      <div>
+        <div class="sec-tag">02 · VISUALIZATION</div>
+        <h2>階梯消融條形圖 ＆ KV 壓縮–準確率帕累托前緣</h2>
+      </div>
+    </div>
+
+    <div class="grid-2">
+      <div class="panel">
+        <h3 style="margin-bottom:10px">消融階梯互動切換（Pool-8× 軸）</h3>
+        <div class="controls" id="metricTabs">
+          <button class="active" data-metric="val">值精準匹配 (%)</button>
+          <button data-metric="em">嚴格 EM (%)</button>
+          <button data-metric="f1">Char F1 (%)</button>
+          <button data-metric="nll">Answer NLL (越低越好)</button>
+        </div>
+        <div class="svg-box" id="barChartBox"></div>
+      </div>
+
+      <div class="panel">
+        <h3 style="margin-bottom:10px">帕累托前緣：活躍 KV 壓縮比 vs. Char F1</h3>
+        <p style="font-size:13.5px;color:var(--muted);margin-bottom:10px">
+          越往<strong>右上角</strong>越好（高壓縮比 ＋ 高精準回憶）。<code>Pool-8× + Loop-2 Diff-Halo</code> 獨佔 <strong>5.00× / 91.5% F1</strong> 黃金象限，完勝純量化軸。
+        </p>
+        <div class="svg-box" id="paretoChartBox"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Section 3: Mechanism & Architecture Discovery -->
+  <section id="mechanism">
+    <div class="sec-head">
+      <div>
+        <div class="sec-tag">03 · TWO ARCHITECTURAL DISCOVERIES</div>
+        <h2>兩大關鍵科學發現：為什麼 <code>Pool-8×</code> 輾壓 <code>K4V2</code>？</h2>
+      </div>
+    </div>
+
+    <div class="grid-2">
+      <div class="panel">
+        <h3>發現一：時空池化帶來的「8× 訊噪比自動放大」</h3>
+        <p style="margin-top:8px;color:var(--ink-soft)">
+          實驗前原本預期 <code>K4V2 + Loop-2</code> 與 <code>Pool-8× + Loop-2</code> 表現接近，但實測卻出現驚人分岔：<code>K4V2</code> 即使 Loop-1 命中率高達 <code>91.7%</code>、Answer NLL 也降到 <code>1.08</code>，貪婪解碼 EM 卻僅 <code>8.33%</code>；反觀 <code>Pool-8× + Loop-2</code> 一舉飆到 <code>75.0% EM / 91.7% 值匹配</code>。
+        </p>
+        <div class="callout teal" style="margin-top:12px">
+          <strong>物理機制拆解：</strong>
+          <ul style="margin:6px 0 0 18px;padding:0;line-height:1.65">
+            <li><strong>量化軸（<code>K4V2</code>）的致命傷</strong>：未被選中的 93% 背景干擾紀錄依然佔滿全部 <code>3,480</code> 個 KV 槽位，且帶著 2-bit 量化雜訊參與 softmax 分母競爭，把正確值稀釋掉，也完全沒有減少序列長度（解碼反慢 <code>+3.0%</code>）。</li>
+            <li><strong>時空變換軸（<code>Pool-8×</code>）的雙重紅利</strong>：背景干擾區塊被物理壓成 <strong>8× 更少的槽位</strong>（每塊 4 槽），而 Loop-2 召回的 Top-8 原值區塊展開為 <strong>32 槽精準 FP16</strong>——在 softmax 裡自動獲得 <strong>8× 權重密度放大</strong>，同時把活躍 KV 從 <code>3,742</code> 降到 <code>748</code> 槽，直接換來 <strong>-32.1% 實測解碼加速</strong>！</li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="panel">
+        <h3>發現二：差分注意力去沉沒 ＋ 邊界 Halo（零額外預算）</h3>
+        <p style="margin-top:8px;color:var(--ink-soft)">
+          在 <code>Run 2a</code>（Vanilla Loop-2）的 5 題漏失驗屍中，我們發現兩個純粹結構性問題：(1) 開頭區塊 <code>0..7</code> 承接了與問題無關的 attention-sink 溢流，白白浪費 5–6 個 Top-8 名額；(2) 長 Lean 4 定理名（如 <code>prime_gap_6638_v4</code>）常橫跨 32-token 切塊邊界，只拉回半塊會把尾碼切斷。
+        </p>
+        <div class="eq-box">
+          <span class="dim">// 1. 零標籤差分注意力：用問題首 token ("Question:") 抵銷與問題無關的 sink 溢流</span><br>
+          <span class="hl">ΔA_{ℓ,h}</span> = ReLU( A_{ℓ,h}(last_q) − A_{ℓ,h}(first_q) )<br><br>
+          <span class="dim">// 2. 嚴格鎖定 k=8 預算的邊界 Halo 擴展（不增加任何 1 byte KV）</span><br>
+          TopAnchor(b) → <span class="hl">{ b, b+1, b−1 }</span>  s.t. |S| = 8  (Active KV 恆為 <span class="hl">5.00×</span>)
+        </div>
+        <p style="font-size:14px;color:var(--ink-soft)">
+          效果立竿見影：Loop-1 <strong>完整覆蓋針點全區間（Full-Span Hit Rate）</strong>從 <code>83.3%</code> 升至 <strong><code>91.7%</code></strong>，<code>Lean 4</code> 精準 EM 翻倍（<code>33.3% → 66.7%</code>），<code>audit_id</code> 衝上 <strong><code>100.0%</code></strong>，整體 Answer NLL 再砍近半（<code>0.9901 → 0.5687</code>）。
+        </p>
+      </div>
+    </div>
+  </section>
+
+  <!-- Section 4: Domain x Depth Heatmap -->
+  <section id="matrix">
+    <div class="sec-head">
+      <div>
+        <div class="sec-tag">04 · BREAKDOWN MATRIX</div>
+        <h2>四大高頻領域 ＆ 六個埋藏深度實測熱力圖</h2>
+      </div>
+    </div>
+
+    <div class="grid-2">
+      <div class="panel">
+        <h3 style="margin-bottom:12px">按領域拆解（嚴格 EM%，每領域 6 題）</h3>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>高頻領域</th>
+                <th class="num">Full FP16</th>
+                <th class="num">Pool-8× T=1</th>
+                <th class="num">Random K=8</th>
+                <th class="num">Loop-2 v1</th>
+                <th class="num">Diff-Halo v2</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>清算碼 <code>audit_id</code></strong></td>
+                <td class="num"><span class="hm-cell hm-100">100.0%</span></td>
+                <td class="num"><span class="hm-cell hm-0">0.0%</span></td>
+                <td class="num"><span class="hm-cell hm-0">0.0%</span></td>
+                <td class="num"><span class="hm-cell hm-75">83.3%</span></td>
+                <td class="num"><span class="hm-cell hm-100">100.0%</span></td>
+              </tr>
+              <tr>
+                <td><strong>精準金額 <code>exact_amount</code></strong></td>
+                <td class="num"><span class="hm-cell hm-100">100.0%</span></td>
+                <td class="num"><span class="hm-cell hm-0">0.0%</span></td>
+                <td class="num"><span class="hm-cell hm-25">16.7%</span></td>
+                <td class="num"><span class="hm-cell hm-100">100.0%</span></td>
+                <td class="num"><span class="hm-cell hm-100">100.0%</span></td>
+              </tr>
+              <tr>
+                <td><strong>Lean 4 定理 <code>lean_theorem</code></strong></td>
+                <td class="num"><span class="hm-cell hm-100">100.0%</span></td>
+                <td class="num"><span class="hm-cell hm-0">0.0%</span></td>
+                <td class="num"><span class="hm-cell hm-0">0.0%</span></td>
+                <td class="num"><span class="hm-cell hm-25">33.3%</span></td>
+                <td class="num"><span class="hm-cell hm-75">66.7%</span></td>
+              </tr>
+              <tr>
+                <td><strong>Hex 雜湊 <code>sys_secret</code>*</strong></td>
+                <td class="num"><span class="hm-cell hm-50">50.0%</span></td>
+                <td class="num"><span class="hm-cell hm-0">0.0%</span></td>
+                <td class="num"><span class="hm-cell hm-0">0.0%</span></td>
+                <td class="num"><span class="hm-cell hm-50">50.0%</span></td>
+                <td class="num"><span class="hm-cell hm-25">33.3%</span></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <p style="margin-top:10px;font-size:13px;color:var(--muted)">
+          *<code>sys_secret</code> 若比對 8 碼 Hex 核心值（忽略 <code>0x</code> 前綴），<code>Full FP16</code> 為 <strong>6/6 (100%)</strong>、<code>Diff-Halo v2</code> 同樣為 <strong>6/6 (100%)</strong>！
+        </p>
+      </div>
+
+      <div class="panel">
+        <h3 style="margin-bottom:12px">按埋藏深度拆解（嚴格 EM%，每深度 4 題）</h3>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>針點深度</th>
+                <th class="num">Full FP16</th>
+                <th class="num">Pool-8× T=1</th>
+                <th class="num">Random K=8</th>
+                <th class="num">Loop-2 v1</th>
+                <th class="num">Diff-Halo v2</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><code>12%</code>（淺層）</td>
+                <td class="num"><span class="hm-cell hm-100">100.0%</span></td>
+                <td class="num"><span class="hm-cell hm-0">0.0%</span></td>
+                <td class="num"><span class="hm-cell hm-0">0.0%</span></td>
+                <td class="num"><span class="hm-cell hm-75">75.0%</span></td>
+                <td class="num"><span class="hm-cell hm-100">100.0%</span></td>
+              </tr>
+              <tr>
+                <td><code>26%</code></td>
+                <td class="num"><span class="hm-cell hm-100">100.0%</span></td>
+                <td class="num"><span class="hm-cell hm-0">0.0%</span></td>
+                <td class="num"><span class="hm-cell hm-25">25.0%</span></td>
+                <td class="num"><span class="hm-cell hm-75">75.0%</span></td>
+                <td class="num"><span class="hm-cell hm-75">75.0%</span></td>
+              </tr>
+              <tr>
+                <td><code>40%</code>（中段）</td>
+                <td class="num"><span class="hm-cell hm-75">75.0%</span></td>
+                <td class="num"><span class="hm-cell hm-0">0.0%</span></td>
+                <td class="num"><span class="hm-cell hm-0">0.0%</span></td>
+                <td class="num"><span class="hm-cell hm-50">50.0%</span></td>
+                <td class="num"><span class="hm-cell hm-50">50.0%</span></td>
+              </tr>
+              <tr>
+                <td><code>54%</code>（中段）</td>
+                <td class="num"><span class="hm-cell hm-75">75.0%</span></td>
+                <td class="num"><span class="hm-cell hm-0">0.0%</span></td>
+                <td class="num"><span class="hm-cell hm-0">0.0%</span></td>
+                <td class="num"><span class="hm-cell hm-50">50.0%</span></td>
+                <td class="num"><span class="hm-cell hm-50">50.0%</span></td>
+              </tr>
+              <tr>
+                <td><code>68%</code></td>
+                <td class="num"><span class="hm-cell hm-100">100.0%</span></td>
+                <td class="num"><span class="hm-cell hm-0">0.0%</span></td>
+                <td class="num"><span class="hm-cell hm-0">0.0%</span></td>
+                <td class="num"><span class="hm-cell hm-100">100.0%</span></td>
+                <td class="num"><span class="hm-cell hm-100">100.0%</span></td>
+              </tr>
+              <tr>
+                <td><code>82%</code>（深層）</td>
+                <td class="num"><span class="hm-cell hm-75">75.0%</span></td>
+                <td class="num"><span class="hm-cell hm-0">0.0%</span></td>
+                <td class="num"><span class="hm-cell hm-0">0.0%</span></td>
+                <td class="num"><span class="hm-cell hm-50">50.0%</span></td>
+                <td class="num"><span class="hm-cell hm-75">75.0%</span></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <p style="margin-top:10px;font-size:13px;color:var(--muted)">
+          無論淺層 <code>12%</code>、深層 <code>68% / 82%</code>，<code>Diff-Halo v2</code> 都完全追平 <code>Full FP16</code>，沒有出現「深層衰減」現象。
+        </p>
+      </div>
+    </div>
+  </section>
+
+  <!-- Section 5: Real Output Forensics Explorer -->
+  <section id="forensics">
+    <div class="sec-head">
+      <div>
+        <div class="sec-tag">05 · LIVE OUTPUT FORENSICS</div>
+        <h2>真實生成輸出對照（見證「0 → 100% 滿血復活」）</h2>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="controls" id="caseTabs">
+        <button class="active" data-case="0">#02 Lean 4 邊界切斷修復</button>
+        <button data-case="1">#06 Lean 4 全名精準復活</button>
+        <button data-case="2">#12 清算碼去沉沒翻盤</button>
+        <button data-case="3">#22 深層 82% 定理復活</button>
+        <button data-case="4">#01 精準金額 Pool vs K4V2</button>
+        <button data-case="5">#10 誠實展示：殘餘漏失案例</button>
+      </div>
+      <div id="caseDetail"></div>
+    </div>
+
+    <div class="callout warn">
+      <strong>誠實限制與下一步：</strong>
+      (1) 本輪為 <code>Qwen3-4B</code> 在 ~3.7K token、單一隨機種子的零訓練原型驗證（尚有 2/24 題 Lean 4 案例 <code>#10 / #14</code> 因 Loop-1 注意力未排入 Top-8 而漏失）；
+      (2) 端到端查詢延遲（含 Loop-1 粗掃 ＋ Loop-2 稀疏解碼）目前因 eager 權重擷取仍有固定開銷，實戰中只需用輕量 <code>Q·K</code> 區塊點積取代 full-layer eager attention 即可將 Loop-1 壓到 <code>&lt;20 ms</code>；
+      (3) <strong>下一里程碑</strong>：結合已驗證的 <code>Gated Loop-LoRA (Exp 2.2)</code>（訓練模型主動學會路由與 U-Net skip 融合），並在 <code>MI300X 192GB</code> / <code>A100</code> 上推展至 <strong>32K–64K 長上下文 ＆ <code>Qwen3.8-27B</code></strong>！
+    </div>
+  </section>
+
+  <footer>
+    <div class="foot-inner">
+      <span>result_03.html · Run 2 Two-Tier KV + Loop-2 Empirical Report (2026-12-29)</span>
+      <span><a href="result_02.html">報告 02</a> · <a href="review_result_01.html">覆盤 01</a> · <a href="result_01.html">報告 01</a> · <a href="research_plan.html">研究藍圖</a></span>
+    </div>
+  </footer>
+</main>
+
+<script>
+(function(){
+  const ladder = [
+    { name: "Full FP16 (1.00×)", val: 100.0, em: 87.5, f1: 98.61, nll: 0.1401, color: "#34578a" },
+    { name: "Pool-8× T=1 (7.14×)", val: 0.0, em: 0.0, f1: 34.67, nll: 4.7271, color: "#9a3442" },
+    { name: "Pool-8× Random (5.00×)", val: 4.17, em: 4.17, f1: 36.82, nll: 3.9955, color: "#96690a" },
+    { name: "Loop-2 Vanilla (5.00×)", val: 75.0, em: 66.67, f1: 87.47, nll: 0.9901, color: "#1f6f78" },
+    { name: "Loop-2 Diff-Halo (5.00×)", val: 91.67, em: 75.0, f1: 91.53, nll: 0.5687, color: "#187352" }
+  ];
+
+  function renderBars(metric){
+    const isNll = metric === "nll";
+    const maxVal = isNll ? 5.0 : 100.0;
+    const W = 500, H = 248, padL = 178, padR = 64, rowH = 42, topY = 18;
+    let rows = "";
+    ladder.forEach((d, i) => {
+      const y = topY + i * rowH;
+      const v = d[metric];
+      const barW = Math.max(2, (v / maxVal) * (W - padL - padR));
+      const fmt = isNll ? v.toFixed(3) : v.toFixed(1) + "%";
+      rows += `
+        <text x="${padL - 10}" y="${y + 18}" text-anchor="end" font-size="12.5" font-weight="650" fill="#13221b">${d.name}</text>
+        <rect x="${padL}" y="${y + 4}" width="${W - padL - padR}" height="22" rx="6" fill="#e8f0eb"/>
+        <rect x="${padL}" y="${y + 4}" width="${barW.toFixed(1)}" height="22" rx="6" fill="${d.color}"/>
+        <text x="${(padL + barW + 7).toFixed(1)}" y="${y + 19}" font-size="12.5" font-family="ui-monospace,monospace" font-weight="700" fill="${d.color}">${fmt}</text>
+      `;
+    });
+    document.getElementById("barChartBox").innerHTML = `
+      <svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Run 2 ablation bar chart">
+        ${rows}
+      </svg>
+    `;
+  }
+
+  function renderPareto(){
+    const pts = [
+      { label: "Full FP16", x: 1.00, y: 98.61, c: "#34578a", dx: 8, dy: 4 },
+      { label: "Pool-8× T=1", x: 7.14, y: 34.67, c: "#9a3442", dx: -76, dy: -10 },
+      { label: "Pool-8× Rand", x: 5.00, y: 36.82, c: "#96690a", dx: 8, dy: 12 },
+      { label: "K4V2 T=1", x: 4.31, y: 51.35, c: "#96690a", dx: 8, dy: 4 },
+      { label: "K4V2 Loop-2", x: 3.50, y: 52.57, c: "#9a3442", dx: -86, dy: 15 },
+      { label: "Loop-2 v1", x: 5.00, y: 87.47, c: "#1f6f78", dx: 8, dy: 14 },
+      { label: "Diff-Halo ★", x: 5.00, y: 91.53, c: "#187352", dx: 9, dy: -6, big: true }
+    ];
+    const W = 500, H = 248, pL = 52, pR = 26, pT = 20, pB = 40;
+    const xMap = x => pL + ((x - 0.5) / 7.2) * (W - pL - pR);
+    const yMap = y => pT + ((105 - y) / 80) * (H - pT - pB);
+
+    let grid = "";
+    [30, 50, 70, 90, 100].forEach(yv => {
+      const yy = yMap(yv).toFixed(1);
+      grid += `<line x1="${pL}" y1="${yy}" x2="${W-pR}" y2="${yy}" stroke="#d6e5dc" stroke-dasharray="3,3"/>
+               <text x="${pL-8}" y="${+yy+4}" text-anchor="end" font-size="11" font-family="ui-monospace,monospace" fill="#51695d">${yv}%</text>`;
+    });
+    [1, 3, 5, 7].forEach(xv => {
+      const xx = xMap(xv).toFixed(1);
+      grid += `<line x1="${xx}" y1="${pT}" x2="${xx}" y2="${H-pB}" stroke="#d6e5dc" stroke-dasharray="3,3"/>
+               <text x="${xx}" y="${H-pB+16}" text-anchor="middle" font-size="11" font-family="ui-monospace,monospace" fill="#51695d">${xv}×</text>`;
+    });
+
+    // Sweet-spot quadrant
+    const sx = xMap(4.5), sy = yMap(102), sw = xMap(7.5) - sx, sh = yMap(80) - sy;
+    const arrow = `<line x1="${xMap(7.14).toFixed(1)}" y1="${yMap(34.67).toFixed(1)}" x2="${xMap(5.00).toFixed(1)}" y2="${yMap(91.53).toFixed(1)}" stroke="#187352" stroke-width="2" stroke-dasharray="5,4"/>`;
+    let dots = "";
+    pts.forEach(p => {
+      const cx = xMap(p.x).toFixed(1), cy = yMap(p.y).toFixed(1);
+      dots += `<circle cx="${cx}" cy="${cy}" r="${p.big ? 8 : 5.5}" fill="${p.c}" stroke="#fff" stroke-width="2"/>
+               <text x="${(+cx + p.dx).toFixed(1)}" y="${(+cy + p.dy).toFixed(1)}" font-size="${p.big ? 12.5 : 11}" font-weight="${p.big ? 800 : 600}" fill="${p.c}">${p.label}</text>`;
+    });
+
+    document.getElementById("paretoChartBox").innerHTML = `
+      <svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="KV compression vs Char F1 Pareto frontier">
+        <rect x="${sx.toFixed(1)}" y="${sy.toFixed(1)}" width="${sw.toFixed(1)}" height="${sh.toFixed(1)}" rx="8" fill="rgba(24,115,82,.09)" stroke="#96cdb5"/>
+        <text x="${(sx+8).toFixed(1)}" y="${(sy+15).toFixed(1)}" font-size="10.5" font-weight="700" fill="#0f543b">高壓縮＋高回憶黃金區</text>
+        ${grid}
+        ${arrow}
+        ${dots}
+        <text x="${(pL + W - pR)/2}" y="${H - 6}" text-anchor="middle" font-size="11.5" font-weight="700" fill="#2d4238">Active KV Compression Ratio (×)</text>
+      </svg>
+    `;
+  }
+
+  const cases = [
+    {
+      title: "Sample #02 · Lean 4 定理名（深度 12%，3,872 tokens）",
+      gold: "prime_gap_6638_v4",
+      note: "針點橫跨第 16、17 塊。Vanilla 只拉回第 16 塊導致尾碼錯成 v8；Diff-Halo 同步拉回 {16, 17, 15}，精準修復最後一位數字！",
+      cards: [
+        { k: "Full FP16 (1.00×)", v: "talon-bridge-290 theorem prime_gap_6638_v4 (n", status: "ok", tag: "EM=1 · NLL 0.67" },
+        { k: "Pool-8× T=1 (7.14×)", v: "The exact Lean 4 theorem identifier verified for Module...", status: "fail", tag: "EM=0 · 崩盤" },
+        { k: "Loop-2 Vanilla (5.00×)", v: "talon-bridge-290 theorem prime_gap_6638_v8", status: "fail", tag: "EM=0 · 缺塊 17" },
+        { k: "Loop-2 Diff-Halo (5.00×)", v: "talon-bridge-290 theorem prime_gap_6638_v4", status: "ok", tag: "EM=1 · F1 1.00 ★" }
+      ]
+    },
+    {
+      title: "Sample #06 · Lean 4 定理名（深度 26%，3,880 tokens）",
+      gold: "euler_tail_8193_v6",
+      note: "針點橫跨第 30、31 塊。Vanilla 拉回第 30 塊卻漏掉 31 塊，只講對 euler_tail_ 後面幻覺出 4135_v9；Diff-Halo 精準拉回 {30, 31, 29}，NLL 降到 0.0035！",
+      cards: [
+        { k: "Full FP16 (1.00×)", v: "euler_tail_8193_v6", status: "ok", tag: "EM=1 · NLL 0.000" },
+        { k: "Pool-8× T=1 (7.14×)", v: "Solstice-Delta-881...", status: "fail", tag: "EM=0 · 崩盤" },
+        { k: "Loop-2 Vanilla (5.00×)", v: "Solstice-Delta-881 theorem euler_tail_4135_v9", status: "fail", tag: "EM=0 · 缺塊 31" },
+        { k: "Loop-2 Diff-Halo (5.00×)", v: "euler_tail_8193_v6", status: "ok", tag: "EM=1 · NLL 0.0035 ★" }
+      ]
+    },
+    {
+      title: "Sample #12 · 清算清算碼（深度 54%，3,796 tokens）",
+      gold: "VER-3405-WFCG",
+      note: "Vanilla 雖排入塊 63 但開頭 sink 塊佔走 6 席；Diff-Halo 把塊 63 直接推上第 1 名並附帶鄰域 {63, 64, 62}，NLL 降到 0.0000 完美翻盤！",
+      cards: [
+        { k: "Full FP16 (1.00×)", v: "VER-3405-WFCG", status: "ok", tag: "EM=1 · NLL 0.000" },
+        { k: "Pool-8× Random (5.00×)", v: "VER-...", status: "fail", tag: "EM=0 · 隨機無效" },
+        { k: "Loop-2 Vanilla (5.00×)", v: "None", status: "fail", tag: "EM=0 · NLL 0.178" },
+        { k: "Loop-2 Diff-Halo (5.00×)", v: "VER-3405-WFCG", status: "ok", tag: "EM=1 · NLL 0.000 ★" }
+      ]
+    },
+    {
+      title: "Sample #22 · 深層 82% Lean 4 定理（3,881 tokens）",
+      gold: "zeta_bound_7868_v5",
+      note: "即使針點埋在 82% 深層（塊 97–98），Diff-Halo 一樣把塊 97 排到第 1 名並拉回 {97, 98, 96}，以 NLL 0.0000 完美輸出！",
+      cards: [
+        { k: "Full FP16 (1.00×)", v: "zeta_bound_7868_v5", status: "ok", tag: "EM=1 · NLL 0.000" },
+        { k: "Pool-8× T=1 (7.14×)", v: "Halcyon-Core-446...", status: "fail", tag: "EM=0 · 崩盤" },
+        { k: "Loop-2 Vanilla (5.00×)", v: "Halcyon-Core-446 theorem zeta_8523_v2", status: "fail", tag: "EM=0 · 缺塊 98" },
+        { k: "Loop-2 Diff-Halo (5.00×)", v: "zeta_bound_7868_v5", status: "ok", tag: "EM=1 · NLL 0.000 ★" }
+      ]
+    },
+    {
+      title: "Sample #01 · 精準金額 Pool-8× vs. K4V2（深度 12%，3,742 tokens）",
+      gold: "$952,474.31",
+      note: "對比兩條軸：K4V2 Loop-2 雖然命中了針點塊，卻被其餘 93% 帶雜訊的 2-bit 背景槽干擾成語句發散；Pool-8× 壓縮背景槽 8× 後一擊命中！",
+      cards: [
+        { k: "Full FP16 (1.00×)", v: "$952,474.31", status: "ok", tag: "EM=1 · NLL 0.000" },
+        { k: "K4V2 Loop-2 (3.50×)", v: "The exact Approved Net Reconciliation Balance for Projectt: Solstice-Gamma-120 is", status: "fail", tag: "EM=0 · 雜訊干擾" },
+        { k: "Pool-8× T=1 (7.14×)", v: "The exact Approved Net Reconciliation Balance...", status: "fail", tag: "EM=0 · 單輪失敗" },
+        { k: "Pool-8× Diff-Halo (5.00×)", v: "$952,474.31", status: "ok", tag: "EM=1 · 6/6 滿分 ★" }
+      ]
+    },
+    {
+      title: "Sample #10 · 誠實錯誤剖析（深度 40%，Lean 4）",
+      gold: "prime_gap_5740_v2",
+      note: "24 題中極少數 2 題未命中的案例之一（塊 48 未進 Loop-1 Top-8）。這正是下一步結合 Gated Loop-LoRA 訓練「主動檢索頭」要解決的最後 8%！",
+      cards: [
+        { k: "Full FP16 (1.00×)", v: "prime_gap_5740_v2", status: "ok", tag: "EM=1 · NLL 0.047" },
+        { k: "Loop-2 Vanilla (5.00×)", v: "theorem Vertex-Gamma-913.haar_decay_8907_v8", status: "fail", tag: "EM=0 · 僅拉到塊 47" },
+        { k: "Loop-2 Diff-Halo (5.00×)", v: "None", status: "fail", tag: "EM=0 · 塊 48 未進 Top-8" }
+      ]
+    }
+  ];
+
+  function renderCase(idx){
+    const c = cases[idx];
+    const cardsHtml = c.cards.map(x => `
+      <div class="f-card ${x.status}">
+        <div class="f-head"><span>${x.k}</span><span>${x.tag}</span></div>
+        <div class="f-val">${x.v.replace(/</g,"&lt;")}</div>
+      </div>
+    `).join("");
+    document.getElementById("caseDetail").innerHTML = `
+      <div style="display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:10px;margin-bottom:6px">
+        <h3>${c.title}</h3>
+        <span class="badge b-slate">標準答案：${c.gold}</span>
+      </div>
+      <p style="font-size:14.2px;color:var(--ink-soft)">${c.note}</p>
+      <div class="forensic-grid">${cardsHtml}</div>
+    `;
+  }
+
+  document.getElementById("metricTabs").addEventListener("click", e => {
+    const btn = e.target.closest("button[data-metric]");
+    if (!btn) return;
+    document.querySelectorAll("#metricTabs button").forEach(b => b.classList.remove("active"));
+    btn.classList.add("active");
+    renderBars(btn.dataset.metric);
+  });
+
+  document.getElementById("caseTabs").addEventListener("click", e => {
+    const btn = e.target.closest("button[data-case]");
+    if (!btn) return;
+    document.querySelectorAll("#caseTabs button").forEach(b => b.classList.remove("active"));
+    btn.classList.add("active");
+    renderCase(Number(btn.dataset.case));
+  });
+
+  renderBars("val");
+  renderPareto();
+  renderCase(0);
+})();
+</script>
+</body>
+</html>

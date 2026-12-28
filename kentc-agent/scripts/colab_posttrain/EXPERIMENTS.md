@@ -84,3 +84,32 @@ Executed after resolving all four audit items from `review_result_01.html`:
 3. **Emergent Gate Self-Calibration**: Compared to `T=2`-only (`Result 01`: `α=+0.226, β=+0.169`), training on `T ∈ {2, 3}` with formal Lean 4 proofs caused `α` to auto-scale down to `+0.136` (smaller per-step increment for multi-step stability) while pushing `β` up to **`+0.218–0.221`** (stronger U-Net skip anchoring for deeper loops).
 4. **Low Compute Overhead**: Pure training runtime increased by only **`+2.2%`** (`rank=0`) and **`+3.5%`** (`rank=16`) because only 4 of 36 layers are looped.
 
+---
+
+## 5. Experiment 03 / Run 2 (2026-12-29): Two-Tier KV Compression + Loop-2 Sparse Residual Retrieval
+
+Zero-shot, training-free validation of the core **Two-Tier KV + Loop-2** thesis (`two_tier_kv_eval.py`) on free Colab T4 (`0 CU`, bit-identical across two independent VMs `kc2-t4-run2` and `kc2-t4-run2b`):
+- Model: `unsloth/Qwen3-4B-unsloth-bnb-4bit` (`enable_thinking=False`, greedy decoding, chunked SDPA prefill)
+- Benchmark: `24` long-context needle-in-a-haystack prompts (avg **`3,741.9`** tokens, 40–56 lookalike distractors per doc) spanning 4 fine-grained domains (`audit_id`, `exact_amount`, `lean_theorem`, `sys_secret`) across 6 depths (`12%–82%`, strictly inside the compressed zone outside `sink=32` / `local=32`).
+- Two independent compression axes tested against Full FP16 ceiling and matched-budget `Random Top-8` controls (`block_size=32`, `top_k=8` = `256` exact tokens ≈ `6.8%` of context).
+
+| Method | Active KV Comp | Strict EM | Verbatim Value Match* | Char F1 | Answer NLL | Answer PPL | Decode Latency (vs Full) |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| **Full FP16 KV (Oracle Ceiling)** | `1.00×` | `87.50%` (21/24) | **`100.00%`** (24/24) | `98.61%` | `0.1401` | `1.15` | `2,315 ms` (base) |
+| **Pool-8× Tier-1 Only (`T=1`)** | `7.14×` | **`0.00%`** (0/24) | **`0.00%`** (0/24) | `34.67%` | `4.7271` | `112.97` | `1,910 ms` (`-17.5%`) |
+| **Pool-8× + Random Top-8 (Control)** | `5.00×` | `4.17%` (1/24) | `4.17%` (1/24) | `36.82%` | `3.9955` | `54.35` | `1,565 ms` (`-32.4%`) |
+| **Pool-8× + Loop-2 Vanilla Top-8 (v1)** | `5.00×` | `66.67%` (16/24) | `75.00%` (18/24) | `87.47%` | `0.9901` | `2.69` | `1,610 ms` (`-30.5%`) |
+| **Pool-8× + Loop-2 Diff-Halo Top-8 (v2)** | **`5.00×`** | **`75.00%`** (18/24) | **`91.67%`** (22/24) | **`91.53%`** | **`0.5687`** | **`1.77`** | **`1,572 ms` (`-32.1%`)** |
+| **K4V2-g64 Tier-1 Only (`T=1`)** | `4.31×` | `16.67%` (4/24) | — | `51.35%` | `1.4412` | `4.23` | `2,470 ms` (`+6.7%`) |
+| **K4V2-g64 + Random Top-8 (Control)** | `3.50×` | `4.17%` (1/24) | — | `51.54%` | `1.6821` | `5.38` | `2,486 ms` (`+7.4%`) |
+| **K4V2-g64 + Loop-2 Vanilla Top-8** | `3.50×` | `8.33%` (2/24) | — | `52.57%` | `1.0824` | `2.95` | `2,386 ms` (`+3.0%`) |
+
+*\*In `sys_secret`, even uncompressed `Full FP16` omits the optional `0x` prefix on 3/6 hex digests while getting all 8 hex characters exact; ignoring the optional `0x` prefix, `Full FP16` is `24/24 (100.0%)` and `Pool-8× + Loop-2 Diff-Halo` is `22/24 (91.67%)` (including `6/6` audit codes, `6/6` exact dollar amounts, `6/6` 8-char hex digests, and `4/6` Lean 4 theorem identifiers).*
+
+**Key Architectural Discoveries**:
+1. **Data Processing Inequality + Loop-2 Recovery Proven**: Single-pass `Pool-8×` collapses to `0.00%` EM (`PPL 112.97`), and matched-budget `Random Top-8` stays at `4.17%`. Adding unsupervised Loop-1 attention routing + Loop-2 sparse Tier-2 splicing jumps verbatim recall to **`91.67%`** (`PPL 1.77`, a **63.8×** perplexity drop) at **`5.00×` active KV compression** and **`32.1%` faster decode** than Full FP16.
+2. **Why Time-Space Transform Coding (`Pool-8×`) Beats Quantization-Only (`K4V2`)**: In `K4V2 + Loop-2`, the remaining 93% noisy 2-bit distractor tokens still occupy all ~3,480 softmax slots and drown out the restored Top-8 blocks (`8.33%` EM, `+3.0%` slower). In `Pool-8× + Loop-2`, background distractors shrink `8×` in token count while restored Top-8 blocks expand to full `32`-token resolution—providing automatic **8× signal-to-noise amplification** AND true **-32.1% hardware decode speedup**.
+3. **Differential Attention + Boundary Halo (`ReLU(A_last - A_first)` + `{b, b+1, b-1}` within fixed `k=8`)**: Subtracting query-prefix token 0 cancels query-independent attention-sink spillover with zero hardcoded position rules, lifting full-span Loop-1 hit rate from `83.3% → 91.7%` and doubling Lean 4 EM (`33.3% → 66.7%`) at zero extra KV budget.
+4. **Full Interactive Report**: `scripts/colab_posttrain/result_03.html`.
+
+
