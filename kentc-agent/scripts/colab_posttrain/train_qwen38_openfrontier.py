@@ -135,7 +135,17 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
         "--num-loops",
         type=int,
         default=1,
-        help="Recurrent depth for middle block (1 = standard baseline, >=2 = Gated Loop-LoRA).",
+        help="Default recurrent depth T for middle block (1 = baseline, 2/3 = Gated Loop-LoRA).",
+    )
+    parser.add_argument(
+        "--train-loops",
+        default="",
+        help="Comma-separated T values sampled during training, e.g. '2,3' (default: uses --num-loops).",
+    )
+    parser.add_argument(
+        "--eval-loops",
+        default="",
+        help="Comma-separated T values to evaluate on held-out set, e.g. '1,2,3' (default: uses --num-loops).",
     )
     parser.add_argument(
         "--loop-layers",
@@ -316,17 +326,32 @@ def infer_hidden_size(model: Any) -> int:
     raise RuntimeError("Could not infer hidden_size from model.config.")
 
 
+def parse_loop_choices(spec: str, fallback: int) -> list[int]:
+    """Parse comma-separated loop counts like '2,3' into validated positive ints."""
+    if not spec.strip():
+        return [max(1, int(fallback))]
+    vals = [int(tok.strip()) for tok in spec.split(",") if tok.strip()]
+    if not vals or any(v < 1 for v in vals):
+        raise ValueError(f"Invalid loop specification: {spec!r} (all T must be >= 1)")
+    return vals
+
+
 def attach_gated_loop_lora(
     model: Any,
     num_loops: int,
     loop_layers: int,
     loop_rank: int,
+    train_loops: list[int] | None = None,
+    seed: int = 3407,
 ) -> Any:
-    """Wrap a centered middle block of decoder layers in a Zero-Init Gated Loop-LoRA."""
-    if num_loops <= 1:
+    """Wrap a centered middle block in a shared-weight Zero-Init Gated Loop-LoRA supporting dynamic T=1..N."""
+    effective_train_loops = train_loops if train_loops else [num_loops]
+    max_t = max(max(effective_train_loops), num_loops)
+    if max_t <= 1:
         return None
 
     import math
+    import random
     import torch
     import torch.nn as nn
 
@@ -350,27 +375,45 @@ def attach_gated_loop_lora(
     layers[l_start].register_forward_pre_hook(_capture_entry_hook, with_kwargs=True)
 
     class GatedLoopTailWrapper(nn.Module):
+        """Shared-weight Markov recurrence with single (alpha, beta, loop_down, loop_up) for any T >= 1."""
+
         def __init__(self, orig_layer: nn.Module, block_refs: list[nn.Module]) -> None:
             super().__init__()
             self.orig_layer = orig_layer
-            # Store non-owning list outside nn.Module tracking to avoid duplicate parameter registration
+            # Non-owning list stored outside nn.Module tracking to avoid duplicate parameter registration
             object.__setattr__(self, "_block_refs", block_refs)
             object.__setattr__(self, "_state", state)
-            self.num_loops = num_loops
+            object.__setattr__(self, "_rng", random.Random(seed))
+            self.train_loops = list(effective_train_loops)
+            self.active_loops: int | None = None  # None = sample from train_loops in train(), max in eval()
             self.l_start = l_start
             self.l_end = l_end
+            self.loop_rank = loop_rank
             self.scale = 1.0 / math.sqrt(max(1, loop_rank))
-            self.alpha = nn.Parameter(torch.zeros(num_loops - 1, dtype=torch.float32, device=device))
-            self.beta = nn.Parameter(torch.zeros(num_loops - 1, dtype=torch.float32, device=device))
-            self.loop_down = nn.ModuleList(
-                [nn.Linear(hidden_size, loop_rank, bias=False, device=device, dtype=torch.float32) for _ in range(num_loops - 1)]
-            )
-            self.loop_up = nn.ModuleList(
-                [nn.Linear(loop_rank, hidden_size, bias=False, device=device, dtype=torch.float32) for _ in range(num_loops - 1)]
-            )
-            for down, up in zip(self.loop_down, self.loop_up):
-                nn.init.kaiming_uniform_(down.weight, a=math.sqrt(5))
-                nn.init.zeros_(up.weight)
+            self.train_t_counts: dict[int, int] = {t: 0 for t in self.train_loops}
+
+            # Single shared pair (alpha, beta) + single shared low-rank projection -> works for ANY T >= 1
+            self.alpha = nn.Parameter(torch.zeros(1, dtype=torch.float32, device=device))
+            self.beta = nn.Parameter(torch.zeros(1, dtype=torch.float32, device=device))
+            self.loop_down = nn.Linear(hidden_size, loop_rank, bias=False, device=device, dtype=torch.float32)
+            self.loop_up = nn.Linear(loop_rank, hidden_size, bias=False, device=device, dtype=torch.float32)
+            nn.init.kaiming_uniform_(self.loop_down.weight, a=math.sqrt(5))
+            nn.init.zeros_(self.loop_up.weight)
+
+        def set_active_loops(self, t: int | None) -> None:
+            """Pin runtime depth T (1, 2, 3, ...), or pass None to restore training sampler."""
+            if t is not None and t < 1:
+                raise ValueError(f"active_loops must be >= 1, got {t}")
+            self.active_loops = t
+
+        def _choose_t(self) -> int:
+            if self.active_loops is not None:
+                return self.active_loops
+            if self.training:
+                t = self._rng.choice(self.train_loops)
+                self.train_t_counts[t] = self.train_t_counts.get(t, 0) + 1
+                return t
+            return max(self.train_loops)
 
         def __getattr__(self, name: str) -> Any:
             try:
@@ -387,6 +430,12 @@ def attach_gated_loop_lora(
             if h_in is None:
                 return out
 
+            target_t = self._choose_t()
+            if target_t <= 1:
+                # T=1: zero extra compute, bypass alpha, beta, and loop_down/up completely
+                self._state["h_in"] = None
+                return out
+
             is_tuple = isinstance(out, tuple)
             h = out[0] if is_tuple else out
 
@@ -398,17 +447,17 @@ def attach_gated_loop_lora(
 
             self._state["in_loop"] = True
             try:
-                for r in range(self.num_loops - 1):
-                    beta_r = torch.tanh(self.beta[r]).to(dtype=h.dtype)
-                    alpha_r = torch.tanh(self.alpha[r]).to(dtype=h.dtype)
-                    loop_in = h + beta_r * h_in
+                beta_val = torch.tanh(self.beta[0]).to(dtype=h.dtype)
+                alpha_val = torch.tanh(self.alpha[0]).to(dtype=h.dtype)
+                for _ in range(target_t - 1):
+                    loop_in = h + beta_val * h_in
                     tmp = loop_in
                     for blk_layer in self._block_refs:
                         blk_out = blk_layer(tmp, *args, **kwargs_loop)
                         tmp = blk_out[0] if isinstance(blk_out, tuple) else blk_out
-                    delta = self.loop_up[r](self.loop_down[r](loop_in.float())) * self.scale
+                    delta = self.loop_up(self.loop_down(loop_in.float())) * self.scale
                     tmp = tmp + delta.to(dtype=h.dtype)
-                    h = h + alpha_r * (tmp - h)
+                    h = h + alpha_val * (tmp - h)
             finally:
                 self._state["in_loop"] = False
                 self._state["h_in"] = None
@@ -417,14 +466,16 @@ def attach_gated_loop_lora(
 
         def gate_summary(self) -> dict[str, Any]:
             return {
-                "num_loops": self.num_loops,
+                "shared_weights": True,
+                "train_loops": self.train_loops,
+                "train_t_counts": dict(self.train_t_counts),
                 "layer_range": [self.l_start, self.l_end],
-                "loop_rank": loop_rank,
+                "loop_rank": self.loop_rank,
                 "alpha_raw": [round(float(x), 6) for x in self.alpha.detach().cpu().tolist()],
                 "alpha_tanh": [round(float(x), 6) for x in torch.tanh(self.alpha.detach()).cpu().tolist()],
                 "beta_raw": [round(float(x), 6) for x in self.beta.detach().cpu().tolist()],
                 "beta_tanh": [round(float(x), 6) for x in torch.tanh(self.beta.detach()).cpu().tolist()],
-                "loop_up_norm": [round(float(u.weight.detach().norm().item()), 6) for u in self.loop_up],
+                "loop_up_norm": [round(float(self.loop_up.weight.detach().norm().item()), 6)],
             }
 
     tail_orig = layers[l_end - 1]
@@ -432,8 +483,8 @@ def attach_gated_loop_lora(
     wrapper = GatedLoopTailWrapper(tail_orig, block_refs)
     layers[l_end - 1] = wrapper
     print(
-        f"[loop] attached GatedLoopTailWrapper on layers[{l_start}:{l_end}]/{total_layers} "
-        f"(num_loops={num_loops}, loop_rank={loop_rank}, hidden={hidden_size})",
+        f"[loop] attached shared GatedLoopTailWrapper on layers[{l_start}:{l_end}]/{total_layers} "
+        f"(train_loops={effective_train_loops}, loop_rank={loop_rank}, hidden={hidden_size})",
         flush=True,
     )
     return wrapper
@@ -578,11 +629,14 @@ def load_model_and_tokenizer(args: argparse.Namespace) -> tuple[Any, Any, Any, A
             use_rslora=False,
             loftq_config=None,
         )
+    train_loops = parse_loop_choices(args.train_loops, args.num_loops)
     loop_wrapper = attach_gated_loop_lora(
         model,
         num_loops=args.num_loops,
         loop_layers=args.loop_layers,
         loop_rank=args.loop_rank,
+        train_loops=train_loops,
+        seed=args.seed,
     )
     return model, raw_tokenizer, text_tokenizer, loop_wrapper
 
@@ -729,14 +783,30 @@ def run_sft(
     if eval_ds is not None:
         import math
 
-        eval_res = trainer.evaluate()
-        eval_loss = float(eval_res["eval_loss"])
-        out_metrics["eval_loss"] = round(eval_loss, 6)
-        out_metrics["eval_perplexity"] = round(math.exp(min(eval_loss, 20.0)), 4)
-        print(
-            f"[eval] eval_loss={out_metrics['eval_loss']} eval_ppl={out_metrics['eval_perplexity']}",
-            flush=True,
-        )
+        eval_ts = parse_loop_choices(args.eval_loops, max(parse_loop_choices(args.train_loops, args.num_loops)))
+        if loop_wrapper is None:
+            eval_res = trainer.evaluate()
+            eval_loss = float(eval_res["eval_loss"])
+            out_metrics["eval_loss"] = round(eval_loss, 6)
+            out_metrics["eval_perplexity"] = round(math.exp(min(eval_loss, 20.0)), 4)
+            print(
+                f"[eval T=1] eval_loss={out_metrics['eval_loss']} eval_ppl={out_metrics['eval_perplexity']}",
+                flush=True,
+            )
+        else:
+            eval_by_t: dict[str, dict[str, float]] = {}
+            for t_val in eval_ts:
+                loop_wrapper.set_active_loops(t_val)
+                eval_res = trainer.evaluate()
+                ev_loss = float(eval_res["eval_loss"])
+                ev_ppl = round(math.exp(min(ev_loss, 20.0)), 4)
+                eval_by_t[str(t_val)] = {"eval_loss": round(ev_loss, 6), "eval_perplexity": ev_ppl}
+                print(f"[eval T={t_val}] eval_loss={ev_loss:.6f} eval_ppl={ev_ppl:.4f}", flush=True)
+            loop_wrapper.set_active_loops(None)
+            out_metrics["eval_by_t"] = eval_by_t
+            primary_t = str(eval_ts[-1])
+            out_metrics["eval_loss"] = eval_by_t[primary_t]["eval_loss"]
+            out_metrics["eval_perplexity"] = eval_by_t[primary_t]["eval_perplexity"]
     return out_metrics
 
 
@@ -846,10 +916,11 @@ def save_and_export(
         import torch
 
         loop_state = {
+            "shared_weights": True,
             "alpha": loop_wrapper.alpha.detach().cpu(),
             "beta": loop_wrapper.beta.detach().cpu(),
-            "loop_down": [m.state_dict() for m in loop_wrapper.loop_down],
-            "loop_up": [m.state_dict() for m in loop_wrapper.loop_up],
+            "loop_down": loop_wrapper.loop_down.state_dict(),
+            "loop_up": loop_wrapper.loop_up.state_dict(),
             "summary": loop_wrapper.gate_summary(),
         }
         torch.save(loop_state, adapter_dir / "loop_state.pt")
@@ -864,8 +935,11 @@ def save_and_export(
         "lora_r": args.lora_r,
         "lora_alpha": args.lora_alpha,
         "num_loops": args.num_loops,
-        "loop_layers": args.loop_layers if args.num_loops > 1 else 0,
-        "loop_rank": args.loop_rank if args.num_loops > 1 else 0,
+        "train_loops": parse_loop_choices(args.train_loops, args.num_loops),
+        "eval_loops": parse_loop_choices(args.eval_loops, max(parse_loop_choices(args.train_loops, args.num_loops))),
+        "loop_layers": args.loop_layers if loop_wrapper is not None else 0,
+        "loop_rank": args.loop_rank if loop_wrapper is not None else 0,
+        "gate_lr": args.gate_lr,
         "finished_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
         "metrics": metrics,
     }
