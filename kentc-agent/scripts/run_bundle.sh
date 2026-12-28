@@ -3,10 +3,9 @@ set -euo pipefail
 
 case "${1:-}" in
     agent) module=kentc_agent.cli ;;
-    studio) module=kentc_studio.server ;;
     breezeman) module=kentc_breezeman.server ;;
-    -h|--help) printf 'Usage: bash run.sh {agent|studio|breezeman} [args...]\n'; exit 0 ;;
-    *) printf 'Usage: bash run.sh {agent|studio|breezeman} [args...]\n' >&2; exit 2 ;;
+    -h|--help) printf 'Usage: bash run.sh {agent|breezeman} [args...]\n'; exit 0 ;;
+    *) printf 'Usage: bash run.sh {agent|breezeman} [args...]\n' >&2; exit 2 ;;
 esac
 shift
 

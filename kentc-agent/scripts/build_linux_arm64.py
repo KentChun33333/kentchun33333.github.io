@@ -13,7 +13,7 @@ from zipfile import ZIP_DEFLATED, ZIP_STORED, ZipFile
 ROOT = Path(__file__).resolve().parents[1]
 FILES = ("README.md", "scripts/bootstrap_server.py", "scripts/bootstrap_ui.html")
 ASSETS = (
-    "src", "config", "web", "skills", "personas", "queries",
+    "src", "config", "web", "skills", "personas",
     "examples/ter-case", "examples/rm-case",
 )
 
@@ -48,7 +48,6 @@ if any(backend.get('api_key') for backend in config.values()):
         "--python-flag=isolated", "--output-filename=kentc-agent",
         f"--output-dir={stage}", f"--jobs={jobs}",
         "--include-package=ddgs",  # lazily imports its search engines
-        "--include-data-dir=config/cli/workflows=kentc_agent/assets/config/cli/workflows",
         "--include-data-dir=skills=kentc_agent/assets/skills",
         "--include-data-files=config/qwen38.yaml=kentc_agent/deployment_config/qwen38.yaml",
         "--include-data-files=src/kentc_agent/adapters/codex_bridge.mjs=kentc_agent/adapters/codex_bridge.mjs",

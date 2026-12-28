@@ -17,6 +17,9 @@ agent-company/.pytest_cache/
 # kentc-agent: virtualenv and per-workspace agent state (sessions, caches, workflow runs)
 kentc-agent/.venv/
 kentc-agent/.pytest_cache/
+kentc-agent/tasks/
+kentc-agent/dist/
+nuitka-crash-report.xml
 .kentc-agent/
 
 # 
