@@ -1,0 +1,63 @@
+# Colab Post-Training Pipeline: Qwen3.8-27B on OpenFrontier-10K
+
+Config-driven QLoRA post-training pipeline (SFT or DPO) for
+`unsloth/Qwen3.8-27B-unsloth-bnb-4bit` using `aimar00/OpenFrontier-10K`.
+
+- **Local Mac (0 Colab CU)**: downloads, cleans, deduplicates, filters by length, and packs the dataset into a small `.jsonl.gz`.
+- **Google Colab GPU**: pulls the 16 GB 4-bit base model over Google's datacenter network (`hf_transfer`), uploads your small `.jsonl.gz` in seconds, persists checkpoints to Google Drive (`colab drivemount`), downloads the trained LoRA adapter back locally, and stops the VM.
+
+## Files
+
+- `colab_config.env`: **Single config file** — edit hyperparameters, dataset size, Drive persistence, and optional upload/export targets here.
+- `prepare_dataset.py`: Local (0-CU) dataset downloader, curator, length profiler, and `.jsonl.gz` packer.
+- `run_on_colab.sh`: Local controller wrapping Google's official `google-colab-cli`.
+- `train_qwen38_openfrontier.py`: Remote GPU training script (`unsloth.FastModel` + TRL `SFTTrainer` / `DPOTrainer`, supports `--train-file` and `--resume-from-checkpoint`).
+- `research_plan.html`: Single-file interactive Traditional Chinese research guide (ink light-green theme, offline-ready).
+- `RESEARCH_PLAN.md`: Markdown version of the multi-axis research plan and Run 0–3 ablation ladder.
+
+## Quick Start
+
+### 1. Tune `colab_config.env` (optional; safe defaults already set)
+
+Key parameters you may tune in `scripts/colab_posttrain/colab_config.env`:
+
+| Group | Key Parameters | What to Tune / Upload |
+| :--- | :--- | :--- |
+| **Colab & Persistence** | `COLAB_GPU`, `MOUNT_DRIVE`, `DRIVE_WORK_DIR`, `AUTO_STOP` | Keep `MOUNT_DRIVE="1"` so checkpoints survive Colab disconnects. |
+| **Local Data Prep (0 CU)** | `STAGE`, `PREP_MAX_SAMPLES`, `PREP_MAX_CHARS`, `KENTC_TRACES_GLOB`, `LOCAL_CURATED_DATA` | Curates `.jsonl.gz` locally; automatically uploaded to Colab during `smoke` / `train`. |
+| **QLoRA Training** | `MODEL_ID`, `MAX_SEQ_LENGTH`, `MAX_STEPS`, `NUM_EPOCHS`, `GRAD_ACCUM`, `LORA_R`, `LORA_ALPHA`, `SAVE_STEPS`, `RESUME_FROM_CHECKPOINT` | Set `MAX_STEPS` to hard-cap CU spend; `RESUME_FROM_CHECKPOINT="auto"` resumes from Drive checkpoints. |
+| **Optional Exports** | `HF_PUSH_REPO`, `EXPORT_GGUF` | Leave blank to download LoRA locally only; pass `HF_TOKEN` via shell env if pushing to HF Hub. |
+
+### 2. Curate dataset locally (0 Colab Compute Units)
+
+```bash
+./scripts/colab_posttrain/run_on_colab.sh prepare
+```
+
+Creates `artifacts/datasets/openfrontier_sft_1000.jsonl.gz` plus a `.stats.json` length report.
+
+### 3. Sign in and check Colab Compute Units (0 CU)
+
+```bash
+./scripts/colab_posttrain/run_on_colab.sh usage
+```
+
+### 4. Provision A100, run smoke test, then run pilot training
+
+```bash
+# Provision A100 + mount Google Drive + install Unsloth/TRL/hf_transfer
+./scripts/colab_posttrain/run_on_colab.sh start
+
+# Keep VM alive after 10-step smoke test so the 16 GB model stays cached in /root/.cache
+./scripts/colab_posttrain/run_on_colab.sh smoke --no-auto-stop
+
+# Run configured training, download adapter_bundle.tar.gz locally, and stop the VM
+./scripts/colab_posttrain/run_on_colab.sh train --auto-stop
+```
+
+### 5. Verify teardown
+
+```bash
+./scripts/colab_posttrain/run_on_colab.sh stop
+./scripts/colab_posttrain/run_on_colab.sh status
+```
