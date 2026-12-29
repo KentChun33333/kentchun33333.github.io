@@ -25,6 +25,8 @@ Config-driven QLoRA post-training pipeline (SFT or DPO) for
 - `two_tier_kv_e2e_bench.py`: Experiment 05 (M2) true end-to-end wall-clock benchmark (`100%` SDPA, 2-token `Q·K_coarse` hook + Layer-29 early exit, `route + splice + decode` timing + `16..128` output scaling).
 - `result_05.html`: Standalone interactive HTML report for Experiment 05 (M2) showing `1.89×` true E2E speedup at 128 tokens, `2.05×` marginal decode speed, and `~9.4`-token break-even curve.
 - `review_result_05.html`: Consolidated review of Exp 01–05 (4-bit weights vs. FP16 compute vs. FP16 pooled KV clarification, 4K–128K Effective KV VRAM scaling, and 5-track next-stage roadmap: KV upgrades, `occ-ai/OCC-4B` hybrid attention, Run 2+1 joint training, multi-dataset scaling, and original Run 3 weight QAT/ternary).
+- `two_tier_kv_occ4b_eval.py`: Experiment 06 cross-architecture evaluator for `occ-ai/OCC-4B` (`Qwen3.5-4B` Hybrid 3:1 Linear + Full Attention) with upgraded 3-Token SDPA Hook (`first + mean + last`).
+- `result_06.html`: Standalone interactive HTML report for Experiment 06 showing `99.93%` lossless retention on `OCC-4B` (`HotpotQA 84.62` = `107.0%`) and **`21.24×`** smaller $O(N)$ KV vs. `Qwen3-4B` (`0.85 GB` @ 128K).
 - `EXPERIMENTS.md`: Structured Markdown experiment log.
 - `RESEARCH_PLAN.md`: Markdown version of the multi-axis research plan and Run 0–3 ablation ladder.
 

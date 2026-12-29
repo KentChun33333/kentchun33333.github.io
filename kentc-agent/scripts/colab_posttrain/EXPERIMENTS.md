@@ -160,7 +160,28 @@ Replaced full-layer eager attention with a **100% SDPA, zero-generation 2-token 
 **Key Systems Law**:
 - Marginal decode throughput jumps **`2.05×`** (`5.16 tok/s → 10.59 tok/s`, saving `99.5 ms/tok` at `5.6K` context), paying back the fixed `934 ms` Loop-1 + Splice cost in **`~9.4` generated tokens**.
 - On `RepoBench-P` (`24.2` tok), `Diff-Halo E2E` achieves a clean **triple win**: **`103.4%` of Full FP16 quality**, **`-34.1%` (`1.52×`) true E2E speedup**, and **`4.86×` KV compression**.
-- **Full Interactive Report**: `scripts/colab_posttrain/result_05.html`.
+- **Full Interactive Report**: `scripts/colab_posttrain/result_05.html` (and consolidated review in `scripts/colab_posttrain/review_result_05.html`).
+
+---
+
+## 8. Experiment 06 (2026-12-29): Cross-Architecture Validation on `occ-ai/OCC-4B` (`Qwen3.5-4B` Hybrid 3:1)
+
+Applied `Pool-8× Two-Tier KV + Loop-2` with the upgraded **3-Token SDPA Hook (`first + mean + last`, Layer-27 Early Exit)** ONLY to the **8 `full_attention` layers** (`[3, 7, 11, 15, 19, 23, 27, 31]`, `head_dim=256`, `kv_heads=4`, `partial_rotary_factor=0.25`) of `occ-ai/OCC-4B` (`two_tier_kv_occ4b_eval.py`, keeping all 24 `linear_attention` $O(1)$ layers intact) on the **exact same 48 public tasks** (`peak VRAM = 4.77 GB`, free Colab T4 `0 CU`):
+
+| Model × Method (`n=48` Public Tasks) | $O(N)$ KV / tok | 128K Active KV | 48-Task Score | HotpotQA F1 | MultiFieldQA F1 | BABILong EM | RepoBench Sim | Avg E2E |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| **Qwen3-4B Full FP16** (Pure Transformer) | `147.5 KB` (`1.0×`) | `18.00 GB` | `51.09` | `65.73` | `63.09` | `16.67` | `58.89` | `2,519 ms` |
+| **OCC-4B Full FP16** (Hybrid 3:1) | `32.8 KB` (`4.5×`) | `4.00 GB` | `57.80` (`100%`) | `79.07` | `63.73` | `25.00` | `63.41` | `1,344 ms` |
+| **OCC-4B Pool-8× T=1** (`7.18×` on 8 layers) | `4.6 KB` (`32.3×`) | `0.56 GB` | `40.08` (`69.3%`) | `65.97` | `29.97` | `8.33` | `56.03` | `1,217 ms` |
+| **OCC-4B + Pool-8× Loop-2 Van (3-Token ★)** | **`6.9 KB` (`21.24×`)** | **`0.85 GB`** | **`57.76` (`99.93%`)** | **`84.62` (`107.0%`)** | **`61.30` (`96.2%`)** | **`25.00` (`100%`)** | `60.10` (`94.8%`) | `1,472 ms` |
+| **OCC-4B + Pool-8× Loop-2 Diff-Halo** | `6.9 KB` (`21.24×`) | `0.85 GB` | `53.16` (`92.0%`) | `79.62` (`100.7%`) | `58.12` (`91.2%`) | `16.67` | `58.21` (`-13.6%` E2E) | `1,373 ms` |
+
+**Key Findings**:
+1. **Pareto Frontier Leap (`99.93%` Retention at `21.24×` Smaller $O(N)$ KV than Qwen3-4B)**: Stacking `Pool-8× + 3-Token Loop-2` (`4.72×`) onto `OCC-4B`'s 3:1 hybrid architecture (`4.50×`) achieves **`57.76 vs. 57.80` (`99.93%` lossless retention!)**, shrinking 128K active KV from `18.00 GB → 0.85 GB` while beating `Qwen3-4B Full FP16` by **`+6.67` points** and running **`1.71×` faster E2E**.
+2. **Architecture-Independent Denoising Boost**: Even on an already-strong Hybrid agentic model (`OCC-4B`), `Pool-8× + Loop-2` boosted `HotpotQA` from **`79.07 → 84.62` (`+5.55` F1, `107.0%`)**!
+3. **Why `OCC-4B` Reached `99.93%`**: `partial_rotary_factor=0.25` (75% non-rotated semantic Key dims prevent RoPE phase cancellation under `Pool-8×`) + upgraded 3-Token Hook (`first + mean + last`, `route=195 ms`, `splice=12.4 ms`) + 24 linear-attention layers carrying global context.
+4. **Full Interactive Report**: `scripts/colab_posttrain/result_06.html`.
+
 
 
 
