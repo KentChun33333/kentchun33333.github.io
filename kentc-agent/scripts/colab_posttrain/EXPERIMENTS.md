@@ -132,5 +132,36 @@ Zero-shot validation of `Pool-8× Two-Tier KV + Loop-2` (`prepare_public_eval.py
 3. **Clear Task Specialization (`Vanilla` vs. `Diff-Halo`)**: Distributed multi-hop QA (`HotpotQA`, `MultiFieldQA`) benefits from wider independent anchor diversity (`Vanilla`), whereas contiguous cross-file code (`RepoBench-P`) benefits strongly from `{b, b+1, b-1}` boundary halos (`Diff-Halo`: `56.97` vs. `51.72`, `96.7%` of Full).
 4. **Full Interactive Report**: `scripts/colab_posttrain/result_04.html`.
 
+---
+
+## 7. Experiment 05 / M2 (2026-12-29): True End-to-End Wall-Clock Timing + Quality Closure (`Qwen3-4B`)
+
+Replaced full-layer eager attention with a **100% SDPA, zero-generation 2-token `Q·K_coarse` Hook + Layer-29 Early Exit** (`two_tier_kv_e2e_bench.py`, unit-tested to `2.24e-8` max error vs. eager attention) and timed exact `torch.cuda.synchronize()` end-to-end wall-clock latency (`t_e2e = t_loop1_route + t_splice + t_loop2_decode`) directly against `Full FP16` on free Colab T4 (`0 CU`):
+
+### Part A — 48 Public Tasks True End-to-End Summary (`avg_ctx=4,231`, `avg_gen=11.1` tok, `peak_vram=7.43 GB`)
+
+| Suite (`avg_gen`) | Full FP16 Score / E2E | Vanilla Score / E2E | Diff-Halo Score / E2E | Adaptive Score / E2E | Best E2E Time Saved | Active KV |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: |
+| **LongBench / RepoBench-P** (`24.2` tok) | `58.89` / `5,579 ms` | `55.41` / `3,971 ms` | **`60.91` (`103.4%`) / `3,677 ms`** | `55.41` / `3,973 ms` | **`-34.1%` (`1.52×`)** | `4.86×` |
+| **LongBench / MultiFieldQA** (`15.9` tok) | `63.09` / `2,854 ms` | **`51.27` / `2,101 ms`** | `48.11` / `2,263 ms` | `49.90` / `2,132 ms` | **`-26.4%` (`1.36×`)** | `4.56×` |
+| **LongBench / HotpotQA** (`2.4` tok) | `65.73` / `920 ms` | `71.98` / `1,072 ms` | `61.01` / `1,079 ms` | **`74.07` (`112.7%`) / `1,057 ms`** | `+14.9%` (`0.87×`) | `4.68×` |
+| **BABILong-4K / QA2** (`1.8` tok) | `16.67` / `722 ms` | `8.33` / `989 ms` | **`16.67` (`100%`) / `1,158 ms`** | `8.33` / `991 ms` | `+36.9%` (`0.73×`) | `4.76×` |
+| **OVERALL MACRO AVG (`n=48`)** | **`51.09` / `2,519 ms`** | `46.75` / `2,033 ms` | `46.67` / `2,044 ms` | **`46.93` (`91.9%`) / `2,038 ms`** | **`-19.3%` (`1.24×`)** | **`4.72×`** |
+
+### Part B — Controlled Output-Length Scaling Curve (`ctx=5,600`, `Active KV=4.88×`)
+
+| Output Length | Full FP16 E2E | Loop-1 Route | Splice | Loop-2 Decode | Ours Total E2E | True E2E Speedup |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: |
+| **16 tokens** | `4,664.5 ms` | `867.8 ms` | `66.2 ms` | `2,459.4 ms` | **`3,393.5 ms`** | **`-27.2%` (`1.38×`)** |
+| **32 tokens** | `7,887.5 ms` | `867.8 ms` | `66.2 ms` | `3,935.4 ms` | **`4,869.4 ms`** | **`-38.3%` (`1.62×`)** |
+| **64 tokens** | `14,041.1 ms` | `867.8 ms` | `66.2 ms` | `7,353.3 ms` | **`8,287.3 ms`** | **`-41.0%` (`1.69×`)** |
+| **128 tokens** | `26,384.3 ms` | `867.8 ms` | `66.2 ms` | `13,035.8 ms` | **`13,969.8 ms`** | **`-47.0%` (`1.89×`)** |
+
+**Key Systems Law**:
+- Marginal decode throughput jumps **`2.05×`** (`5.16 tok/s → 10.59 tok/s`, saving `99.5 ms/tok` at `5.6K` context), paying back the fixed `934 ms` Loop-1 + Splice cost in **`~9.4` generated tokens**.
+- On `RepoBench-P` (`24.2` tok), `Diff-Halo E2E` achieves a clean **triple win**: **`103.4%` of Full FP16 quality**, **`-34.1%` (`1.52×`) true E2E speedup**, and **`4.86×` KV compression**.
+- **Full Interactive Report**: `scripts/colab_posttrain/result_05.html`.
+
+
 
 

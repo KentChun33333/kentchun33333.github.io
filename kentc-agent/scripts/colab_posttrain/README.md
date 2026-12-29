@@ -22,6 +22,8 @@ Config-driven QLoRA post-training pipeline (SFT or DPO) for
 - `prepare_public_eval.py`: Local (0-CU) curator for the 48-task public long-context benchmark pack (`LongBench` HotpotQA / MultiFieldQA / RepoBench-P + `BABILong-4K` QA2).
 - `two_tier_kv_public_eval.py`: Public 4-benchmark evaluator using official QA F1, BABILong EM, and Code EditSim metrics.
 - `result_04.html`: Standalone interactive HTML report for Experiment 04 (97.0% Full-KV retention at `4.71×` Active KV and `-44.0%` faster decode across 48 public tasks).
+- `two_tier_kv_e2e_bench.py`: Experiment 05 (M2) true end-to-end wall-clock benchmark (`100%` SDPA, 2-token `Q·K_coarse` hook + Layer-29 early exit, `route + splice + decode` timing + `16..128` output scaling).
+- `result_05.html`: Standalone interactive HTML report for Experiment 05 (M2) showing `1.89×` true E2E speedup at 128 tokens, `2.05×` marginal decode speed, and `~9.4`-token break-even curve.
 - `EXPERIMENTS.md`: Structured Markdown experiment log.
 - `RESEARCH_PLAN.md`: Markdown version of the multi-axis research plan and Run 0–3 ablation ladder.
 
