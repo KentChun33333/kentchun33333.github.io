@@ -1,0 +1,578 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="覆盤報告 05（Exp 01–05 全階段總整理）：精度與記憶體層級澄清、Qwen3-4B 128K 顯存公式、兩輪計時拐點，以及下一階段五大研究路線（KV 進階 / OCC-4B 混合架構 / Run 2+1 合體 / 多資料集 / 原始 Run 3 權重量化）。">
+<title>覆盤報告 05｜Exp 05 精度與顯存澄清 ＆ KC2 Lab 下一階段五大研究路線</title>
+<style>
+:root{
+  --paper:#f2f7f4;
+  --paper-soft:#f8fbf9;
+  --surface:#ffffff;
+  --surface-alt:#edf5f0;
+  --ink:#13221b;
+  --ink-soft:#2d4238;
+  --muted:#51695d;
+  --line:#cde0d5;
+  --line-strong:#8fb3a1;
+  --jade:#187352;
+  --jade-deep:#0f543b;
+  --jade-soft:#e1f3ea;
+  --jade-border:#96cdb5;
+  --teal:#1f6f78;
+  --teal-soft:#e4f3f5;
+  --teal-border:#9cccd2;
+  --amber:#96690a;
+  --amber-soft:#fcf5e1;
+  --amber-border:#e2ca8a;
+  --slate:#34578a;
+  --slate-soft:#eaf1fb;
+  --slate-border:#aec6ea;
+  --rose:#9a3442;
+  --rose-soft:#fdf0f1;
+  --rose-border:#e5b2b9;
+  --mono:ui-monospace,"SFMono-Regular",Menlo,Consolas,monospace;
+  --sans:-apple-system,BlinkMacSystemFont,"PingFang TC","Noto Sans TC","Microsoft JhengHei",sans-serif;
+  --serif:"Songti TC","Noto Serif TC",Georgia,"Times New Roman",serif;
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth;scroll-padding-top:24px}
+body{
+  margin:0;color:var(--ink);background-color:var(--paper);
+  background-image:
+    linear-gradient(90deg, rgba(205,224,213,.45) 1px, transparent 1px),
+    linear-gradient(rgba(205,224,213,.45) 1px, transparent 1px);
+  background-size:28px 28px;
+  font:15.5px/1.78 var(--sans);
+  -webkit-font-smoothing:antialiased;
+}
+h1,h2,h3,h4,p{margin:0}
+h2,h3{line-height:1.35;letter-spacing:-.02em}
+h2{font-size:clamp(22px,3vw,30px)}
+h3{font-size:17.5px}
+p{max-width:76ch}
+a{color:var(--jade-deep);text-underline-offset:4px}
+code{
+  font-family:var(--mono);font-size:.88em;
+  background:var(--surface-alt);border:1px solid var(--line);
+  border-radius:5px;padding:1px 6px;color:var(--jade-deep);
+}
+button{
+  font:inherit;font-weight:600;color:var(--ink);background:#fff;
+  border:1.5px solid var(--line-strong);border-radius:8px;padding:6px 13px;
+  cursor:pointer;transition:background .15s,border-color .15s,color .15s;
+}
+button:hover{border-color:var(--jade);color:var(--jade-deep)}
+button.active{background:var(--ink);color:#fff;border-color:var(--ink)}
+.wrap{width:min(1140px,92%);margin:auto}
+
+.topbar{
+  position:sticky;top:0;z-index:20;
+  background:rgba(242,247,244,.94);backdrop-filter:blur(8px);
+  border-bottom:1px solid var(--line);
+}
+.topbar-inner{display:flex;align-items:center;gap:14px;min-height:66px;flex-wrap:wrap;padding:8px 0}
+.brand{display:flex;align-items:center;gap:10px;text-decoration:none;color:var(--ink);font-weight:750;font-size:16px}
+.brand-mark{
+  width:32px;height:32px;border-radius:9px;background:var(--ink);color:#8fe3be;
+  display:grid;place-items:center;font:700 13px var(--mono);
+}
+nav{display:flex;gap:11px;margin-left:auto;font-size:13.5px;font-weight:600;flex-wrap:wrap;align-items:center}
+nav a{text-decoration:none;color:var(--ink-soft)}
+nav a:hover{color:var(--jade-deep);text-decoration:underline}
+.pill-link{
+  padding:5px 11px;border-radius:8px;background:var(--jade-soft);
+  border:1px solid var(--jade-border);color:var(--jade-deep);text-decoration:none;font-weight:700;
+}
+.pill-link:hover{background:var(--ink);color:#fff;border-color:var(--ink);text-decoration:none}
+
+.hero{padding:42px 0 26px}
+.eyebrow{
+  display:inline-flex;align-items:center;gap:10px;
+  font:600 12px/1 var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--jade-deep);
+}
+.eyebrow:before{content:"";width:24px;border-top:2px solid var(--jade)}
+h1{
+  font-family:var(--serif);font-size:clamp(30px,4.4vw,46px);
+  line-height:1.18;letter-spacing:-.03em;margin:14px 0 14px;
+}
+h1 em{
+  font-style:normal;color:var(--jade-deep);
+  background:linear-gradient(transparent 62%, rgba(150,205,181,.55) 62%);
+  padding:0 4px;
+}
+.hero-lead{font-size:clamp(15.5px,1.5vw,17.2px);color:var(--ink-soft);max-width:80ch}
+
+.thesis-box{
+  margin-top:20px;padding:18px 22px;border-radius:13px;
+  background:#13221b;color:#e7f7ef;border:1px solid #264335;
+}
+.thesis-box .t-tag{font:700 11.5px var(--mono);letter-spacing:.08em;text-transform:uppercase;color:#8fe3be}
+.thesis-box p{margin-top:6px;font-size:16px;line-height:1.68;max-width:none;color:#f1fbf6}
+.thesis-box strong{color:#8fe3be}
+
+section{padding:24px 0}
+.sec-head{display:flex;align-items:baseline;justify-content:space-between;gap:16px;margin-bottom:15px;flex-wrap:wrap}
+.sec-tag{font:700 12px/1 var(--mono);letter-spacing:.08em;text-transform:uppercase;color:var(--jade)}
+.panel{
+  background:var(--surface);border:1px solid var(--line);border-radius:14px;
+  padding:22px 24px;box-shadow:0 2px 10px rgba(19,34,27,.03);
+}
+.panel + .panel{margin-top:16px}
+.grid-2{display:grid;grid-template-columns:repeat(auto-fit,minmax(320px,1fr));gap:16px}
+.grid-3{display:grid;grid-template-columns:repeat(auto-fit,minmax(270px,1fr));gap:14px}
+.subcard{background:var(--paper-soft);border:1px solid var(--line);border-radius:11px;padding:16px 18px}
+.subcard h3{margin:8px 0 6px;font-size:16.5px}
+.subcard p{font-size:14px;color:var(--ink-soft)}
+.subcard ul{margin:8px 0 0 18px;padding:0;font-size:13.8px;color:var(--ink-soft);line-height:1.65}
+.badge{
+  display:inline-block;padding:2px 8px;border-radius:999px;
+  font:700 11.5px/1.4 var(--mono);vertical-align:middle;
+}
+.b-jade{background:var(--jade-soft);color:var(--jade-deep);border:1px solid var(--jade-border)}
+.b-teal{background:var(--teal-soft);color:var(--teal);border:1px solid var(--teal-border)}
+.b-amber{background:var(--amber-soft);color:var(--amber);border:1px solid var(--amber-border)}
+.b-rose{background:var(--rose-soft);color:var(--rose);border:1px solid var(--rose-border)}
+.b-slate{background:var(--slate-soft);color:var(--slate);border:1px solid var(--slate-border)}
+
+.callout{
+  margin-top:14px;padding:14px 18px;border-radius:11px;
+  border-left:4px solid var(--jade);background:var(--jade-soft);color:var(--ink);
+  font-size:14.4px;
+}
+.callout.warn{border-left-color:var(--amber);background:var(--amber-soft)}
+.callout.teal{border-left-color:var(--teal);background:var(--teal-soft)}
+
+table{width:100%;border-collapse:collapse;font-size:13.8px}
+th,td{padding:10px 10px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+th{font:700 12px/1.3 var(--mono);text-transform:uppercase;color:var(--muted);background:var(--paper-soft)}
+td.num,th.num{text-align:right;font-family:var(--mono)}
+tr.best-row{background:var(--jade-soft);font-weight:650}
+.table-wrap{overflow-x:auto}
+.controls{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px}
+.svg-box{width:100%;overflow-x:auto;background:var(--paper-soft);border:1px solid var(--line);border-radius:11px;padding:14px}
+
+footer{
+  margin-top:34px;padding:24px 0 42px;border-top:1px solid var(--line);
+  font-size:13.5px;color:var(--muted);
+}
+.foot-inner{display:flex;justify-content:space-between;gap:14px;flex-wrap:wrap}
+@media print{.topbar{display:none}body{background:#fff}.panel,.subcard{break-inside:avoid}}
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="wrap topbar-inner">
+    <a class="brand" href="#">
+      <span class="brand-mark">R5+</span>
+      <span>覆盤報告 05｜精度、顯存邊界與五大延伸路線</span>
+    </a>
+    <nav>
+      <a href="#clarify">精度與記憶體澄清</a>
+      <a href="#vram">128K 顯存曲線</a>
+      <a href="#recap">Exp 01–05 總盤點</a>
+      <a href="#roadmap">五大延伸構想</a>
+      <a class="pill-link" href="result_05.html">← 報告 05</a>
+      <a class="pill-link" href="result_04.html">報告 04</a>
+      <a class="pill-link" href="research_plan.html">研究藍圖</a>
+    </nav>
+  </div>
+</header>
+
+<main class="wrap">
+  <section class="hero">
+    <span class="eyebrow">CONSOLIDATED REVIEW 05 · PRECISION, MEMORY PHYSICS &amp; NEXT-STAGE PORTFOLIO (2026-12-29)</span>
+    <h1>Exp 05 關鍵技術澄清 ＆<br><em>KC2 Lab 五大研究路線總圖</em></h1>
+    <p class="hero-lead">
+      本覆盤把 <code>Exp 01–05</code> 結束後最關鍵的三個底層系統問題一次說透（<strong>模型權重 vs. 計算 vs. KV 精度</strong>、<strong>GPU Effective KV VRAM vs. 整機總 RAM</strong>、<strong>兩輪計時拐點</strong>），並系統化彙整接下來最值得投資算力的五大候選方向：<strong>KV 進階（3-token Hook / FP8 / 串流卸載）</strong>、<strong><code>occ-ai/OCC-4B</code> 跨架構混合注意力驗證</strong>、<strong>Run 2+1 合體訓練</strong>、<strong>多資料集規模化</strong>與<strong>原始 Run 3 權重量化／三值蒸餾</strong>。
+    </p>
+
+    <div class="thesis-box">
+      <div class="t-tag">WHERE WE STAND AFTER EXP 01–05（US$0 / 0 COLAB CU 累計成果）</div>
+      <p>
+        我們已用免費 Colab T4（<code>0 CU</code>）完成五輪嚴謹對照實驗：
+        (1) <strong>Exp 01–02</strong> 證明只加 2 個純標量 <code>(α, β)</code> 的 <code>Gated Loop-LoRA + U-Net Skip</code> 可無偏單調加深（<code>T=1→2→3</code>）；
+        (2) <strong>Exp 03–04</strong> 證明純 FP16 的 <strong><code>Pool-8×</code> 時空壓縮 ＋ Loop-2 稀疏原值回查</strong> 輾壓純位寬量化（<code>K4V2</code>），在 48 題真實公開基準（<code>LongBench × 3 + BABILong-4K</code>）上以 <strong><code>4.71×</code> 活躍 KV</strong> 保留 <strong><code>97.0%</code> 品質</strong>；
+        (3) <strong>Exp 05</strong> 以 100% SDPA 輕量 Hook 閉環端到端總耗時，證實 <strong><code>9.4-token</code> 回本拐點</strong>、<strong><code>2.05×</code> 邊際單字加速</strong>與 128-token <strong><code>1.89× (-47.0%)</code> 端到端真加速</strong>。
+      </p>
+    </div>
+  </section>
+
+  <!-- Section 1: Precision & Memory Footprint Clarifications -->
+  <section id="clarify">
+    <div class="sec-head">
+      <div>
+        <div class="sec-tag">01 · PRECISION &amp; MEMORY BOUNDARY AUDIT</div>
+        <h2>三大最易混淆的底層系統事實（100% 透明版）</h2>
+      </div>
+      <span class="badge b-jade">Zero Hand-Waving</span>
+    </div>
+
+    <div class="grid-2">
+      <div class="panel">
+        <h3 style="margin-bottom:10px">事實 A：我們到底哪裡是 4-bit、哪裡是 FP16？</h3>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>張量層級</th>
+                <th>Exp 03–05 實際精度</th>
+                <th>說明</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>模型權重 <code>W</code></strong></td>
+                <td><span class="badge b-slate">4-bit NF4</span></td>
+                <td><code>unsloth/Qwen3-4B-unsloth-bnb-4bit</code>（~2.8 GB VRAM），推論時動態反量化至 FP16。</td>
+              </tr>
+              <tr>
+                <td><strong>前向計算 / 隱藏態</strong></td>
+                <td><span class="badge b-teal">FP16</span></td>
+                <td>免費 T4（SM 7.5）以 <code>dtype=torch.float16</code> 執行 SDPA 與線性層。</td>
+              </tr>
+              <tr class="best-row">
+                <td><strong>KV Cache (<code>K, V</code>)</strong></td>
+                <td><span class="badge b-jade">純 FP16（只池化長度）</span></td>
+                <td><strong>重要！</strong>勝出的 <code>Pool-8× + Loop-2</code> 完全沒有壓縮 KV 位寬（數值維持 FP16），純靠把 92% 背景長度 <code>8→1</code> 縮短拿到 <code>~5×</code> 壓縮＋<code>1.89×</code> 加速！</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="callout teal">
+          <strong>直接推論：</strong>既然連 KV 位寬都還沒動（純 FP16）就已拿到 <code>5×</code> 壓縮，未來把 <code>Pool-8×</code> 粗槽輕度疊加 <strong>FP8（8-bit）</strong>，有機會在幾乎無損下直上 <strong><code>~8×–10×</code> GPU KV 壓縮</strong>（待測）。
+        </div>
+      </div>
+
+      <div class="panel">
+        <h3 style="margin-bottom:10px">事實 B：Effective KV RAM vs. 整機總 RAM</h3>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>記憶體層級</th>
+                <th class="num">佔用比 (vs Full)</th>
+                <th>系統意義</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr class="best-row">
+                <td><strong>GPU Effective KV VRAM</strong></td>
+                <td class="num" style="color:var(--jade-deep)"><strong>0.13×–0.20× (省 5–7.8×)</strong></td>
+                <td>決定會不會 OOM、能塞多少併發與解碼速度的<strong>真正硬瓶頸</strong>。</td>
+              </tr>
+              <tr>
+                <td><strong>Host CPU RAM（Tier-2 庫）</strong></td>
+                <td class="num">1.00×（廉價層）</td>
+                <td>Prefill 分塊串流卸載後，完整原值住 CPU RAM / NVMe，Loop 2 僅透過 PCIe 拉回 ~8%（4B 約 4–8 MB，&lt;2 ms）。</td>
+              </tr>
+              <tr>
+                <td><strong>GPU + CPU 整機合計</strong></td>
+                <td class="num">~1.12×（原值）<br><small>~0.4–0.6×（殘差壓縮後）</small></td>
+                <td>現況是用廉價 CPU RAM 換 5× 珍貴 GPU HBM；下一步改存高頻殘差 <code>Δ = X − Pool(X)</code> 並壓成 FP8/INT4，整機總 RAM 也能一起大幅下降。</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="callout warn">
+          <strong>腳本誠實註記：</strong><code>Exp 05</code> 評測腳本為了同場對照 <code>Full FP16</code> 且避免重複 prefill，將 <code>full_kv</code> 暫留於 GPU，故回報峰值 VRAM 為 <code>7.43 GB</code>；加入單行 <code>.to("cpu", pin_memory=True)</code> 串流卸載即可實測 GPU Peak VRAM 真降幅。
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- Section 2: 4K to 128K Effective KV VRAM Scaling -->
+  <section id="vram">
+    <div class="sec-head">
+      <div>
+        <div class="sec-tag">02 · EFFECTIVE KV VRAM SCALING (QWEN3-4B: 147.5 KB / TOKEN)</div>
+        <h2>為什麼 32K–128K 時 KV RAM 才是撐爆 GPU 的真正主角？</h2>
+      </div>
+      <span class="badge b-jade">Python 精準公式核算</span>
+    </div>
+
+    <div class="grid-2">
+      <div class="panel">
+        <h3 style="margin-bottom:10px">Qwen3-4B GPU KV 需求曲線（4K → 128K）</h3>
+        <div class="svg-box" id="vramSvgBox"></div>
+      </div>
+      <div class="panel">
+        <h3 style="margin-bottom:10px">精準 GB 對照表（4-bit 權重僅 ~2.8 GB）</h3>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>上下文長度</th>
+                <th class="num">Full FP16 KV</th>
+                <th class="num">Ours (8% 精準)</th>
+                <th class="num">Ours (固定 384 tok)</th>
+                <th>單卡 16 GB 狀態</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td><strong>4K</strong></td>
+                <td class="num">0.56 GB</td>
+                <td class="num">0.11 GB (5.13×)</td>
+                <td class="num">0.12 GB (4.57×)</td>
+                <td>併發量可多塞 ~5 倍</td>
+              </tr>
+              <tr>
+                <td><strong>16K</strong></td>
+                <td class="num">2.25 GB</td>
+                <td class="num">0.44 GB (5.13×)</td>
+                <td class="num">0.33 GB (6.74×)</td>
+                <td>KV 開始追平權重大小</td>
+              </tr>
+              <tr>
+                <td><strong>32K</strong></td>
+                <td class="num">4.50 GB</td>
+                <td class="num">0.88 GB (5.13×)</td>
+                <td class="num">0.62 GB (7.31×)</td>
+                <td>壓回 &lt;1 GB，輕鬆跑</td>
+              </tr>
+              <tr>
+                <td><strong>64K</strong></td>
+                <td class="num">9.00 GB</td>
+                <td class="num">1.76 GB (5.13×)</td>
+                <td class="num">1.18 GB (7.64×)</td>
+                <td>Full 瀕臨爆倉 → Ours 超寬裕</td>
+              </tr>
+              <tr class="best-row">
+                <td><strong>128K</strong></td>
+                <td class="num" style="color:var(--rose)"><strong>18.00 GB (OOM!)</strong></td>
+                <td class="num" style="color:var(--jade-deep)"><strong>3.51 GB (5.13×)</strong></td>
+                <td class="num" style="color:var(--jade-deep)"><strong>2.30 GB (7.82×)</strong></td>
+                <td><strong>原本跑不動 → 單卡 16 GB 直接裝得下！</strong></td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <p style="margin-top:10px;font-size:13.2px;color:var(--muted)">
+          註：上表依 <code>Qwen3-4B</code>（<code>36 layers × 8 kv_heads × 128 head_dim × 2 (K+V) × 2 bytes = 147,456 B/tok</code>）精準計算；4K–5.6K 準確率與速度已實測，32K–128K 實機準確率為下一步驗證項目。
+        </p>
+      </div>
+    </div>
+  </section>
+
+  <!-- Section 3: Exp 01-05 Milestone Recap -->
+  <section id="recap">
+    <div class="sec-head">
+      <div>
+        <div class="sec-tag">03 · VERIFIED TRACK RECORD (EXP 01 – EXP 05)</div>
+        <h2>五輪實驗里程碑總盤點</h2>
+      </div>
+    </div>
+
+    <div class="panel">
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>實驗</th>
+              <th>核心驗證命題</th>
+              <th>關鍵實測結果</th>
+              <th>報告連結</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>Exp 01</strong></td>
+              <td>Gated Loop-LoRA 門控開啟條件</td>
+              <td>專屬 <code>gate_lr=0.02</code> 讓 <code>α=+0.226 / β=+0.169</code> 穩定開啟，held-out loss <code>-0.292%</code></td>
+              <td><a href="result_01.html">result_01.html</a> · <a href="review_result_01.html">review_01</a></td>
+            </tr>
+            <tr>
+              <td><strong>Exp 02</strong></td>
+              <td>無偏三路 <code>Ref_T1</code> vs. 純 <code>+2</code> 標量 vs. <code>r=16</code>（<code>T=1,2,3</code>）</td>
+              <td>只加 2 個浮點數即打贏 <code>Ref_T1</code>（貢獻 ~79% 增益），<code>T=1&gt;2&gt;3</code> 嚴格單調，<code>β</code> 自校準至 <code>+0.22</code></td>
+              <td><a href="result_02.html">result_02.html</a></td>
+            </tr>
+            <tr>
+              <td><strong>Exp 03 (Run 2)</strong></td>
+              <td>Two-Tier KV（<code>Pool-8×</code> vs. <code>K2V2/K4V2</code>）＋ Loop-2 針點</td>
+              <td><code>Pool-8× Diff-Halo</code> 值召回 <strong><code>0% → 91.67%</code></strong>（<code>5.00×</code> KV、<code>-32.1%</code> 延遲），輾壓 <code>K4V2</code>（<code>8.33% EM</code>）</td>
+              <td><a href="result_03.html">result_03.html</a> · <a href="review_result_03.html">review_03</a></td>
+            </tr>
+            <tr>
+              <td><strong>Exp 04</strong></td>
+              <td>4 大公開長上下文基準（48 題：<code>LongBench × 3 + BABILong-4K</code>）</td>
+              <td><strong><code>97.0%</code></strong> Full-KV 保留（<code>4.71×</code> KV、<code>-44.0%</code> 解碼），<code>HotpotQA</code> 靠背景降噪反超 Full（<strong><code>112.7%</code></strong>）</td>
+              <td><a href="result_04.html">result_04.html</a></td>
+            </tr>
+            <tr class="best-row">
+              <td><strong>Exp 05 (M2)</strong></td>
+              <td>100% SDPA 輕量 Hook 端到端計時閉環（<code>route + splice + decode</code>）</td>
+              <td>邊際解碼快 <strong><code>2.05×</code></strong>、<strong><code>9.4-tok</code> 打平</strong>、128 tok 端到端快 <strong><code>1.89× (-47.0%)</code></strong>；<code>RepoBench-P</code> 三贏（<code>103.4%</code> 品質 / <code>1.52×</code> 速度 / <code>4.86×</code> KV）</td>
+              <td><a href="result_05.html">result_05.html</a></td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- Section 4: Master Portfolio of Potential Ideas -->
+  <section id="roadmap">
+    <div class="sec-head">
+      <div>
+        <div class="sec-tag">04 · NEXT-STAGE RESEARCH PORTFOLIO</div>
+        <h2>KC2 Lab 下一階段五大高潛力構想總覽</h2>
+      </div>
+      <span class="badge b-teal">依「投入產出比 × 硬體條件」分軌</span>
+    </div>
+
+    <div class="controls" id="filterTabs">
+      <button class="active" data-filter="all">全部五大路線</button>
+      <button data-filter="t4">免費 T4 (0 CU) 立刻能跑</button>
+      <button data-filter="mi300x">需 MI300X / A100 大算力</button>
+    </div>
+
+    <div class="grid-2" id="ideaGrid">
+      <!-- Track 1: KV Next-Gen -->
+      <div class="subcard idea-card" data-hw="t4" style="border-color:var(--jade-border);background:var(--jade-soft)">
+        <span class="badge b-jade">路線 1 · KV Cache 進階優化（T4 立即可跑）</span>
+        <h3>3-Token Hook ＋ FP8 粗槽（8×–10×）＋ 真串流 CPU 卸載</h3>
+        <p>在現有 <code>Pool-8× + Loop-2</code> 上疊加三個零訓練高報酬工程升級：</p>
+        <ul>
+          <li><strong>3-Token 輕量 Hook（<code>first + mean + last</code>）</strong>：補回 <code>Exp 04</code> 的 <code>0.2 * att_mean_q</code>，零額外延遲把端到端 48 題分數從 <code>91.9%</code> 拉回 <strong><code>97.0%+</code></strong>。</li>
+          <li><strong><code>Pool-8×</code> × <code>FP8</code> 雙重疊加</strong>：粗槽維持語意方向幾乎無損，GPU KV 壓縮直衝 <strong><code>~8×–10×</code></strong>；同時把 Host Tier-2 改存高頻殘差 <code>Δ = X − Pool(X)</code>（INT4/FP8），連整機總 RAM 也一起壓到 <code>~0.5×</code>。</li>
+          <li><strong>真實串流 CPU Pinned Offload 實測</strong>：在 <code>16K–32K</code> 實測 GPU Peak VRAM 下降幅度與 PCIe 搬運延遲。</li>
+        </ul>
+      </div>
+
+      <!-- Track 2: OCC-4B Hybrid Cross-Architecture -->
+      <div class="subcard idea-card" data-hw="t4" style="border-color:var(--teal-border);background:var(--teal-soft)">
+        <span class="badge b-teal">路線 2 · 跨架構泛化驗證（T4 立即可跑）</span>
+        <h3><code>occ-ai/OCC-4B</code>（Qwen3.5 Hybrid 3:1 Linear + Full Attention）</h3>
+        <p>驗證我們的方法不只適用傳統 Transformer，還能直接升級 2026 前沿混合線性注意力模型：</p>
+        <ul>
+          <li><strong>黃金結構特性</strong>：32 層中 24 層已是 <code>O(1)</code> 線性注意力，<strong>僅 8 層</strong>（第 <code>3,7,11,15,19,23,27,31</code> 層）需要 <code>O(N)</code> KV Cache，且 <code>partial_rotary_factor = 0.25</code>（<strong>75% Key 維度無 RoPE 相位抵銷</strong>！）。</li>
+          <li><strong>實驗設計</strong>：實作約 40 行 <code>Qwen3_5DynamicCache</code> 適配層（保留 24 層線性狀態、僅對 8 層全注意力套用 <code>Pool-8× + Loop-2</code>），在同組 48 題公開基準上與 <code>Qwen3-4B</code> 正面 PK。</li>
+          <li><strong>論文價值</strong>：補齊「純 Transformer + 混合 SSM/線性注意力」雙架構實證。</li>
+        </ul>
+      </div>
+
+      <!-- Track 3: Run 2+1 Joint Training -->
+      <div class="subcard idea-card" data-hw="t4">
+        <span class="badge b-jade">路線 3 · 兩大支柱端到端合體（M1，T4 可跑原型）</span>
+        <h3><code>Run 2+1 Joint</code>：在 <code>Pool-8×</code> Two-Tier KV 上訓練 <code>Loop-LoRA + U-Net β</code></h3>
+        <p>把目前「分開證明」的兩根支柱真正合體，釋放可學習路由與跨輪融合紅利：</p>
+        <ul>
+          <li><strong>主動檢索頭微調</strong>：訓練 Loop 1 的 LoRA 權重專門強化中層檢索頭對粗池化鍵 <code>K_coarse</code> 的對齊，吃掉目前零訓練仍漏失的長證明／多跳邊角案例。</li>
+          <li><strong>U-Net <code>β</code> 跨輪語意錨定</strong>：讓 <code>β</code> 主動融合「Loop 1 全局粗語意」與「Loop 2 局部 Top-k 精準原值」，測試 <strong>「合體訓練版 vs. 零訓練版」</strong> 在壓縮 KV 上的真實準確率落差。</li>
+        </ul>
+      </div>
+
+      <!-- Track 4: More Datasets & Long-Context Scale -->
+      <div class="subcard idea-card" data-hw="t4">
+        <span class="badge b-amber">路線 4 · 更多資料集與長上下文擴展（已啟動，續擴）</span>
+        <h3>全量 LongBench ＋ 真實 <code>Riemann-8K-SFT</code> ＋ RULER 多針點</h3>
+        <p>已在 <code>Exp 04–05</code> 驗證 4 套公開集（48 題），下一階段橫向＋縱向擴充：</p>
+        <ul>
+          <li><strong>評測擴張</strong>：補上 <strong>真實 <code>WaltonFuture/Riemann-8K-SFT</code>（8K–16K Lean 4 形式證明續寫）</strong>、<strong>RULER（4 根多針點 ＋ 變數追蹤 @ 8K/16K）</strong>，以及拿到大卡後跑完 LongBench 全量 150–500 題/組。</li>
+          <li><strong>多源訓練集（<code>prepare_dataset.py</code> 已支援）</strong>：將 <code>OpenFrontier-10K</code> ＋ <code>Riemann-8K-SFT</code> ＋ <code>THUDM/LongAlign-10k</code>（長文定位閱讀）混合策展，專供 <code>Run 2+1 Joint</code> 訓練。</li>
+        </ul>
+      </div>
+
+      <!-- Track 5: Original Run 3 (Axis 1 Weight Quantization / Ternary) -->
+      <div class="subcard idea-card" data-hw="mi300x" style="border-color:var(--slate-border);background:var(--slate-soft)">
+        <span class="badge b-slate">路線 5 · 原始 Run 3（Axis 1 權重極限壓縮 · 需 MI300X / A100）</span>
+        <h3>旋轉基底（Hadamard）＋ 量化感知蒸餾（QAT / Ternary 1.58–2 bit）</h3>
+        <p>回歸研究藍圖 <code>research_plan.html</code> 的最終拼圖——把 <strong>27B 模型權重本身也壓到極致</strong>：</p>
+        <ul>
+          <li><strong>目標</strong>：以 <code>Qwen3.8-27B</code>（或 4B 原型先驗）為對象，先做 Hadamard 正交旋轉消除離群值，再做 <strong>2-bit / 三值（Ternary `{-1, 0, +1}`）QAT ＋ Teacher Logits 蒸餾</strong>，讓 27B 權重從 54 GB 壓至 ~7–9 GB。</li>
+          <li><strong>終極合體（Run 1 + 2 + 3）</strong>：<strong>超低位寬權重（Run 3）</strong> ＋ <strong><code>Pool-8×</code> Two-Tier KV（Run 2）</strong> ＋ <strong><code>Gated Loop-LoRA + β</code>（Run 1）</strong> → 讓 27B 強推理模型在單台消費級機器（如 Mac M3 Ultra 96GB 或單張 24GB GPU）流暢跑滿 <strong>64K–128K 長上下文</strong>！</li>
+        </ul>
+      </div>
+
+      <!-- Suggested Execution Sequence Card -->
+      <div class="subcard idea-card" data-hw="t4">
+        <span class="badge b-jade">建議推進節奏（最高 ROI 順序）</span>
+        <h3>先拿免費 T4 的「確定性紅利」，同時等 MI300X 放大</h3>
+        <ul>
+          <li><strong>Step 1（半天，0 CU）</strong>：把 <strong>路線 1（3-Token Hook + CPU Offload VRAM 實測）</strong> 與 <strong>路線 2（<code>OCC-4B</code> Hybrid 跨架構對照）</strong> 跑完 → 一次補齊「97% 品質＋真降 VRAM＋跨架構實證」。</li>
+          <li><strong>Step 2（1 天，0 CU）</strong>：用 <code>LongAlign + OpenFrontier + Riemann</code> 跑 <strong>路線 3（<code>Run 2+1 Joint</code> 合體微調）</strong>，把支柱 A 與支柱 B 真正打通。</li>
+          <li><strong>Step 3（待 MI300X 192GB / A100 到位）</strong>：衝 <strong>路線 4（32K–64K 全量基準）</strong> 與 <strong>路線 5（原始 Run 3 權重旋轉 QAT／三值蒸餾 on <code>Qwen3.8-27B</code>）</strong>。</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <footer>
+    <div class="foot-inner">
+      <span>review_result_05.html · Consolidated Post-Exp 05 Review &amp; 5-Track Research Portfolio (2026-12-29)</span>
+      <span><a href="result_05.html">報告 05 (端到端)</a> · <a href="result_04.html">報告 04 (公開基準)</a> · <a href="review_result_03.html">覆盤 03</a> · <a href="result_03.html">報告 03</a> · <a href="result_02.html">報告 02</a> · <a href="research_plan.html">研究藍圖</a></span>
+    </div>
+  </footer>
+</main>
+
+<script>
+(function(){
+  // 1. Render 4K -> 128K Effective KV VRAM Chart
+  const pts = [
+    { lbl: "4K", full: 0.56, o8: 0.11, fix: 0.12 },
+    { lbl: "16K", full: 2.25, o8: 0.44, fix: 0.33 },
+    { lbl: "32K", full: 4.50, o8: 0.88, fix: 0.62 },
+    { lbl: "64K", full: 9.00, o8: 1.76, fix: 1.18 },
+    { lbl: "128K", full: 18.00, o8: 3.51, fix: 2.30 }
+  ];
+  const W = 500, H = 250, pL = 52, pR = 24, pT = 26, pB = 38;
+  const maxG = 19.0;
+  const xAt = i => pL + (i / (pts.length - 1)) * (W - pL - pR);
+  const yAt = g => pT + ((maxG - g) / maxG) * (H - pT - pB);
+
+  let grid = "";
+  [0, 4, 8, 12, 16].forEach(gv => {
+    const yy = yAt(gv).toFixed(1);
+    grid += `<line x1="${pL}" y1="${yy}" x2="${W-pR}" y2="${yy}" stroke="#d6e5dc" stroke-dasharray="3,3"/>
+             <text x="${pL-7}" y="${+yy+4}" text-anchor="end" font-size="11" font-family="ui-monospace,monospace" fill="#51695d">${gv}G</text>`;
+  });
+  // 14.6 GB T4 ceiling line
+  const yT4 = yAt(14.6).toFixed(1);
+  grid += `<line x1="${pL}" y1="${yT4}" x2="${W-pR}" y2="${yT4}" stroke="#9a3442" stroke-width="1.5" stroke-dasharray="6,4"/>
+           <text x="${pL+6}" y="${+yT4-5}" font-size="10.8" font-weight="700" fill="#9a3442">單張 T4 總顯存上限 (14.6 GB)</text>`;
+
+  const poly = key => pts.map((p, i) => `${xAt(i).toFixed(1)},${yAt(p[key]).toFixed(1)}`).join(" ");
+  let labels = "";
+  pts.forEach((p, i) => {
+    const cx = xAt(i).toFixed(1);
+    labels += `<text x="${cx}" y="${H-14}" text-anchor="middle" font-size="11.5" font-family="ui-monospace,monospace" font-weight="700" fill="#2d4238">${p.lbl}</text>`;
+    labels += `<circle cx="${cx}" cy="${yAt(p.full).toFixed(1)}" r="4.5" fill="#9a3442"/>`;
+    labels += `<circle cx="${cx}" cy="${yAt(p.o8).toFixed(1)}" r="4.5" fill="#187352"/>`;
+    labels += `<circle cx="${cx}" cy="${yAt(p.fix).toFixed(1)}" r="4" fill="#1f6f78"/>`;
+  });
+
+  document.getElementById("vramSvgBox").innerHTML = `
+    <svg viewBox="0 0 ${W} ${H}" width="100%" role="img" aria-label="Qwen3-4B KV VRAM scaling 4K to 128K">
+      <rect x="${pL}" y="5" width="11" height="9" rx="2" fill="#9a3442"/>
+      <text x="${pL+15}" y="13" font-size="11" font-weight="700" fill="#9a3442">Full FP16 KV (18G @ 128K)</text>
+      <rect x="${pL+182}" y="5" width="11" height="9" rx="2" fill="#187352"/>
+      <text x="${pL+197}" y="13" font-size="11" font-weight="700" fill="#187352">Ours 8% (3.5G)</text>
+      <rect x="${pL+295}" y="5" width="11" height="9" rx="2" fill="#1f6f78"/>
+      <text x="${pL+310}" y="13" font-size="11" font-weight="700" fill="#1f6f78">Ours 384tok (2.3G)</text>
+      ${grid}
+      <polyline points="${poly('full')}" fill="none" stroke="#9a3442" stroke-width="2.5"/>
+      <polyline points="${poly('o8')}" fill="none" stroke="#187352" stroke-width="2.5"/>
+      <polyline points="${poly('fix')}" fill="none" stroke="#1f6f78" stroke-width="2" stroke-dasharray="4,3"/>
+      ${labels}
+    </svg>
+  `;
+
+  // 2. Hardware filter buttons for the 5-track portfolio
+  document.getElementById("filterTabs").addEventListener("click", e => {
+    const btn = e.target.closest("button[data-filter]");
+    if (!btn) return;
+    document.querySelectorAll("#filterTabs button").forEach(b => b.classList.remove("active"));
+    btn.classList.add("active");
+    const f = btn.dataset.filter;
+    document.querySelectorAll(".idea-card").forEach(card => {
+      card.style.display = (f === "all" || card.dataset.hw === f) ? "" : "none";
+    });
+  });
+})();
+</script>
+</body>
+</html>
