@@ -19,6 +19,9 @@ Config-driven QLoRA post-training pipeline (SFT or DPO) for
 - `two_tier_kv_eval.py`: Run 2 zero-shot Two-Tier KV compression (`Pool-8×` & `K4V2`) + Loop-2 sparse residual retrieval benchmark (`--unit-test` for CPU verification).
 - `result_03.html`: Standalone interactive HTML report for Experiment 03 / Run 2 (`5.00×` Active KV compression, `0% → 91.67%` verbatim recall, `-32.1%` faster decode, plus interactive KV layout visualizer & PyTorch code).
 - `review_result_03.html`: Architecture review & forensics for Run 2 (EM vs. Hit Rate audit, 24-sample `K4V2` forensics, GPU HBM vs. Host RAM memory hierarchy boundary, and decomposable Two-Tier KV + Loop-LoRA roadmap).
+- `prepare_public_eval.py`: Local (0-CU) curator for the 48-task public long-context benchmark pack (`LongBench` HotpotQA / MultiFieldQA / RepoBench-P + `BABILong-4K` QA2).
+- `two_tier_kv_public_eval.py`: Public 4-benchmark evaluator using official QA F1, BABILong EM, and Code EditSim metrics.
+- `result_04.html`: Standalone interactive HTML report for Experiment 04 (97.0% Full-KV retention at `4.71×` Active KV and `-44.0%` faster decode across 48 public tasks).
 - `EXPERIMENTS.md`: Structured Markdown experiment log.
 - `RESEARCH_PLAN.md`: Markdown version of the multi-axis research plan and Run 0–3 ablation ladder.
 

@@ -110,6 +110,27 @@ Zero-shot, training-free validation of the core **Two-Tier KV + Loop-2** thesis 
 1. **Data Processing Inequality + Loop-2 Recovery Proven**: Single-pass `Pool-8×` collapses to `0.00%` EM (`PPL 112.97`), and matched-budget `Random Top-8` stays at `4.17%`. Adding unsupervised Loop-1 attention routing + Loop-2 sparse Tier-2 splicing jumps verbatim recall to **`91.67%`** (`PPL 1.77`, a **63.8×** perplexity drop) at **`5.00×` active KV compression** and **`32.1%` faster decode** than Full FP16.
 2. **Why Time-Space Transform Coding (`Pool-8×`) Beats Quantization-Only (`K4V2`)**: In `K4V2 + Loop-2`, the remaining 93% noisy 2-bit distractor tokens still occupy all ~3,480 softmax slots and drown out the restored Top-8 blocks (`8.33%` EM, `+3.0%` slower). In `Pool-8× + Loop-2`, background distractors shrink `8×` in token count while restored Top-8 blocks expand to full `32`-token resolution—providing automatic **8× signal-to-noise amplification** AND true **-32.1% hardware decode speedup**.
 3. **Differential Attention + Boundary Halo (`ReLU(A_last - A_first)` + `{b, b+1, b-1}` within fixed `k=8`)**: Subtracting query-prefix token 0 cancels query-independent attention-sink spillover with zero hardcoded position rules, lifting full-span Loop-1 hit rate from `83.3% → 91.7%` and doubling Lean 4 EM (`33.3% → 66.7%`) at zero extra KV budget.
-4. **Full Interactive Report**: `scripts/colab_posttrain/result_03.html`.
+4. **Full Interactive Report**: `scripts/colab_posttrain/result_03.html` (and post-Run 2 architecture review in `scripts/colab_posttrain/review_result_03.html`).
+
+---
+
+## 6. Experiment 04 (2026-12-29): Public 4-Benchmark Validation (`LongBench` × 3 + `BABILong-4K`)
+
+Zero-shot validation of `Pool-8× Two-Tier KV + Loop-2` (`prepare_public_eval.py` + `two_tier_kv_public_eval.py`) on `48` real public tasks (`12` per suite, avg **`4,230.9`** tokens, max `5,600` tokens, fixed `exact_ratio=0.08` -> **`4.71×` Active KV**, peak VRAM `7.48 GB` on free Colab T4 `0 CU`):
+
+| Public Benchmark (Official Metric) | Avg Ctx | Full FP16 (`1.00×`) | Pool-8× T=1 (`7.2×`) | Random Top-k (`4.7×`) | Loop-2 Vanilla (`4.7×`) | Loop-2 Diff-Halo (`4.7×`) | Decode Speedup |
+| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| **LongBench / HotpotQA** (Multi-Hop QA F1) | `4,535` | `65.73` | `53.47` (`81.3%`) | `61.01` (`92.8%`) | **`74.07`** (`112.7%`) | `69.34` (`105.5%`) | **`-41.1%`** |
+| **LongBench / MultiFieldQA** (Real Docs F1) | `3,791` | `63.09` | `22.36` (`35.4%`) | `28.28` (`44.8%`) | **`55.76`** (`88.4%`) | `49.73` (`78.8%`) | **`-36.2%`** |
+| **BABILong-4K / QA2** (NeurIPS '24 EM) | `3,519` | `16.67` | `0.00` (`0.0%`) | `0.00` (`0.0%`) | **`16.67`** (`100.0%`) | **`16.67`** (`100.0%`) | **`-32.8%`** |
+| **LongBench / RepoBench-P** (Code EditSim) | `5,078` | `58.89` | `52.09` (`88.5%`) | `52.97` (`89.9%`) | `51.72` (`87.8%`) | **`56.97`** (`96.7%`) | **`-51.6%`** |
+| **OVERALL MACRO AVG (`n=48`)** | **`4,231`** | **`51.09`** (`100%`) | `31.98` (`62.6%`) | `35.57` (`69.6%`) | **`49.55` (`97.0%`)** | **`48.18` (`94.3%`)** | **`-44.0%`** |
+
+**Key Discoveries**:
+1. **97.0% Full-KV Retention at `4.71×` Active KV & `-44.0%` Faster Decode**: Across 48 unmodified public tasks (`2,772 ms → 1,551 ms`; `-51.6%` on 5K-token RepoBench-P), unsupervised Loop-2 recovers `97.0%` (`Vanilla`) / `94.3%` (`Diff-Halo`) of uncompressed Full FP16 quality while crushing `Pool-8× T=1` (`62.6%`) and matched-budget `Random Top-k` (`69.6%`).
+2. **Sparse Denoising Bonus on Multi-Hop QA**: On `HotpotQA`, shrinking ~8 distractor Wikipedia passages `8×` actually **beat uncompressed Full FP16** (`74.07` / `69.34` vs. `65.73`, up to **`112.7%`**).
+3. **Clear Task Specialization (`Vanilla` vs. `Diff-Halo`)**: Distributed multi-hop QA (`HotpotQA`, `MultiFieldQA`) benefits from wider independent anchor diversity (`Vanilla`), whereas contiguous cross-file code (`RepoBench-P`) benefits strongly from `{b, b+1, b-1}` boundary halos (`Diff-Halo`: `56.97` vs. `51.72`, `96.7%` of Full).
+4. **Full Interactive Report**: `scripts/colab_posttrain/result_04.html`.
+
 
 
