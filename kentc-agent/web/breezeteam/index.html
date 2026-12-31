@@ -1,0 +1,356 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#F5EFE6">
+<title>BreezeTeam · Multi-Agent Workspace</title>
+<script>
+(() => {
+  try {
+    const saved = localStorage.getItem('breezeman-theme');
+    const theme = (saved === 'dark' || saved === 'light')
+      ? saved
+      : (window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light');
+    document.documentElement.dataset.theme = theme;
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.setAttribute('content', theme === 'dark' ? '#121514' : '#F5EFE6');
+  } catch {}
+})();
+</script>
+<link rel="stylesheet" href="assets/breezeteam.css">
+</head>
+<body>
+<main class="shell" id="shell">
+  <!-- ============================================================ LEFT: Rooms + Folder Tree -->
+  <aside class="side left" id="leftPanel" aria-label="Rooms and Workspace Files">
+    <header class="side-head">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true">BT</span>
+        <div class="brand-copy">
+          <strong id="teamName">BreezeTeam</strong>
+          <small class="mono muted" id="wsBadge">workspace</small>
+        </div>
+      </div>
+      <button class="icon-btn mini" id="themeToggle" type="button" title="Switch to dark theme" aria-label="Switch to dark theme" aria-pressed="false">☾</button>
+      <button class="icon-btn mini" id="leftFold" type="button" title="Collapse left sidebar" aria-label="Collapse left sidebar">«</button>
+    </header>
+
+    <!-- Group-Chat Rooms (like Breezeman task folders) -->
+    <section class="rooms-sec" aria-label="Group chat folders">
+      <div class="sec-head">
+        <span class="sec-title mono">GROUP CHATS</span>
+        <button class="btn secondary xs" id="newRoomBtn" type="button">+ Room</button>
+      </div>
+      <form class="room-form" id="roomForm" hidden>
+        <input class="input" id="roomNameInput" type="text" required maxlength="80" placeholder="Room name (e.g. Auth Cross-Check)">
+        <input class="input mono" id="roomFolderInput" type="text" placeholder="Folder (optional: '.' for root, default rooms/<slug>)">
+        <div class="room-form-actions">
+          <button class="btn xs" type="submit">Create</button>
+          <button class="btn secondary xs" id="roomCancelBtn" type="button">Cancel</button>
+        </div>
+      </form>
+      <div class="room-list" id="roomList"></div>
+    </section>
+
+    <!-- Dual-Scope Folder Tree (Room | Root) -->
+    <section class="files-sec" aria-label="Folder tree">
+      <div class="sec-head">
+        <span class="sec-title mono" id="treeTitle">FILES</span>
+        <div class="files-head-tools">
+          <div class="seg-group" id="treeScopeGroup" role="group" aria-label="Folder tree scope">
+            <button class="seg-btn active" type="button" data-scope="room" aria-pressed="true" title="Active group-chat folder">Room</button>
+            <button class="seg-btn" type="button" data-scope="root" aria-pressed="false" title="Full root workspace">Root</button>
+          </div>
+          <button class="icon-btn mini" id="treeRefreshBtn" type="button" title="Refresh folder tree">↻</button>
+        </div>
+      </div>
+      <div class="tree-base mono caption" id="treeBaseLabel">.</div>
+      <div class="tree-wrap" id="fileTree" role="tree"></div>
+    </section>
+
+    <footer class="side-foot">
+      <button class="btn secondary small config-foot-btn" id="configBtn" type="button">
+        <span>⚙ Team &amp; Providers</span>
+        <span class="count-chip mono" id="memberCount">0</span>
+      </button>
+      <span class="conn-pill" id="connPill"><i class="dot"></i><span>connecting…</span></span>
+    </footer>
+    <div class="rail-label" id="leftRailLabel" aria-hidden="true">FILES &amp; ROOMS</div>
+    <div class="resizer right-edge" id="leftResizer" role="separator" aria-orientation="vertical" title="Drag to resize (double-click to reset)"></div>
+  </aside>
+
+  <!-- ============================================================ CENTER: Group Chat + Cross-Check -->
+  <section class="chat-pane" aria-label="Multi-Agent Group Chat">
+    <header class="chat-topbar">
+      <div class="chat-topbar-left">
+        <strong id="activeRoomName">Main Group Chat</strong>
+        <span class="folder-pill mono" id="activeRoomFolder">.</span>
+        <span class="meta-pill mono" id="relayPill" title="Max @mention relay depth">Relay &le; 3</span>
+      </div>
+      <div class="chat-topbar-right">
+        <button class="btn danger xs" id="stopAllBtn" type="button" hidden>■ Stop All</button>
+        <button class="icon-btn mini" id="clearChatBtn" type="button" title="Clear group chat history" aria-label="Clear chat">⌫</button>
+      </div>
+    </header>
+
+    <div class="roster-strip" id="rosterStrip" aria-label="Team members"></div>
+
+    <div class="chat-feed" id="chatFeed" aria-live="polite"></div>
+
+    <form class="composer" id="chatForm">
+      <div class="composer-bar">
+        <div class="mention-bar" id="mentionBar"></div>
+        <button class="mention-chip cc-toggle" id="ccToggleBtn" type="button" aria-pressed="false" title="Toggle alternating A ⇄ B Cross-Check loop">⇄ Cross-Check</button>
+      </div>
+      <div class="cc-bar" id="ccBar" hidden>
+        <span class="caption mono">Loop:</span>
+        <select class="input cc-sel mono" id="ccMemberA" aria-label="Cross-check first member"></select>
+        <span class="cc-arrow" aria-hidden="true">⇄</span>
+        <select class="input cc-sel mono" id="ccMemberB" aria-label="Cross-check second member"></select>
+        <select class="input cc-turns mono" id="ccMaxTurns" aria-label="Cross-check max turns">
+          <option value="2">2 turns (A→B)</option>
+          <option value="4" selected>4 turns (A→B→A→B)</option>
+          <option value="6">6 turns</option>
+        </select>
+      </div>
+      <div class="composer-box">
+        <textarea id="chatInput" rows="2" placeholder="Message the team… e.g. @codex build report.html then @agy review it"></textarea>
+        <div class="composer-actions">
+          <span class="caption mono" id="composerHint">Enter to send · Shift+Enter newline · click any .html / .md path to render →</span>
+          <button class="btn small" id="sendBtn" type="submit">Send ↵</button>
+        </div>
+      </div>
+    </form>
+  </section>
+
+  <!-- ============================================================ RIGHT: Render + Context Panel -->
+  <aside class="side right" id="rightPanel" aria-label="Render and Context Inspector">
+    <div class="resizer left-edge" id="rightResizer" role="separator" aria-orientation="vertical" title="Drag to resize (double-click to reset)"></div>
+    <header class="side-head right-head">
+      <div class="tabs" role="tablist">
+        <button class="tab active" type="button" data-right-tab="render" role="tab" aria-selected="true">Render</button>
+        <button class="tab" type="button" data-right-tab="context" role="tab" aria-selected="false">Context</button>
+        <button class="tab" type="button" data-right-tab="team-config" role="tab" aria-selected="false">Team Config</button>
+      </div>
+      <button class="icon-btn mini" id="rightFold" type="button" title="Collapse right panel" aria-label="Collapse right panel">»</button>
+    </header>
+
+    <!-- Tab 1: Render / Preview (HTML & MD with Raw | Render switch) -->
+    <section class="right-body" id="renderTab" role="tabpanel">
+      <div class="render-bar" id="renderBar" hidden>
+        <div class="render-meta">
+          <strong class="mono" id="renderPath"></strong>
+          <span class="caption mono" id="renderSize"></span>
+        </div>
+        <div class="render-tools">
+          <div class="seg-group" id="renderModeGroup" role="group" aria-label="Render mode" hidden>
+            <button class="seg-btn active" type="button" data-render-mode="render" aria-pressed="true">Render</button>
+            <button class="seg-btn" type="button" data-render-mode="raw" aria-pressed="false">Raw</button>
+          </div>
+          <button class="icon-btn mini" id="renderReloadBtn" type="button" title="Reload file from disk">↻</button>
+        </div>
+      </div>
+      <div class="render-stage" id="renderStage">
+        <div class="empty-card">
+          <strong>Result &amp; File Viewer</strong>
+          Click any <code>.html</code>, <code>.md</code>, or code file in the left folder tree — or click a file link / <code>Full</code> button in Group Chat — to view it here with a <b>Render | Raw</b> switch.
+        </div>
+      </div>
+    </section>
+
+    <!-- Tab 2: Context Inspector (Group Chat + AGY + Codex + Local kentc-agent) -->
+    <section class="right-body" id="contextTab" role="tabpanel" hidden>
+      <div class="ctx-head-bar">
+        <div class="ctx-pills" id="ctxTargetPills"></div>
+        <button class="icon-btn mini" id="ctxRefreshBtn" type="button" title="Refresh context snapshot">↻</button>
+      </div>
+      <div class="ctx-stage" id="ctxStage">
+        <div class="empty-card">Loading context…</div>
+      </div>
+    </section>
+
+    <!-- Tab 3: Per-Room Team Config (Native kentc-agent Skills & Personas) -->
+    <section class="right-body" id="teamConfigTab" role="tabpanel" hidden>
+      <div class="tc-head-bar">
+        <div class="tc-head-meta">
+          <div class="tc-head-row">
+            <strong class="mono" id="tcRoomLabel">Room: main</strong>
+            <span class="caption mono" id="tcCatalogCount">native catalog</span>
+          </div>
+          <small class="caption">Native <code>kentc-agent</code> <code>skills/</code> &amp; <code>personas/</code> only (per room)</small>
+        </div>
+        <button class="icon-btn mini" id="tcRefreshBtn" type="button" title="Reload native skills &amp; personas">↻</button>
+      </div>
+      <div class="tc-filter-bar">
+        <input class="input mono tc-filter-input" id="tcSkillFilter" type="search" placeholder="Filter native skills…" aria-label="Filter native skills">
+      </div>
+      <div class="tc-stage" id="teamConfigStage">
+        <div class="empty-card">Loading team config…</div>
+      </div>
+    </section>
+
+    <div class="rail-label" id="rightRailLabel" aria-hidden="true">RENDER · CONTEXT · CONFIG</div>
+  </aside>
+</main>
+
+<!-- ============================================================ Team & Providers Modal -->
+<dialog class="modal modal-wide" id="configModal">
+  <div class="modal-head">
+    <div>
+      <span class="mono caption">MULTI-PROVIDER ROSTER</span>
+      <h2>Team &amp; Provider Configuration</h2>
+    </div>
+    <button class="icon-btn" type="button" data-close-modal="configModal" aria-label="Close">✕</button>
+  </div>
+  <div class="modal-body config-body">
+    <section class="config-section">
+      <div class="section-head">
+        <span class="section-label mono">HOST PROVIDER AVAILABILITY</span>
+        <button class="btn secondary xs" id="refreshProvidersBtn" type="button">↻ Re-probe</button>
+      </div>
+      <div class="provider-grid" id="providerGrid"></div>
+    </section>
+
+    <section class="config-section">
+      <div class="section-head">
+        <span class="section-label mono">TEAM SETTINGS</span>
+        <button class="btn secondary xs" id="reloadTeamBtn" type="button">↻ Reload team.yaml</button>
+      </div>
+      <form class="settings-row" id="teamSettingsForm">
+        <label class="field">
+          <span>Team Name</span>
+          <input class="input" id="cfgTeamName" type="text" required>
+        </label>
+        <label class="field">
+          <span>Max @mention Relay Hops (0–8)</span>
+          <input class="input mono" id="cfgRelayDepth" type="number" min="0" max="8" value="3">
+        </label>
+        <button class="btn small" type="submit">Save Settings</button>
+      </form>
+    </section>
+
+    <section class="config-section config-split">
+      <div class="member-list-col">
+        <div class="section-head">
+          <span class="section-label mono">TEAM MEMBERS</span>
+          <button class="btn secondary xs" id="addMemberNewBtn" type="button">+ New Member</button>
+        </div>
+        <div class="member-cards" id="configMemberList"></div>
+      </div>
+
+      <form class="member-editor" id="memberForm">
+        <div class="section-head">
+          <span class="section-label mono" id="memberFormHeading">EDIT MEMBER</span>
+          <span class="caption mono" id="memberFormMode"></span>
+        </div>
+        <div class="field-grid-2">
+          <label class="field">
+            <span>Handle ID (used for @mention)</span>
+            <input class="input mono" id="mId" type="text" required pattern="[a-z][a-z0-9_-]{0,31}" placeholder="architect">
+          </label>
+          <label class="field">
+            <span>Display Name</span>
+            <input class="input" id="mName" type="text" required placeholder="Architect (AGY)">
+          </label>
+        </div>
+        <div class="field-grid-2">
+          <label class="field">
+            <span>Role</span>
+            <input class="input" id="mRole" type="text" placeholder="Architecture review, decomposition, QA…">
+          </label>
+          <label class="field">
+            <span>Badge Color</span>
+            <input class="input color-input" id="mColor" type="color" value="#1d8a68">
+          </label>
+        </div>
+        <div class="field-grid-2">
+          <label class="field">
+            <span>Provider</span>
+            <select class="input" id="mProvider">
+              <option value="antigravity_cli">Antigravity CLI (agy)</option>
+              <option value="codex_cli">Codex CLI (codex)</option>
+              <option value="openai">Local / OpenAI-Compatible</option>
+              <option value="qwen38">Qwen38 (Coordinator / LiteLLM)</option>
+              <option value="openrouter">OpenRouter</option>
+              <option value="chatgpt">ChatGPT OAuth (Pi SDK)</option>
+            </select>
+          </label>
+          <label class="field">
+            <span>Permission Mode</span>
+            <select class="input" id="mPermission">
+              <option value="read_only">read_only · Safe default (plan / inspect only)</option>
+              <option value="workspace_write">workspace_write · Can edit workspace files</option>
+              <option value="full_auto">full_auto · Edit + shell commands</option>
+            </select>
+          </label>
+        </div>
+        <div class="field-grid-2">
+          <label class="field">
+            <span>Model (optional override)</span>
+            <input class="input mono" id="mModel" type="text" placeholder="provider default">
+          </label>
+          <label class="field">
+            <span>Reasoning Effort</span>
+            <select class="input" id="mEffort">
+              <option value="">Provider default</option>
+              <option value="low">low</option>
+              <option value="medium">medium</option>
+              <option value="high">high</option>
+              <option value="xhigh">xhigh (agy)</option>
+            </select>
+          </label>
+        </div>
+        <div class="field-grid-2" id="mNativeFields">
+          <label class="field">
+            <span>Base URL (OpenAI / OpenRouter)</span>
+            <input class="input mono" id="mBaseUrl" type="text" placeholder="http://127.0.0.1:8081/v1">
+          </label>
+          <label class="field">
+            <span>API Key Env Var (never exposed)</span>
+            <input class="input mono" id="mApiKeyEnv" type="text" placeholder="OPENROUTER_API_KEY">
+          </label>
+        </div>
+        <div id="mCliFields" hidden>
+          <label class="field">
+            <span>CLI Binary Override (optional)</span>
+            <input class="input mono" id="mCliBin" type="text" placeholder="agy or codex">
+          </label>
+        </div>
+        <div class="field-grid-2" id="mQwenFields" hidden>
+          <label class="field">
+            <span>Qwen38 Backend</span>
+            <select class="input" id="mQwenBackend">
+              <option value="coordinator">coordinator</option>
+              <option value="litellm">litellm</option>
+            </select>
+          </label>
+          <label class="field">
+            <span>Qwen38 Context Window</span>
+            <input class="input mono" id="mQwenCtx" type="number" value="60000" min="4096" step="1024">
+          </label>
+        </div>
+        <label class="field">
+          <span>System Prompt / Role Instructions</span>
+          <textarea class="input" id="mPrompt" rows="3" placeholder="Special instructions for this member…"></textarea>
+        </label>
+        <div class="member-form-foot">
+          <label class="check-label">
+            <input type="checkbox" id="mEnabled" checked>
+            <span>Enabled in roster</span>
+          </label>
+          <div class="right-btns">
+            <button class="btn secondary xs" type="button" id="mResetSessionBtn" hidden>Reset Session</button>
+            <button class="btn danger xs" type="button" id="mDeleteBtn" hidden>Remove</button>
+            <button class="btn small" type="submit">Save Member</button>
+          </div>
+        </div>
+      </form>
+    </section>
+  </div>
+</dialog>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<script src="assets/breezeteam.js"></script>
+</body>
+</html>

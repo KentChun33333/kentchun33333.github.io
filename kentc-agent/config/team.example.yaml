@@ -1,0 +1,49 @@
+# Example BreezeTeam roster configuration.
+# Copy to <workspace>/.breezeteam/team.yaml or pass via `--config`.
+# Supported providers: antigravity_cli | codex_cli | openai | openrouter | qwen38 | chatgpt
+# Supported permissions: read_only (safe default) | workspace_write | full_auto
+
+name: BreezeTeam
+max_relay_depth: 3
+
+members:
+  - id: architect
+    name: Architect (AGY)
+    role: System design, trade-off analysis, and ticket decomposition
+    provider: antigravity_cli
+    model: gemini-4-neon-high
+    reasoning_effort: high
+    permission: full_auto
+    color: "#1d8a68"
+    system_prompt: |
+      Focus on architecture clarity, concrete file boundaries, and risks.
+      Mention @coder when handing off implementation or @reviewer for QA.
+
+  - id: coder
+    name: Coder (Codex)
+    role: Code implementation, refactoring, and targeted tests
+    provider: codex_cli
+    model: gpt-6.2-sol
+    reasoning_effort: medium
+    permission: full_auto
+    color: "#3b6fd8"
+    system_prompt: |
+      Focus on minimal, clean edits and reproducible pytest commands.
+
+  - id: analyst
+    name: Analyst (Local)
+    role: Local Strata / OpenAI-compatible research, document synthesis, and HTML/MD writing
+    provider: openai
+    base_url: http://127.0.0.1:8081/v1
+    permission: full_auto
+    color: "#d97757"
+
+  - id: reviewer
+    name: Reviewer (OpenRouter)
+    role: Cross-check edge cases, security, and final review
+    provider: openrouter
+    model: qwen/qwen3.8-flash
+    api_key_env: OPENROUTER_API_KEY
+    permission: read_only
+    color: "#6d4aff"
+    enabled: false

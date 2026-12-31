@@ -12,7 +12,7 @@ from typing import Any
 
 from kentc_agent.config import STATE_DIR
 
-HIDDEN = {STATE_DIR, ".git", "__pycache__", ".DS_Store"}
+HIDDEN = {STATE_DIR, ".breezeteam", ".git", "__pycache__", ".DS_Store"}
 MAX_UPLOAD_BYTES = 50 * 1024 * 1024
 PREVIEW_BYTES = 256 * 1024
 _UNSAFE_NAME = re.compile(r"[\x00-\x1f\x7f/\\]")

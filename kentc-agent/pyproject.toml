@@ -29,13 +29,14 @@ dev = [
 [project.scripts]
 kentc-agent = "kentc_agent.cli:main"
 kentc-breezeman = "kentc_breezeman.server:main"
+kentc-breezeteam = "kentc_breezeteam.server:main"
 
 [build-system]
 requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
-packages = ["src/kentc_agent", "src/kentc_breezeman"]
+packages = ["src/kentc_agent", "src/kentc_breezeman", "src/kentc_breezeteam"]
 
 [tool.hatch.build.targets.wheel.force-include]
 "config/qwen38.yaml" = "kentc_agent/deployment_config/qwen38.yaml"

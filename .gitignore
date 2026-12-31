@@ -21,6 +21,7 @@ kentc-agent/tasks/
 kentc-agent/dist/
 nuitka-crash-report.xml
 .kentc-agent/
+.breezeteam/
 
 # 
 genesys-adam-images/
